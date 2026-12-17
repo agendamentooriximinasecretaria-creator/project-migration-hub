@@ -301,6 +301,7 @@ export async function sincronizarFila(): Promise<{ ok: number; erros: number }> 
   try {
     for (let i = 0; i < fila.length; i += 1) {
       const op = fila[i];
+      if (!op) continue;
       try {
         await executarOperacao(op);
         ok += 1;

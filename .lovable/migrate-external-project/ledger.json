@@ -2,16 +2,16 @@
   {
     "capability": "code",
     "source": "React 18 / Vite / Portuguese CAD Visita screens",
-    "outcome": "preserve",
-    "status": "inspected",
-    "next_action": "Port into supported web app"
+    "outcome": "All original pages ported; browser checked dashboard and 13 sections; detail/edit CRUD checked.",
+    "status": "verified",
+    "next_action": "None"
   },
   {
     "capability": "schema",
     "source": "16 tables, SQL functions and triggers",
-    "outcome": "migrate",
-    "status": "inspected",
-    "next_action": "Apply to Lovable Cloud with protected permissions"
+    "outcome": "17 Cloud tables including protected migration identity mapping; source RPCs and triggers applied.",
+    "status": "verified",
+    "next_action": "None"
   },
   {
     "capability": "records",
@@ -30,16 +30,16 @@
   {
     "capability": "authorization",
     "source": "Six roles and organization isolation",
-    "outcome": "preserve",
-    "status": "inspected",
-    "next_action": "Protect profile fields and server role assignment"
+    "outcome": "Six roles; read-only writes and profile escalation rejected; separate organization inaccessible.",
+    "status": "verified",
+    "next_action": "None"
   },
   {
     "capability": "uploaded file bytes",
     "source": "Logo and install icons bundled",
-    "outcome": "preserve",
-    "status": "inspected",
-    "next_action": "Move media to assets"
+    "outcome": "Bundled logo and install icons retained as asset pointers; favicon preserved.",
+    "status": "verified",
+    "next_action": "None"
   },
   {
     "capability": "external providers",
@@ -51,9 +51,9 @@
   {
     "capability": "public endpoints",
     "source": "admin-usuarios authenticated endpoint",
-    "outcome": "preserve",
-    "status": "inspected",
-    "next_action": "Port authenticated user management"
+    "outcome": "Authenticated admin API at /api/public/admin-usuarios; anonymous and non-admin rejection verified.",
+    "status": "implemented",
+    "next_action": "Verify authorized account creation with owner; update any external callers from original function URL at publish."
   },
   {
     "capability": "callbacks",
@@ -72,29 +72,36 @@
   {
     "capability": "schedules",
     "source": "Notifications manual refresh function",
-    "outcome": "preserve",
-    "status": "inspected",
-    "next_action": "Preserve RPC"
+    "outcome": "Original manual notifications RPC runs from preserved UI; no scheduler detected.",
+    "status": "verified",
+    "next_action": "None"
   },
   {
     "capability": "secrets",
     "source": "Only source database/auth runtime variables",
-    "outcome": "replace",
-    "status": "inspected",
-    "next_action": "Use Cloud configuration"
+    "outcome": "Cloud generated public config and server credentials used; no source secrets copied.",
+    "status": "verified",
+    "next_action": "None"
   },
   {
     "capability": "cutover",
     "source": "No published URL",
-    "outcome": "pending",
+    "outcome": "Not published; original API destination requires URL cutover.",
     "status": "pending",
-    "next_action": "Publish and configure email redirects"
+    "next_action": "Publish; set email redirect URLs; update any original admin endpoint callers."
   },
   {
     "capability": "verification",
     "source": "Routes, exports, CRUD and auth",
-    "outcome": "verify",
-    "status": "pending",
-    "next_action": "Exercise preview and Cloud"
+    "outcome": "Build clean; 17 tests passed; screens, CRUD, PDF/Excel, authorization verified with temporary test user; test records removed.",
+    "status": "partial",
+    "next_action": "Owner verifies email confirmation/password setup and authorized account creation."
+  },
+  {
+    "capability": "offline and installation",
+    "source": "PWA and seven-day cache / offline mutation queue",
+    "outcome": "Ported guarded generated worker, manifest and user-scoped query persistence; preview registration disabled.",
+    "status": "implemented",
+    "next_action": "Verify installation and offline reads/writes after publishing on eligible origin; cached profile authorization requires live verification."
   }
 ]

@@ -1,3 +1,5 @@
+import { useServerFn } from '@tanstack/react-start';
+import { createCadUser } from '@/lib/cad-users.functions';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type {
@@ -540,10 +542,11 @@ export function useUpdateUserRole() {
 }
 
 export function useCreateUser() {
+  const createUser=useServerFn(createCadUser);
   const invalidar = useInvalidar();
   return useMutation({
     mutationFn: (dados: { full_name: string; email: string; role: AppRole; password: string; phone?: string  | undefined}) =>
-      api.createUser(dados),
+      createUser({data:{...dados,...(dados.phone ? {phone:dados.phone} : {})}}),
     onSuccess: () => {
       toast.success('Usuário criado.');
       invalidar();

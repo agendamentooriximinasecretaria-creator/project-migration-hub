@@ -5,14 +5,14 @@ import { baixarArquivo } from './utils';
 
 export function exportarCsv(nome: string, linhas: Record<string, string | number | null | undefined>[]): void {
   if (linhas.length === 0) return;
-  const colunas = Object.keys(linhas[0]);
+  const colunas = Object.keys(linhas[0] ?? {});
   const escapar = (valor: unknown): string => {
     const texto = valor === null || valor === undefined ? '' : String(valor);
     return `"${texto.replace(/"/g, '""')}"`;
   };
   const csv = [
     colunas.map(escapar).join(';'),
-    ...linhas.map((linha) => colunas.map((coluna) => escapar(linha[coluna])).join(';')),
+    ...linhas.map((linha) => colunas.map((coluna) => escapar(linha[coluna] ?? null)).join(';')),
   ].join('\r\n');
   baixarArquivo(nome, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
 }

@@ -30,4 +30,3 @@ export function alternarTema(): Tema {
   return proximo;
 }
 
-aplicarTema(obterTema());

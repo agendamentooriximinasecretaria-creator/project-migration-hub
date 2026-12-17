@@ -146,9 +146,9 @@ export interface ServiceCase {
   // joins (apenas leitura)
   citizen?: Citizen | null | undefined;
   address?: CitizenAddress | null | undefined;
-  assigned_member?: Pick<TeamMember | undefined, 'id' | 'full_name'> | null;
-  reception_member?: Pick<TeamMember | undefined, 'id' | 'full_name'> | null;
-  reference_year?: Pick<ReferenceYear | undefined, 'id' | 'year'> | null;
+  assigned_member?: Pick<TeamMember, 'id' | 'full_name'> | null;
+  reception_member?: Pick<TeamMember, 'id' | 'full_name'> | null;
+  reference_year?: Pick<ReferenceYear, 'id' | 'year'> | null;
 }
 
 export interface Appointment {
@@ -163,11 +163,11 @@ export interface Appointment {
   created_by: string | null;
   created_at: string;
   updated_at: string;
-  case_item?: Pick<ServiceCase | undefined, 'id' | 'protocol' | 'case_type' | 'citizen_id' | 'result' | 'visit_status'> & {
-    citizen?: Pick<Citizen | undefined, 'id' | 'full_name' | 'cpf' | 'mobile' | 'birth_date'> | null;
-    address?: Pick<CitizenAddress | undefined, 'neighborhood' | 'street' | 'number' | 'street_type'> | null;
+  case_item?: Pick<ServiceCase, 'id' | 'protocol' | 'case_type' | 'citizen_id' | 'result' | 'visit_status'> & {
+    citizen?: Pick<Citizen, 'id' | 'full_name' | 'cpf' | 'mobile' | 'birth_date'> | null;
+    address?: Pick<CitizenAddress, 'neighborhood' | 'street' | 'number' | 'street_type'> | null;
   } | null;
-  member?: Pick<TeamMember | undefined, 'id' | 'full_name'> | null;
+  member?: Pick<TeamMember, 'id' | 'full_name'> | null;
 }
 
 export interface Visit {
@@ -184,11 +184,11 @@ export interface Visit {
   created_by: string | null;
   created_at: string;
   updated_at: string;
-  case_item?: Pick<ServiceCase | undefined, 'id' | 'protocol' | 'case_type' | 'citizen_id' | 'result' | 'visit_status'> & {
-    citizen?: Pick<Citizen | undefined, 'id' | 'full_name' | 'cpf' | 'mobile' | 'birth_date'> | null;
-    address?: Pick<CitizenAddress | undefined, 'neighborhood' | 'street' | 'number' | 'street_type'> | null;
+  case_item?: Pick<ServiceCase, 'id' | 'protocol' | 'case_type' | 'citizen_id' | 'result' | 'visit_status'> & {
+    citizen?: Pick<Citizen, 'id' | 'full_name' | 'cpf' | 'mobile' | 'birth_date'> | null;
+    address?: Pick<CitizenAddress, 'neighborhood' | 'street' | 'number' | 'street_type'> | null;
   } | null;
-  member?: Pick<TeamMember | undefined, 'id' | 'full_name'> | null;
+  member?: Pick<TeamMember, 'id' | 'full_name'> | null;
   result_item?: VisitResult | null | undefined;
 }
 
@@ -212,8 +212,8 @@ export interface CaseEvent {
   actor_id: string | null;
   actor_name: string | null;
   created_at: string;
-  case_item?: Pick<ServiceCase | undefined, 'id' | 'protocol' | 'case_type' | 'citizen_id'> & {
-    citizen?: Pick<Citizen | undefined, 'full_name'> | null;
+  case_item?: Pick<ServiceCase, 'id' | 'protocol' | 'case_type' | 'citizen_id'> & {
+    citizen?: Pick<Citizen, 'full_name'> | null;
   } | null;
 }
 
@@ -307,6 +307,7 @@ export interface Paginated<T> {
 /* ------------------------------------------------------- formulários ------ */
 
 export interface CaseFormValues {
+  citizen_id?: string | undefined;
   case_type: CaseType;
   reference_year_id?: string | undefined;
   full_name: string;

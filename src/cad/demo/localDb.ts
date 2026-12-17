@@ -272,7 +272,7 @@ function montarBancoInicial(): BancoDemo {
       protocol: item.protocolo,
       case_type: item.tipo,
       citizen_id: citizen.id,
-      reference_year_id: yearRef.id,
+      reference_year_id: yearRef?.id ?? null,
       appointment_date: item.data_agendamento,
       appointment_time: null,
       situation: situacao,
@@ -415,7 +415,7 @@ function montarBancoInicial(): BancoDemo {
       record_id: null,
       action: 'IMPORT',
       old_data: null,
-      new_data: { total: serviceCases.length, arquivo: importBatches[0].filename },
+      new_data: { total: serviceCases.length, arquivo: importBatches[0]?.filename ?? "" },
       actor_id: USUARIO_DEMO.id,
       actor_name: 'Importação da planilha',
       created_at: '2026-01-01T00:00:01Z',
@@ -652,7 +652,7 @@ function gerarProtocolo(banco: BancoDemo, tipo: CaseType, data: string | null): 
 
 function proximoAnoRef(banco: BancoDemo, data: string | null): string {
   const ano = Number((data || dataHoje()).slice(0, 4));
-  return (banco.referenceYears.find((y) => y.year === ano) ?? banco.referenceYears.find((y) => y.year === new Date().getFullYear()) ?? banco.referenceYears[0]).id;
+  return (banco.referenceYears.find((y) => y.year === ano) ?? banco.referenceYears.find((y) => y.year === new Date().getFullYear()) ?? banco.referenceYears[0])?.id ?? "";
 }
 
 /* ================================================================= API ===== */
@@ -1539,12 +1539,13 @@ export function demoUpdateReferenceYear(id: string, dados: Partial<Pick<Referenc
 }
 
 export function demoGetOrganization(): Organization {
-  return carregar().organizations[0];
+  return carregar().organizations[0] ?? {...ORG_PADRAO, created_at: "2026-01-01T00:00:00Z"};
 }
 
 export function demoUpdateOrganization(dados: Partial<Pick<Organization, 'name' | 'acronym' | 'city' | 'state'>>): Organization {
   const banco = carregar();
   const item = banco.organizations[0];
+  if (!item) throw new Error("Organização não encontrada.");
   Object.assign(item, dados);
   salvar(banco);
   return item;

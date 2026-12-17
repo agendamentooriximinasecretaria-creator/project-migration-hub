@@ -131,13 +131,23 @@ export async function listCases(filters: CaseFilters = {}): Promise<Paginated<Se
     consulta = consulta.or(ors.join(','));
   }
 
-  const { data, error, count } = await consulta
+  const ordered = consulta
     .order('appointment_date', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
-    .range(inicio, inicio + pageSize - 1);
-  if (error) throw new Error(error.message);
-  const casos = await anexarEnderecos((data ?? []) as unknown as ServiceCase[]);
-  return { items: casos, total: count ?? 0, page, page_size: pageSize };
+    .order('id', { ascending: true });
+  const collected: ServiceCase[] = [];
+  let total = 0;
+  while (collected.length < pageSize) {
+    const offset = inicio + collected.length;
+    const { data, error, count } = await ordered.range(offset, inicio + pageSize - 1);
+    if (error) throw new Error(error.message);
+    total = count ?? 0;
+    if (!data?.length) break;
+    collected.push(...data as unknown as ServiceCase[]);
+    if (inicio + collected.length >= total) break;
+  }
+  const casos = await anexarEnderecos(collected);
+  return { items: casos, total, page, page_size: pageSize };
 }
 
 export async function getCase(id: string): Promise<ServiceCase> {
@@ -146,6 +156,7 @@ export async function getCase(id: string): Promise<ServiceCase> {
   const { data, error } = await sb.from('service_cases').select(JOIN_CASE).eq('id', id).single();
   if (error) throw new Error(error.message);
   const [caso] = await anexarEnderecos([data as unknown as ServiceCase]);
+  if (!caso) throw new Error("Caso não encontrado.");
   return caso;
 }
 
@@ -165,11 +176,12 @@ async function salvarCidadaoEpidEndereco(
   sb: ReturnType<typeof exigirSupabase>,
   org: string,
   values: CaseFormValues | CitizenFormValues,
+  existingId?: string,
 ): Promise<string> {
   const cpf = values.cpf ? somenteDigitos(values.cpf) : '';
   const cpfFinal = cpf.length === 11 ? cpf : null;
-  let citizenId: string | null = null;
-  if (cpfFinal) {
+  let citizenId: string | null = existingId ?? ('citizen_id' in values ? values.citizen_id ?? null : null);
+  if (cpfFinal && !citizenId) {
     const { data } = await sb.from('citizens').select('id').eq('cpf', cpfFinal).maybeSingle();
     citizenId = (data?.id as string) ?? null;
   }
@@ -191,9 +203,10 @@ async function salvarCidadaoEpidEndereco(
     if (error) throw new Error(error.message);
     citizenId = data.id as string;
   } else {
-    await sb
+    const { error: updateError } = await sb
       .from('citizens')
       .update({
+        cpf: cpfFinal,
         full_name: values.full_name.trim(),
         nis: 'nis' in values ? values.nis || null : null,
         birth_date: values.birth_date || null,
@@ -202,6 +215,7 @@ async function salvarCidadaoEpidEndereco(
         updated_at: new Date().toISOString(),
       })
       .eq('id', citizenId);
+    if (updateError) throw new Error(updateError.message);
   }
 
   const nova = {
@@ -309,7 +323,7 @@ export async function updateCase(id: string, values: CaseFormValues): Promise<Se
   const sb = exigirSupabase();
   const atual = await getCase(id);
   const org = await orgId();
-  const citizenId = await salvarCidadaoEpidEndereco(sb, org, values);
+  const citizenId = await salvarCidadaoEpidEndereco(sb, org, values, atual.citizen_id);
 
   const mudouAgenda =
     atual.appointment_date !== (values.appointment_date || null) ||

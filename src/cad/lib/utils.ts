@@ -45,7 +45,7 @@ export function formatarDataHora(valor: string | null | undefined): string {
 }
 
 export function formatarMesAno(chave: string): string {
-  const [ano, mes] = chave.split('-');
+  const [ano = '', mes] = chave.split('-');
   const indice = Number(mes) - 1;
   if (Number.isNaN(indice) || !MESES_CURTOS[indice]) return chave;
   return `${MESES_CURTOS[indice]}/${ano.slice(2)}`;
@@ -60,8 +60,8 @@ export function hojeISO(): string {
 export function iniciais(nome: string): string {
   const partes = nome.trim().split(/\s+/).filter(Boolean);
   if (partes.length === 0) return '?';
-  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
-  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+  if (partes.length === 1) return (partes[0] ?? '').slice(0, 2).toUpperCase();
+  return `${partes[0]?.[0] ?? ''}${partes[partes.length - 1]?.[0] ?? ''}`.toUpperCase();
 }
 
 export function idade(nascimento: string | null | undefined): number | null {
@@ -90,14 +90,14 @@ export function baixarArquivo(nome: string, conteudo: string, tipo: string): voi
 
 export function exportarCsv(nome: string, linhas: Record<string, string | number | null>[]): void {
   if (linhas.length === 0) return;
-  const colunas = Object.keys(linhas[0]);
+  const colunas = Object.keys(linhas[0] ?? {});
   const escapar = (valor: string | number | null): string => {
     const texto = valor === null || valor === undefined ? '' : String(valor);
     return `"${texto.replace(/"/g, '""')}"`;
   };
   const csv = [
     colunas.map(escapar).join(';'),
-    ...linhas.map((linha) => colunas.map((coluna) => escapar(linha[coluna])).join(';')),
+    ...linhas.map((linha) => colunas.map((coluna) => escapar(linha[coluna] ?? null)).join(';')),
   ].join('\r\n');
   baixarArquivo(nome, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
 }

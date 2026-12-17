@@ -20,7 +20,7 @@ export function LoginPage() {
   const [primeiroAcesso, setPrimeiroAcesso] = useState(false);
   const [aviso, setAviso] = useState('');
   const navegar = useNavigate();
-  useEffect(() => { if (sessao) void navegar('/'); }, [sessao, navegar]);
+  useEffect(() => { if (sessao) void navegar('/dashboard'); }, [sessao, navegar]);
   const [email, setEmail] = useState(modoDemo ? 'demo@cad.local' : '');
   const [senha, setSenha] = useState(modoDemo ? 'demo' : '');
   const [mostrarSenha, setMostrarSenha] = useState(false);

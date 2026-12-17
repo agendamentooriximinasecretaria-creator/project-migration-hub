@@ -27,7 +27,7 @@ export function Select({
   'aria-label'?: string;
 }) {
   return (
-    <SelectPrimitive.Root value={value || undefined} onValueChange={onValueChange} disabled={disabled}>
+    <SelectPrimitive.Root {...(value ? {value} : {})} onValueChange={onValueChange} disabled={disabled ?? false}>
       <SelectPrimitive.Trigger
         id={id}
         aria-label={ariaLabel}

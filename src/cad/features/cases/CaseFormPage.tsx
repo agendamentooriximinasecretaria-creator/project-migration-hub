@@ -262,7 +262,7 @@ export function CaseFormPage() {
   }
 
   async function aoEnviar(input: CaseFormInput) {
-    const values = paraValues(input);
+    const values = { ...paraValues(input), ...(cidadaoVinculado ? {citizen_id:cidadaoVinculado.id} : {}) };
     try {
       const salvo = editando && id ? await atualizar.mutateAsync({ id, values }) : await criar.mutateAsync(values);
       if (salvo.id.startsWith('pendente-')) {

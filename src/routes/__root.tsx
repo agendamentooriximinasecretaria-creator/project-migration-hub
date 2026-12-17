@@ -11,6 +11,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import { OfflineQueryCache } from '@/cad/components/OfflineQueryCache';
+import { aplicarTema, obterTema } from '@/cad/lib/theme';
 import { AuthProvider } from '@/cad/features/auth/AuthProvider';
 import { Toaster } from 'sonner';
 import { useEffect as useCadEffect } from 'react';
@@ -126,7 +127,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  useCadEffect(() => { void registerCadOffline(); }, []);
+  useCadEffect(() => { void registerCadOffline(); aplicarTema(obterTema()); }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

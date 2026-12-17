@@ -19,6 +19,7 @@ import { Route as AuthenticatedBuscaRouteImport } from './routes/_authenticated.
 import { Route as AuthenticatedCasosRouteImport } from './routes/_authenticated.casos'
 import { Route as AuthenticatedCidadaosRouteImport } from './routes/_authenticated.cidadaos'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated.configuracoes'
+import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated.dashboard'
 import { Route as AuthenticatedEquipeRouteImport } from './routes/_authenticated.equipe'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated.historico'
 import { Route as AuthenticatedImportacaoRouteImport } from './routes/_authenticated.importacao'
@@ -30,6 +31,7 @@ import { Route as AuthenticatedVisitasRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedCasosIdRouteImport } from './routes/_authenticated.casos_.$id'
 import { Route as AuthenticatedCasosNovoRouteImport } from './routes/_authenticated.casos_.novo'
 import { Route as AuthenticatedCidadaosIdRouteImport } from './routes/_authenticated.cidadaos.$id'
+import { Route as ApiPublicAdminUsuariosRouteImport } from './routes/api/public/admin-usuarios'
 import { Route as AuthenticatedCasosIdEditarRouteImport } from './routes/_authenticated.casos_.$id_.editar'
 
 const IndexRoute = IndexRouteImport.update({
@@ -83,6 +85,11 @@ const AuthenticatedConfiguracoesRoute =
     path: '/configuracoes',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedEquipeRoute = AuthenticatedEquipeRouteImport.update({
   id: '/equipe',
   path: '/equipe',
@@ -138,6 +145,11 @@ const AuthenticatedCidadaosIdRoute = AuthenticatedCidadaosIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AuthenticatedCidadaosRoute,
 } as any)
+const ApiPublicAdminUsuariosRoute = ApiPublicAdminUsuariosRouteImport.update({
+  id: '/api/public/admin-usuarios',
+  path: '/api/public/admin-usuarios',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedCasosIdEditarRoute =
   AuthenticatedCasosIdEditarRouteImport.update({
     id: '/casos_/$id_/editar',
@@ -155,6 +167,7 @@ export interface FileRoutesByFullPath {
   '/casos': typeof AuthenticatedCasosRoute
   '/cidadaos': typeof AuthenticatedCidadaosRouteWithChildren
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
   '/equipe': typeof AuthenticatedEquipeRoute
   '/historico': typeof AuthenticatedHistoricoRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
@@ -166,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/casos/$id': typeof AuthenticatedCasosIdRoute
   '/casos/novo': typeof AuthenticatedCasosNovoRoute
   '/cidadaos/$id': typeof AuthenticatedCidadaosIdRoute
+  '/api/public/admin-usuarios': typeof ApiPublicAdminUsuariosRoute
   '/casos/$id/editar': typeof AuthenticatedCasosIdEditarRoute
 }
 export interface FileRoutesByTo {
@@ -178,6 +192,7 @@ export interface FileRoutesByTo {
   '/casos': typeof AuthenticatedCasosRoute
   '/cidadaos': typeof AuthenticatedCidadaosRouteWithChildren
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
   '/equipe': typeof AuthenticatedEquipeRoute
   '/historico': typeof AuthenticatedHistoricoRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
@@ -189,6 +204,7 @@ export interface FileRoutesByTo {
   '/casos/$id': typeof AuthenticatedCasosIdRoute
   '/casos/novo': typeof AuthenticatedCasosNovoRoute
   '/cidadaos/$id': typeof AuthenticatedCidadaosIdRoute
+  '/api/public/admin-usuarios': typeof ApiPublicAdminUsuariosRoute
   '/casos/$id/editar': typeof AuthenticatedCasosIdEditarRoute
 }
 export interface FileRoutesById {
@@ -203,6 +219,7 @@ export interface FileRoutesById {
   '/_authenticated/casos': typeof AuthenticatedCasosRoute
   '/_authenticated/cidadaos': typeof AuthenticatedCidadaosRouteWithChildren
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/equipe': typeof AuthenticatedEquipeRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
   '/_authenticated/importacao': typeof AuthenticatedImportacaoRoute
@@ -214,6 +231,7 @@ export interface FileRoutesById {
   '/_authenticated/casos_/$id': typeof AuthenticatedCasosIdRoute
   '/_authenticated/casos_/novo': typeof AuthenticatedCasosNovoRoute
   '/_authenticated/cidadaos/$id': typeof AuthenticatedCidadaosIdRoute
+  '/api/public/admin-usuarios': typeof ApiPublicAdminUsuariosRoute
   '/_authenticated/casos_/$id_/editar': typeof AuthenticatedCasosIdEditarRoute
 }
 export interface FileRouteTypes {
@@ -228,6 +246,7 @@ export interface FileRouteTypes {
     | '/casos'
     | '/cidadaos'
     | '/configuracoes'
+    | '/dashboard'
     | '/equipe'
     | '/historico'
     | '/importacao'
@@ -239,6 +258,7 @@ export interface FileRouteTypes {
     | '/casos/$id'
     | '/casos/novo'
     | '/cidadaos/$id'
+    | '/api/public/admin-usuarios'
     | '/casos/$id/editar'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -251,6 +271,7 @@ export interface FileRouteTypes {
     | '/casos'
     | '/cidadaos'
     | '/configuracoes'
+    | '/dashboard'
     | '/equipe'
     | '/historico'
     | '/importacao'
@@ -262,6 +283,7 @@ export interface FileRouteTypes {
     | '/casos/$id'
     | '/casos/novo'
     | '/cidadaos/$id'
+    | '/api/public/admin-usuarios'
     | '/casos/$id/editar'
   id:
     | '__root__'
@@ -275,6 +297,7 @@ export interface FileRouteTypes {
     | '/_authenticated/casos'
     | '/_authenticated/cidadaos'
     | '/_authenticated/configuracoes'
+    | '/_authenticated/dashboard'
     | '/_authenticated/equipe'
     | '/_authenticated/historico'
     | '/_authenticated/importacao'
@@ -286,6 +309,7 @@ export interface FileRouteTypes {
     | '/_authenticated/casos_/$id'
     | '/_authenticated/casos_/novo'
     | '/_authenticated/cidadaos/$id'
+    | '/api/public/admin-usuarios'
     | '/_authenticated/casos_/$id_/editar'
   fileRoutesById: FileRoutesById
 }
@@ -294,6 +318,7 @@ export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   LoginRoute: typeof LoginRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiPublicAdminUsuariosRoute: typeof ApiPublicAdminUsuariosRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -366,6 +391,13 @@ declare module '@tanstack/react-router' {
       path: '/configuracoes'
       fullPath: '/configuracoes'
       preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/dashboard': {
+      id: '/_authenticated/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/equipe': {
@@ -445,6 +477,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCidadaosIdRouteImport
       parentRoute: typeof AuthenticatedCidadaosRoute
     }
+    '/api/public/admin-usuarios': {
+      id: '/api/public/admin-usuarios'
+      path: '/api/public/admin-usuarios'
+      fullPath: '/api/public/admin-usuarios'
+      preLoaderRoute: typeof ApiPublicAdminUsuariosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/casos_/$id_/editar': {
       id: '/_authenticated/casos_/$id_/editar'
       path: '/casos/$id/editar'
@@ -475,6 +514,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedCasosRoute: typeof AuthenticatedCasosRoute
   AuthenticatedCidadaosRoute: typeof AuthenticatedCidadaosRouteWithChildren
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
+  AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedEquipeRoute: typeof AuthenticatedEquipeRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
   AuthenticatedImportacaoRoute: typeof AuthenticatedImportacaoRoute
@@ -495,6 +535,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedCasosRoute: AuthenticatedCasosRoute,
   AuthenticatedCidadaosRoute: AuthenticatedCidadaosRouteWithChildren,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
+  AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedEquipeRoute: AuthenticatedEquipeRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
   AuthenticatedImportacaoRoute: AuthenticatedImportacaoRoute,
@@ -517,6 +558,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   LoginRoute: LoginRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiPublicAdminUsuariosRoute: ApiPublicAdminUsuariosRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

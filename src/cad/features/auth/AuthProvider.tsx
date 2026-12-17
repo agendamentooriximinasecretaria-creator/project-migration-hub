@@ -7,6 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { accessForRole } from '@/lib/cad-access';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
 import type { Session } from '@supabase/supabase-js';
 import { modoDemo, supabase } from '@/cad/lib/supabase';
 import { USUARIO_DEMO } from '@/cad/demo/localDb';
@@ -42,6 +45,7 @@ interface ContextoAuth {
 const Contexto = createContext<ContextoAuth | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient=useQueryClient(); const router=useRouter();
   const [sessao, setSessao] = useState<Session | null>(modoDemo ? SESSAO_DEMO : null);
   const [perfil, setPerfil] = useState<UserWithRole | null>(modoDemo ? USUARIO_DEMO : null);
   const [carregando, setCarregando] = useState(!modoDemo);
@@ -111,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: inscricao } = supabase.auth.onAuthStateChange((_evento, novaSessao) => {
       setSessao(novaSessao);
+      if (['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(_evento)) { void router.invalidate(); if (_evento !== 'SIGNED_OUT') void queryClient.invalidateQueries(); }
       setTimeout(() => void carregarPerfil(novaSessao), 0);
     });
     return () => {
@@ -137,7 +142,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (!supabase) return;
+    await queryClient.cancelQueries();
+    queryClient.clear();
     await supabase.auth.signOut();
+    await router.navigate({to:"/login",replace:true});
     await import('@/cad/lib/queryPersistence').then(({idbStorage}) => idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1')); 
     setPerfil(null);
   }, []);
@@ -160,12 +168,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       carregando,
       erroPerfil,
       role,
-      canWrite: Boolean(role && ['admin', 'coordenador', 'recepcao', 'entrevistador'].includes(role)),
-      canManage: Boolean(role && ['admin', 'coordenador'].includes(role)),
-      isAdmin: role === 'admin',
-      canAudit: Boolean(role && ['admin', 'auditor'].includes(role)),
-      podeGerenciar: Boolean(role && ['admin', 'coordenador'].includes(role)),
-      ehMaster: role === 'admin',
+      ...accessForRole(role, perfil?.active ?? false),
+      podeGerenciar: accessForRole(role, perfil?.active ?? false).canManage,
+      ehMaster: accessForRole(role, perfil?.active ?? false).isAdmin,
       entrar,
       sair,
       recarregarPerfil,
