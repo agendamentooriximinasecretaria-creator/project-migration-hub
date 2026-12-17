@@ -1,0 +1,124 @@
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+import { MESES_CURTOS } from './constants';
+
+export function cn(...classes: ClassValue[]): string {
+  return twMerge(clsx(classes));
+}
+
+export function somenteDigitos(valor: string | null | undefined): string {
+  return (valor ?? '').replace(/\D/g, '');
+}
+
+export function formatarCpf(valor: string | null | undefined): string {
+  const digitos = somenteDigitos(valor);
+  if (digitos.length !== 11) return valor ?? '—';
+  return `${digitos.slice(0, 3)}.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-${digitos.slice(9)}`;
+}
+
+export function formatarTelefone(valor: string | null | undefined): string {
+  const digitos = somenteDigitos(valor);
+  if (digitos.length === 11) return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 7)}-${digitos.slice(7)}`;
+  if (digitos.length === 10) return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 6)}-${digitos.slice(6)}`;
+  return valor?.trim() || '—';
+}
+
+export function formatarData(valor: string | null | undefined): string {
+  if (!valor) return '—';
+  const iso = valor.slice(0, 10);
+  const [ano, mes, dia] = iso.split('-');
+  if (!ano || !mes || !dia) return valor;
+  return `${dia}/${mes}/${ano}`;
+}
+
+export function formatarDataHora(valor: string | null | undefined): string {
+  if (!valor) return '—';
+  const data = new Date(valor);
+  if (Number.isNaN(data.getTime())) return valor;
+  return data.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function formatarMesAno(chave: string): string {
+  const [ano, mes] = chave.split('-');
+  const indice = Number(mes) - 1;
+  if (Number.isNaN(indice) || !MESES_CURTOS[indice]) return chave;
+  return `${MESES_CURTOS[indice]}/${ano.slice(2)}`;
+}
+
+export function hojeISO(): string {
+  const agora = new Date();
+  const fuso = new Date(agora.getTime() - agora.getTimezoneOffset() * 60_000);
+  return fuso.toISOString().slice(0, 10);
+}
+
+export function iniciais(nome: string): string {
+  const partes = nome.trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return '?';
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+}
+
+export function idade(nascimento: string | null | undefined): number | null {
+  if (!nascimento) return null;
+  const data = new Date(`${nascimento.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(data.getTime())) return null;
+  const hoje = new Date();
+  let anos = hoje.getFullYear() - data.getFullYear();
+  const aindaNaoFez = hoje.getMonth() < data.getMonth()
+    || (hoje.getMonth() === data.getMonth() && hoje.getDate() < data.getDate());
+  if (aindaNaoFez) anos -= 1;
+  return anos > 0 && anos < 130 ? anos : null;
+}
+
+export function baixarArquivo(nome: string, conteudo: string, tipo: string): void {
+  const blob = new Blob([conteudo], { type: tipo });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = nome;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+export function exportarCsv(nome: string, linhas: Record<string, string | number | null>[]): void {
+  if (linhas.length === 0) return;
+  const colunas = Object.keys(linhas[0]);
+  const escapar = (valor: string | number | null): string => {
+    const texto = valor === null || valor === undefined ? '' : String(valor);
+    return `"${texto.replace(/"/g, '""')}"`;
+  };
+  const csv = [
+    colunas.map(escapar).join(';'),
+    ...linhas.map((linha) => colunas.map((coluna) => escapar(linha[coluna])).join(';')),
+  ].join('\r\n');
+  baixarArquivo(nome, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
+}
+
+export function mascaraCpf(valor: string): string {
+  const digitos = somenteDigitos(valor).slice(0, 11);
+  return digitos
+    .replace(/^(\d{3})(\d)/, '$1.$2')
+    .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4');
+}
+
+export function mascaraTelefone(valor: string): string {
+  const digitos = somenteDigitos(valor).slice(0, 11);
+  if (digitos.length <= 10) {
+    return digitos.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{4})(\d)/, '$1-$2');
+  }
+  return digitos.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d)/, '$1-$2');
+}
+
+export function valorOuTraco(valor: string | null | undefined): string {
+  const texto = (valor ?? '').trim();
+  return texto.length > 0 ? texto : '—';
+}

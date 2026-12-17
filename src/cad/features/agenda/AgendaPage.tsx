@@ -1,0 +1,461 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from '@/lib/cad-navigation';
+import {
+  CalendarPlus,
+  CalendarDays,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  MapPin,
+  RefreshCw,
+  Search,
+  UserRound,
+  XCircle,
+} from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  Input,
+  Label,
+  ListaSkeleton,
+  Modal,
+  Select,
+  Textarea,
+} from '@/cad/components/ui';
+import { PageHeader } from '@/cad/components/PageHeader';
+import { useAuth } from '@/cad/features/auth/AuthProvider';
+import {
+  useAppointments,
+  useCases,
+  useCreateAppointment,
+  useLookups,
+  useTeam,
+  useUpdateAppointment,
+} from '@/cad/features/hooks';
+import { APPOINTMENT_STATUS_LABEL, CASE_TYPES, CASE_TYPE_LABEL } from '@/cad/lib/constants';
+import { cn, formatarCpf, formatarData, hojeISO } from '@/cad/lib/utils';
+import type { Appointment, CaseType, ServiceCase } from '@/cad/lib/types';
+
+const AMANHA = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  const fuso = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
+  return fuso.toISOString().slice(0, 10);
+};
+
+export function AgendaPage() {
+  const { canWrite } = useAuth();
+  const { data: equipe } = useTeam();
+  const { data: horarios } = useLookups('appointment_time');
+  const { data: casos } = useCases({ page_size: 500, include_deleted: false, case_type: 'todos' });
+  const [data, setData] = useState<string>(hojeISO());
+  const [entrevistador, setEntrevistador] = useState('todos');
+  const [busca, setBusca] = useState('');
+  const [buscaAplicada, setBuscaAplicada] = useState('');
+  const [novoAberto, setNovoAberto] = useState(false);
+  const [reagendar, setReagendar] = useState<Appointment | null>(null);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setBuscaAplicada(busca), 250);
+    return () => window.clearTimeout(t);
+  }, [busca]);
+
+  const { data: agendamentos, isLoading, isError, error } = useAppointments({
+    date: data || undefined,
+    interviewer_id: entrevistador,
+    search: buscaAplicada,
+  });
+  const criar = useCreateAppointment();
+  const atualizar = useUpdateAppointment();
+
+  const [form, setForm] = useState({
+    case_type: 'inclusao' as CaseType | 'todos',
+    buscaCaso: '',
+    case_id: '',
+    scheduled_date: hojeISO(),
+    scheduled_time: '',
+    assigned_to: '',
+    notes: '',
+  });
+  const [formReagendar, setFormReagendar] = useState({
+    scheduled_date: hojeISO(),
+    scheduled_time: '',
+    assigned_to: '',
+  });
+
+  const agrupado = useMemo(() => {
+    const mapa = new Map<string, Appointment[]>();
+    (agendamentos ?? []).forEach((a) => {
+      const chave = a.scheduled_date ?? 'Sem data';
+      mapa.set(chave, [...(mapa.get(chave) ?? []), a]);
+    });
+    return Array.from(mapa.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [agendamentos]);
+
+  const distribuicao = useMemo(() => {
+    const mapa = new Map<string, { nome: string; total: number; pendentes: number; realizadas: number }>();
+    (agendamentos ?? []).forEach((a) => {
+      const nome = a.member?.full_name ?? 'Em aberto (sem responsável)';
+      const atual = mapa.get(nome) ?? { nome, total: 0, pendentes: 0, realizadas: 0 };
+      atual.total += 1;
+      if (a.status === 'agendado' || a.status === 'reagendado') atual.pendentes += 1;
+      if (a.status === 'realizado') atual.realizadas += 1;
+      mapa.set(nome, atual);
+    });
+    return Array.from(mapa.values()).sort((a, b) => b.total - a.total);
+  }, [agendamentos]);
+
+  const casosDoTipo = useMemo(() => {
+    const tipo = form.case_type;
+    return (casos?.items ?? []).filter((c) => (tipo === 'todos' ? true : c.case_type === tipo));
+  }, [casos, form.case_type]);
+
+  const opcoesCasos = useMemo(() => {
+    const termo = form.buscaCaso.trim().toLowerCase();
+    return casosDoTipo
+      .filter((c) => {
+        if (c.deleted_at) return false;
+        if (c.visit_status === 'realizado' || c.visit_status === 'cancelado') return false;
+        if (!termo) return true;
+        const texto = `${c.protocol} ${c.citizen?.full_name ?? ''} ${c.citizen?.cpf ?? ''}`.toLowerCase();
+        return texto.includes(termo);
+      })
+      .slice(0, 40)
+      .map((c) => ({
+        value: c.id,
+        label: `${c.protocol} · ${c.citizen?.full_name ?? 'Cidadão'}${c.citizen?.cpf ? ` · ${formatarCpf(c.citizen.cpf)}` : ''}`,
+      }));
+  }, [casosDoTipo, form.buscaCaso]);
+
+  const opcoesEntrevistadores = (equipe ?? []).filter((m) => m.active).map((m) => ({ value: m.id, label: `${m.full_name}${m.role_title ? ` · ${m.role_title}` : ''}` }));
+  const opcoesHorario = (horarios?.length ? horarios : ['08:00', '09:00', '10:00', '14:00', '15:00'].map((h) => ({ value: h, label: h }))).map((h) => ({ value: h.value, label: h.label }));
+
+  async function criarAgendamento() {
+    if (!form.case_id || !form.scheduled_date) return;
+    await criar.mutateAsync({
+      case_id: form.case_id,
+      scheduled_date: form.scheduled_date,
+      scheduled_time: form.scheduled_time || undefined,
+      assigned_to: form.assigned_to || undefined,
+      notes: form.notes || undefined,
+    });
+    setNovoAberto(false);
+    setForm({
+      case_type: form.case_type,
+      buscaCaso: '',
+      case_id: '',
+      scheduled_date: form.scheduled_date,
+      scheduled_time: '',
+      assigned_to: '',
+      notes: '',
+    });
+  }
+
+  async function confirmarReagendamento() {
+    if (!reagendar || !formReagendar.scheduled_date) return;
+    await atualizar.mutateAsync({ id: reagendar.id, dados: { status: 'reagendado' } });
+    await criar.mutateAsync({
+      case_id: reagendar.case_id,
+      scheduled_date: formReagendar.scheduled_date,
+      scheduled_time: formReagendar.scheduled_time || undefined,
+      assigned_to: formReagendar.assigned_to || reagendar.assigned_to || undefined,
+    });
+    setReagendar(null);
+  }
+
+  const casoSelecionado = (casos?.items ?? []).find((c) => c.id === form.case_id) as ServiceCase | undefined;
+
+  return (
+    <>
+      <PageHeader
+        titulo="Agenda de visitas"
+        descricao="Crie compromissos de visita (ordens de serviço). O entrevistador pode ficar em aberto e ser atribuído depois."
+        acoes={
+          canWrite ? (
+            <Button onClick={() => setNovoAberto(true)}>
+              <CalendarPlus className="h-4 w-4" /> Agendar visita
+            </Button>
+          ) : null
+        }
+      />
+
+      <Card className="mb-4">
+        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cidadão ou protocolo…" className="pl-9" aria-label="Buscar agendamentos" />
+          </div>
+          <Input type="date" value={data} onChange={(e) => setData(e.target.value)} aria-label="Filtrar por data" />
+          <Select
+            aria-label="Filtrar por entrevistador"
+            value={entrevistador}
+            onValueChange={setEntrevistador}
+            options={[
+              { value: 'todos', label: 'Todos os responsáveis' },
+              { value: 'abertos', label: 'Apenas em aberto (sem responsável)' },
+              ...opcoesEntrevistadores,
+            ]}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => setData(hojeISO())}>Hoje</Button>
+            <Button variant="outline" size="sm" onClick={() => setData(AMANHA())}>Amanhã</Button>
+            <Button variant="ghost" size="sm" onClick={() => setData('')}>Todos os dias</Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {distribuicao.slice(0, 6).map((d) => (
+          <Card key={d.nome} className="p-3">
+            <p className="truncate text-xs font-semibold text-muted-foreground">{d.nome}</p>
+            <p className="mt-1 text-xl font-bold tabular-nums">{d.total}</p>
+            <p className="text-[11px] text-muted-foreground">{d.pendentes} pendente(s) · {d.realizadas} realizada(s)</p>
+          </Card>
+        ))}
+        {distribuicao.length === 0 ? (
+          <Card className="col-span-full p-3 text-sm text-muted-foreground">Nenhum agendamento no filtro atual.</Card>
+        ) : null}
+      </div>
+
+      {isError ? (
+        <Card className="p-6 text-sm text-rose-700">{(error as Error).message}</Card>
+      ) : isLoading ? (
+        <Card><ListaSkeleton linhas={6} /></Card>
+      ) : agrupado.length === 0 ? (
+        <Card>
+          <EmptyState
+            icone={<CalendarDays className="h-5 w-5" />}
+            titulo={data ? 'Nenhum agendamento nesta data' : 'Nenhum agendamento'}
+            descricao="Escolha outra data, veja todos os dias ou crie um novo agendamento."
+            acao={data ? <Button variant="outline" onClick={() => setData('')}>Ver todos os dias</Button> : undefined}
+          />
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {agrupado.map(([dia, itens]) => (
+            <Card key={dia}>
+              <CardHeader className="flex-row items-center justify-between">
+                <CardTitle className="flex items-center gap-2">
+                  <CalendarDays className="h-4 w-4 text-brand-600" /> {formatarData(dia)}
+                </CardTitle>
+                <Badge>{itens.length} agendamento(s)</Badge>
+              </CardHeader>
+              <CardContent className="divide-y divide-border">
+                {itens.map((a) => {
+                  const semResponsavel = !a.member;
+                  return (
+                    <div key={a.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span className="mt-0.5 flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
+                          {a.scheduled_time?.slice(0, 2) ?? '--'}
+                          <span className="text-[9px] font-medium">{a.scheduled_time?.slice(3, 5) ?? ''}</span>
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link to={`/casos/${a.case_id}`} className="truncate text-sm font-semibold hover:underline">
+                              {a.case_item?.citizen?.full_name ?? 'Cidadão'}
+                            </Link>
+                            <Badge className={a.case_item?.case_type === 'inclusao' ? 'bg-brand-50 text-brand-700 ring-brand-200' : 'bg-accent-50 text-accent-700 ring-accent-200'}>
+                              {a.case_item ? CASE_TYPE_LABEL[a.case_item.case_type] : ''}
+                            </Badge>
+                            {semResponsavel ? (
+                              <Badge className="bg-amber-50 text-amber-700 ring-amber-200">
+                                <UserRound className="mr-0.5 h-3 w-3" /> Em aberto
+                              </Badge>
+                            ) : null}
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {a.case_item?.protocol} · {a.member?.full_name ?? 'Sem responsável — qualquer entrevistador pode registrar'}
+                          </p>
+                          {a.case_item?.address ? (
+                            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                              <MapPin className="h-3 w-3" />
+                              {[a.case_item.address.street_type, a.case_item.address.street, a.case_item.address.number, a.case_item.address.neighborhood].filter(Boolean).join(', ')}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                        <Badge
+                          className={cn(
+                            a.status === 'realizado' && 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+                            a.status === 'cancelado' && 'bg-rose-50 text-rose-700 ring-rose-200',
+                            a.status === 'reagendado' && 'bg-violet-50 text-violet-700 ring-violet-200',
+                          )}
+                        >
+                          {APPOINTMENT_STATUS_LABEL[a.status]}
+                        </Badge>
+                        {canWrite ? (
+                          a.status !== 'realizado' && a.status !== 'cancelado' ? (
+                            <>
+                              <Button variant="outline" size="sm" onClick={() => atualizar.mutate({ id: a.id, dados: { status: 'realizado' } })}>
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Realizado
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setReagendar(a);
+                                  setFormReagendar({
+                                    scheduled_date: a.scheduled_date ?? hojeISO(),
+                                    scheduled_time: a.scheduled_time ?? '',
+                                    assigned_to: a.assigned_to ?? '',
+                                  });
+                                }}
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" /> Reagendar
+                              </Button>
+                              <Button variant="ghost" size="sm" onClick={() => atualizar.mutate({ id: a.id, dados: { status: 'cancelado' } })}>
+                                <XCircle className="h-3.5 w-3.5" /> Cancelar
+                              </Button>
+                            </>
+                          ) : null
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Modal
+        open={novoAberto}
+        onOpenChange={setNovoAberto}
+        title="Agendar visita (ordem de serviço)"
+        description="1) Escolha o tipo e o atendimento. 2) Defina data e horário. 3) O entrevistador pode ficar em aberto."
+        className="max-w-xl"
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Tipo de atendimento</Label>
+              <Select
+                value={form.case_type}
+                onValueChange={(v) => setForm({ ...form, case_type: v as CaseType | 'todos', case_id: '' })}
+                options={[
+                  { value: 'todos', label: 'Todos os tipos' },
+                  ...CASE_TYPES.map((t) => ({ value: t.value, label: t.label })),
+                ]}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Data *</Label>
+              <Input type="date" value={form.scheduled_date} onChange={(e) => setForm({ ...form, scheduled_date: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Atendimento (caso) *</Label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={form.buscaCaso}
+                onChange={(e) => setForm({ ...form, buscaCaso: e.target.value })}
+                placeholder="Buscar por nome, CPF ou protocolo…"
+                className="pl-9"
+                aria-label="Buscar atendimento"
+              />
+            </div>
+            <div className="max-h-52 overflow-y-auto rounded-xl border border-border">
+              {opcoesCasos.length === 0 ? (
+                <p className="px-3 py-3 text-sm text-muted-foreground">
+                  Nenhum atendimento aberto deste tipo. {casosDoTipo.length === 0 ? 'Crie um novo atendimento primeiro.' : ''}
+                </p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {opcoesCasos.map((op) => (
+                    <li key={op.value}>
+                      <button
+                        type="button"
+                        onClick={() => setForm({ ...form, case_id: op.value })}
+                        className={cn(
+                          'flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-muted',
+                          form.case_id === op.value && 'bg-brand-50 dark:bg-slate-800',
+                        )}
+                      >
+                        <ClipboardList className="h-4 w-4 shrink-0 text-brand-600" />
+                        <span className="truncate">{op.label}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {casoSelecionado ? (
+              <p className="text-xs text-muted-foreground">
+                Selecionado: <strong>{casoSelecionado.citizen?.full_name}</strong> · {casoSelecionado.protocol}
+                {casoSelecionado.address?.neighborhood ? ` · ${casoSelecionado.address.neighborhood}` : ''}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Horário</Label>
+              <Select value={form.scheduled_time} onValueChange={(v) => setForm({ ...form, scheduled_time: v })} options={opcoesHorario} placeholder="Selecione…" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Entrevistador(a)</Label>
+              <Select
+                value={form.assigned_to}
+                onValueChange={(v) => setForm({ ...form, assigned_to: v })}
+                options={opcoesEntrevistadores}
+                placeholder="Em aberto (definir depois)"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="ag-obs">Observações</Label>
+            <Textarea id="ag-obs" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setNovoAberto(false)}>Cancelar</Button>
+            <Button carregando={criar.isPending} disabled={!form.case_id || !form.scheduled_date} onClick={() => void criarAgendamento()}>
+              <CalendarPlus className="h-4 w-4" /> Agendar
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(reagendar)} onOpenChange={(v) => !v && setReagendar(null)} title="Reagendar visita" description="O compromisso anterior fica registrado como reagendado.">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="re-data">Nova data *</Label>
+              <Input id="re-data" type="date" value={formReagendar.scheduled_date} onChange={(e) => setFormReagendar({ ...formReagendar, scheduled_date: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Novo horário</Label>
+              <Select value={formReagendar.scheduled_time} onValueChange={(v) => setFormReagendar({ ...formReagendar, scheduled_time: v })} options={opcoesHorario} placeholder="Selecione…" />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Entrevistador(a)</Label>
+            <Select
+              value={formReagendar.assigned_to}
+              onValueChange={(v) => setFormReagendar({ ...formReagendar, assigned_to: v })}
+              options={opcoesEntrevistadores}
+              placeholder="Em aberto (definir depois)"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setReagendar(null)}>Cancelar</Button>
+            <Button carregando={atualizar.isPending || criar.isPending} onClick={() => void confirmarReagendamento()}>
+              <Clock className="h-4 w-4" /> Confirmar reagendamento
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+}

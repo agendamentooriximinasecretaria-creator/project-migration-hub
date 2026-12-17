@@ -1,0 +1,655 @@
+import { useEffect, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Link, useNavigate, useParams, useSearchParams } from '@/lib/cad-navigation';
+import {
+  AlertTriangle,
+  Check,
+  ClipboardList,
+  MapPin,
+  RefreshCw,
+  UserRound,
+  UserSearch,
+} from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Input,
+  Label,
+  Select,
+  Textarea,
+} from '@/cad/components/ui';
+import { PageHeader } from '@/cad/components/PageHeader';
+import {
+  useCase,
+  useCitizens,
+  useCreateCase,
+  useFindDuplicates,
+  useLookups,
+  useReferenceYears,
+  useTeam,
+  useUpdateCase,
+} from '@/cad/features/hooks';
+import { caseFormSchema, type CaseFormInput } from '@/cad/lib/schemas';
+import {
+  CASE_TYPES,
+  CASE_TYPE_LABEL,
+  RESULTS,
+  SITUATIONS,
+  STREET_TYPES,
+  VISIT_STATUSES,
+} from '@/cad/lib/constants';
+import { cn, formatarCpf, hojeISO, idade, mascaraCpf, mascaraTelefone, somenteDigitos } from '@/cad/lib/utils';
+import type { CaseFormValues, CaseType, Citizen, DuplicateMatch, ServiceCase, Situation, VisitStatus } from '@/cad/lib/types';
+
+export function paraFormValues(registro: ServiceCase, tipoPadrao: CaseType = 'inclusao'): CaseFormValues {
+  return {
+    case_type: registro.case_type ?? tipoPadrao,
+    reference_year_id: registro.reference_year_id ?? undefined,
+    full_name: registro.citizen?.full_name ?? '',
+    cpf: registro.citizen?.cpf ? mascaraCpf(registro.citizen.cpf) : '',
+    nis: registro.citizen?.nis ?? '',
+    birth_date: registro.citizen?.birth_date ?? '',
+    mobile: registro.citizen?.mobile ? mascaraTelefone(registro.citizen.mobile) : '',
+    phone: registro.citizen?.phone ?? '',
+    street_type: registro.address?.street_type ?? '',
+    street: registro.address?.street ?? '',
+    number: registro.address?.number ?? '',
+    complement: registro.address?.complement ?? '',
+    neighborhood: registro.address?.neighborhood ?? '',
+    appointment_date: registro.appointment_date ?? '',
+    appointment_time: registro.appointment_time ?? '',
+    situation: registro.situation ?? '',
+    visit_status: registro.visit_status,
+    observation: registro.observation ?? '',
+    result: registro.result ?? '',
+    result_detail: registro.result_detail ?? '',
+    assigned_to: registro.assigned_to ?? '',
+    reception_id: registro.reception_id ?? '',
+  };
+}
+
+function paraInput(values: CaseFormValues): CaseFormInput {
+  return {
+    ...values,
+    reference_year_id: values.reference_year_id || '',
+    situation: values.situation || '',
+    cpf: values.cpf || '',
+    nis: values.nis || '',
+    birth_date: values.birth_date || '',
+    mobile: values.mobile || '',
+    phone: values.phone || '',
+    street_type: values.street_type || '',
+    street: values.street || '',
+    number: values.number || '',
+    complement: values.complement || '',
+    neighborhood: values.neighborhood || '',
+    appointment_date: values.appointment_date || '',
+    appointment_time: values.appointment_time || '',
+    observation: values.observation || '',
+    result: values.result || '',
+    result_detail: values.result_detail || '',
+    assigned_to: values.assigned_to || '',
+    reception_id: values.reception_id || '',
+  };
+}
+
+function paraValues(input: CaseFormInput): CaseFormValues {
+  return {
+    case_type: input.case_type,
+    reference_year_id: input.reference_year_id || undefined,
+    full_name: input.full_name,
+    cpf: input.cpf || '',
+    nis: input.nis || '',
+    birth_date: input.birth_date || '',
+    mobile: input.mobile || '',
+    phone: input.phone || '',
+    street_type: input.street_type || '',
+    street: input.street || '',
+    number: input.number || '',
+    complement: input.complement || '',
+    neighborhood: input.neighborhood || '',
+    appointment_date: input.appointment_date || '',
+    appointment_time: input.appointment_time || '',
+    situation: (input.situation || '') as Situation | '',
+    visit_status: input.visit_status as VisitStatus,
+    observation: input.observation || '',
+    result: input.result || '',
+    result_detail: input.result_detail || '',
+    assigned_to: input.assigned_to || '',
+    reception_id: input.reception_id || '',
+  };
+}
+
+function opcoesIguais(valorAtual: string | undefined, opcoes: { value: string; label: string }[]) {
+  if (!valorAtual) return opcoes;
+  if (opcoes.some((o) => o.value === valorAtual)) return opcoes;
+  return [...opcoes, { value: valorAtual, label: valorAtual }];
+}
+
+export function CaseFormPage() {
+  const { id } = useParams();
+  const editando = Boolean(id);
+  const [params] = useSearchParams();
+  const navegar = useNavigate();
+  const tipoQuery = (params.get('tipo') as CaseType | null) ?? 'inclusao';
+
+  const { data: existente, isLoading: carregando } = useCase(id);
+  const { data: equipe } = useTeam();
+  const { data: anos } = useReferenceYears();
+  const { data: lookupSituacao } = useLookups('situation');
+  const { data: lookupStatus } = useLookups('visit_status');
+  const { data: lookupResultado } = useLookups('result');
+  const { data: lookupLogradouro } = useLookups('street_type');
+  const { data: lookupHorario } = useLookups('appointment_time');
+
+  const criar = useCreateCase();
+  const atualizar = useUpdateCase();
+  const duplicidade = useFindDuplicates();
+  const [duplicatas, setDuplicatas] = useState<DuplicateMatch[]>([]);
+  const [analisou, setAnalisou] = useState(false);
+
+  /* busca de cidadão já cadastrado */
+  const [buscaCidadao, setBuscaCidadao] = useState('');
+  const [buscaCidadaoAplicada, setBuscaCidadaoAplicada] = useState('');
+  const { data: cidadasEncontrados } = useCitizens(buscaCidadaoAplicada, 1, 8);
+  const [cidadaoVinculado, setCidadaoVinculado] = useState<Citizen | null>(null);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setBuscaCidadaoAplicada(buscaCidadao), 300);
+    return () => window.clearTimeout(t);
+  }, [buscaCidadao]);
+
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+    watch,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = useForm<CaseFormInput>({
+    resolver: zodResolver(caseFormSchema),
+    defaultValues: {
+      case_type: tipoQuery,
+      reference_year_id: '',
+      full_name: '',
+      cpf: '',
+      nis: '',
+      birth_date: '',
+      mobile: '',
+      phone: '',
+      street_type: '',
+      street: '',
+      number: '',
+      complement: '',
+      neighborhood: '',
+      appointment_date: hojeISO(),
+      appointment_time: '',
+      situation: '',
+      visit_status: 'agendado',
+      observation: '',
+      result: '',
+      result_detail: '',
+      assigned_to: '',
+      reception_id: '',
+    },
+  });
+
+  useEffect(() => {
+    if (existente) {
+      reset(paraInput(paraFormValues(existente, tipoQuery)));
+      setCidadaoVinculado(existente.citizen ?? null);
+    }
+  }, [existente, reset, tipoQuery]);
+
+  const situacaoAtual = watch('situation') || '';
+  const baseSituacao = lookupSituacao?.length
+    ? lookupSituacao.map((l) => ({ value: l.value, label: l.label }))
+    : SITUATIONS.map((s) => ({ value: s.value, label: s.label }));
+  const opSituacao = situacaoAtual ? opcoesIguais(situacaoAtual, baseSituacao) : baseSituacao;
+  const opStatus = lookupStatus?.length
+    ? lookupStatus.map((l) => ({ value: l.value, label: l.label }))
+    : VISIT_STATUSES.map((s) => ({ value: s.value, label: s.label }));
+  const opResultado = lookupResultado?.length
+    ? lookupResultado.map((l) => ({ value: l.value, label: l.label }))
+    : RESULTS.map((r) => ({ value: r.value, label: r.label }));
+  const opLogradouro = lookupLogradouro?.length
+    ? lookupLogradouro.map((l) => ({ value: l.value, label: l.label }))
+    : STREET_TYPES.map((s) => ({ value: s, label: s }));
+  const opHorario = lookupHorario?.length
+    ? lookupHorario.map((l) => ({ value: l.value, label: l.label }))
+    : ['08:00', '09:00', '10:00', '14:00', '15:00'].map((h) => ({ value: h, label: h }));
+
+  function vincularCidadao(cidad: Citizen) {
+    setCidadaoVinculado(cidad);
+    setBuscaCidadao('');
+    setBuscaCidadaoAplicada('');
+    setValue('full_name', cidad.full_name, { shouldValidate: true });
+    setValue('cpf', cidad.cpf ? mascaraCpf(cidad.cpf) : '');
+    setValue('nis', cidad.nis ?? '');
+    setValue('birth_date', cidad.birth_date ?? '');
+    setValue('mobile', cidad.mobile ? mascaraTelefone(cidad.mobile) : '');
+    setValue('phone', cidad.phone ?? '');
+    setDuplicatas([]);
+    setAnalisou(false);
+  }
+
+  function iniciarNovoCidadao() {
+    setCidadaoVinculado(null);
+    setValue('full_name', '');
+    setValue('cpf', '');
+    setValue('nis', '');
+    setValue('birth_date', '');
+    setValue('mobile', '');
+    setValue('phone', '');
+  }
+
+  async function verificarDuplicidade() {
+    const cpf = watch('cpf') || '';
+    const nome = watch('full_name') || '';
+    const nascimento = watch('birth_date') || '';
+    if (somenteDigitos(cpf).length === 11 || (nome.trim().length >= 3 && nascimento)) {
+      const achados = await duplicidade.mutateAsync({ cpf, fullName: nome, birthDate: nascimento || null });
+      const filtrados = editando && existente?.citizen?.id ? achados.filter((a) => a.id !== existente.citizen?.id) : achados;
+      setDuplicatas(filtrados);
+      setAnalisou(true);
+    }
+  }
+
+  async function aoEnviar(input: CaseFormInput) {
+    const values = paraValues(input);
+    try {
+      const salvo = editando && id ? await atualizar.mutateAsync({ id, values }) : await criar.mutateAsync(values);
+      if (salvo.id.startsWith('pendente-')) {
+        navegar(tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes');
+        return;
+      }
+      navegar(`/casos/${salvo.id}`);
+    } catch {
+      // mensagem já exibida pelo hook
+    }
+  }
+
+  if (editando && carregando) {
+    return (
+      <>
+        <PageHeader titulo="Carregando atendimento…" voltarPara={tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes'} />
+        <Card><CardContent className="p-6 text-sm text-muted-foreground">Carregando…</CardContent></Card>
+      </>
+    );
+  }
+
+  const preparando = isSubmitting || criar.isPending || atualizar.isPending;
+  const tipoAtual = watch('case_type');
+
+  return (
+    <>
+      <PageHeader
+        voltarPara={editando ? `/casos/${id}` : tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes'}
+        titulo={editando ? 'Editar atendimento' : 'Novo atendimento'}
+        descricao={
+          editando
+            ? `Protocolo ${existente?.protocol ?? ''}`
+            : 'Ordem de serviço: 1) cidadão, 2) endereço, 3) agendamento, 4) resultado.'
+        }
+      />
+
+      <form onSubmit={handleSubmit(aoEnviar)} className="space-y-4" noValidate>
+        {/* ETAPA 0 — tipo */}
+        <Card className="border-brand-200 dark:border-slate-700">
+          <CardContent className="flex flex-wrap items-end gap-4 p-4">
+            <div className="min-w-[220px] flex-1 space-y-1.5">
+              <Label>Tipo de atendimento *</Label>
+              <Controller
+                control={control}
+                name="case_type"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange} options={CASE_TYPES.map((t) => ({ value: t.value, label: t.label }))} />
+                )}
+              />
+            </div>
+            <div className="min-w-[200px] flex-1 space-y-1.5">
+              <Label>Ano de referência</Label>
+              <Controller
+                control={control}
+                name="reference_year_id"
+                render={({ field }) => (
+                  <Select
+                    value={field.value ?? ''}
+                    onValueChange={field.onChange}
+                    options={(anos ?? []).map((y) => ({ value: y.id, label: y.label || String(y.year) }))}
+                    placeholder="Automático"
+                  />
+                )}
+              />
+            </div>
+            <p className="hidden text-xs text-muted-foreground lg:max-w-[220px] lg:block">
+              {tipoAtual === 'inclusao'
+                ? 'Inclusão técnica: primeiro cadastro da família no CAD.'
+                : tipoAtual === 'atualizacao'
+                  ? 'Atualização cadastral: revisar dados já existentes.'
+                  : 'Escolha o tipo do atendimento.'}
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* ETAPA 1 — cidadão */}
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">1</span>
+            <div>
+              <CardTitle className="flex items-center gap-2"><UserRound className="h-4 w-4" /> Cidadão</CardTitle>
+              <p className="text-xs text-muted-foreground">Busque quem já está cadastrado (evita duplicidade) ou preencha os dados abaixo.</p>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {!editando ? (
+              <div className="rounded-xl border border-border bg-muted/40 p-3">
+                <div className="relative">
+                  <UserSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={buscaCidadao}
+                    onChange={(e) => setBuscaCidadao(e.target.value)}
+                    placeholder="Buscar cidadão por nome, CPF ou NIS…"
+                    className="pl-9"
+                    aria-label="Buscar cidadão já cadastrado"
+                  />
+                </div>
+                {buscaCidadaoAplicada.trim().length >= 2 ? (
+                  <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-border bg-card">
+                    {(cidadasEncontrados?.items ?? []).length === 0 ? (
+                      <p className="px-3 py-2.5 text-sm text-muted-foreground">
+                        Nenhum cidadão encontrado. Preencha abaixo para cadastrar um novo.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-border">
+                        {(cidadasEncontrados?.items ?? []).map((c) => (
+                          <li key={c.id}>
+                            <button
+                              type="button"
+                              onClick={() => vincularCidadao(c)}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-brand-50 dark:hover:bg-slate-800"
+                            >
+                              <Check className="h-4 w-4 text-emerald-600" />
+                              <span className="min-w-0 flex-1 truncate">
+                                <strong>{c.full_name}</strong> · {formatarCpf(c.cpf)}
+                                {c.nis ? ` · NIS ${c.nis}` : ''}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {cidadaoVinculado ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <Check className="h-4 w-4" />
+                <span>
+                  <strong>{cidadaoVinculado.full_name}</strong> · CPF {formatarCpf(cidadaoVinculado.cpf)}
+                  {idade(cidadaoVinculado.birth_date) ? ` · ${idade(cidadaoVinculado.birth_date)} anos` : ''}
+                </span>
+                <Badge className="bg-emerald-100 text-emerald-800">Usando cadastro existente</Badge>
+                {!editando ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={iniciarNovoCidadao}>
+                    Não é esta pessoa
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3', cidadaoVinculado && !editando && 'opacity-70')}>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="full_name">Nome completo *</Label>
+                <Input
+                  id="full_name"
+                  {...register('full_name')}
+                  onBlur={(e) => {
+                    void verificarDuplicidade();
+                    void register('full_name').onBlur(e);
+                  }}
+                />
+                {errors.full_name ? <p className="text-xs text-rose-600">{errors.full_name.message}</p> : null}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="cpf">CPF</Label>
+                <Input
+                  id="cpf"
+                  inputMode="numeric"
+                  placeholder="000.000.000-00"
+                  {...register('cpf')}
+                  onChange={(e) => setValue('cpf', mascaraCpf(e.target.value), { shouldValidate: true })}
+                  onBlur={(e) => {
+                    void verificarDuplicidade();
+                    void register('cpf').onBlur(e);
+                  }}
+                />
+                {errors.cpf ? <p className="text-xs text-rose-600">{errors.cpf.message}</p> : null}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="nis">NIS</Label>
+                <Input id="nis" inputMode="numeric" maxLength={11} {...register('nis')} />
+                {errors.nis ? <p className="text-xs text-rose-600">{errors.nis.message}</p> : null}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="birth_date">Data de nascimento</Label>
+                <Input
+                  id="birth_date"
+                  type="date"
+                  max={hojeISO()}
+                  {...register('birth_date')}
+                  onBlur={(e) => {
+                    void verificarDuplicidade();
+                    void register('birth_date').onBlur(e);
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="mobile">Celular</Label>
+                <Input
+                  id="mobile"
+                  inputMode="tel"
+                  placeholder="(93) 90000-0000"
+                  {...register('mobile')}
+                  onChange={(e) => setValue('mobile', mascaraTelefone(e.target.value))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="phone">Telefone</Label>
+                <Input id="phone" {...register('phone')} />
+              </div>
+            </div>
+
+            {analisou && duplicatas.length > 0 ? (
+              <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                <p className="flex items-center gap-2 font-semibold">
+                  <AlertTriangle className="h-4 w-4" /> Possível duplicidade
+                </p>
+                <p className="mt-1">
+                  Já existe cidadão com esses dados. O atendimento será vinculado ao cadastro existente — se for outra pessoa, altere o CPF ou o nome.
+                </p>
+                <ul className="mt-1 space-y-1">
+                  {duplicatas.slice(0, 3).map((d) => (
+                    <li key={`${d.kind}-${d.id}`}>
+                      <Link to={`/cidadaos/${d.id}`} className="font-medium underline">{d.label}</Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        {/* ETAPA 2 — endereço */}
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">2</span>
+            <div>
+              <CardTitle className="flex items-center gap-2"><MapPin className="h-4 w-4" /> Endereço da visita</CardTitle>
+              <p className="text-xs text-muted-foreground">Onde a entrevista vai acontecer. Pode mudar de um atendimento para outro.</p>
+            </div>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="neighborhood">Bairro</Label>
+              <Input id="neighborhood" {...register('neighborhood')} onChange={(e) => setValue('neighborhood', e.target.value.toUpperCase())} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Tipo de logradouro</Label>
+              <Controller
+                control={control}
+                name="street_type"
+                render={({ field }) => (
+                  <Select value={field.value ?? ''} onValueChange={field.onChange} options={opLogradouro} placeholder="Selecione…" />
+                )}
+              />
+            </div>
+            <div className="space-y-1.5 lg:col-span-2">
+              <Label htmlFor="street">Endereço</Label>
+              <Input id="street" {...register('street')} onChange={(e) => setValue('street', e.target.value.toUpperCase())} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="number">Número</Label>
+              <Input id="number" {...register('number')} placeholder="Nº ou S/N" />
+            </div>
+            <div className="space-y-1.5 lg:col-span-3">
+              <Label htmlFor="complement">Complemento</Label>
+              <Input id="complement" {...register('complement')} placeholder="Ex.: casa de alvenaria amarela, ao lado do mercadinho" />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* ETAPA 3 — agendamento */}
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">3</span>
+            <div>
+              <CardTitle>Agendamento</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                O entrevistador pode ficar <strong>em aberto</strong> — depois qualquer entrevistador pode registrar a visita.
+              </p>
+            </div>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="appointment_date">Data do agendamento</Label>
+              <Input id="appointment_date" type="date" {...register('appointment_date')} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Horário</Label>
+              <Controller
+                control={control}
+                name="appointment_time"
+                render={({ field }) => (
+                  <Select value={field.value ?? ''} onValueChange={field.onChange} options={opHorario} placeholder="Definir depois" />
+                )}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Situação / prioridade</Label>
+              <Controller
+                control={control}
+                name="situation"
+                render={({ field }) => (
+                  <Select value={field.value ?? ''} onValueChange={field.onChange} options={opSituacao} placeholder="Sem classificação" />
+                )}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Status da visita</Label>
+              <Controller
+                control={control}
+                name="visit_status"
+                render={({ field }) => <Select value={field.value} onValueChange={field.onChange} options={opStatus} />}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Recepção (quem agendou)</Label>
+              <Controller
+                control={control}
+                name="reception_id"
+                render={({ field }) => (
+                  <Select
+                    value={field.value ?? ''}
+                    onValueChange={field.onChange}
+                    options={(equipe ?? []).filter((m) => m.active).map((m) => ({ value: m.id, label: `${m.full_name}${m.role_title ? ` · ${m.role_title}` : ''}` }))}
+                    placeholder="Selecione…"
+                  />
+                )}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Entrevistador(a)</Label>
+              <Controller
+                control={control}
+                name="assigned_to"
+                render={({ field }) => (
+                  <Select
+                    value={field.value ?? ''}
+                    onValueChange={field.onChange}
+                    options={(equipe ?? []).filter((m) => m.active).map((m) => ({ value: m.id, label: `${m.full_name}${m.role_title ? ` · ${m.role_title}` : ''}` }))}
+                    placeholder="Em aberto (definir depois)"
+                  />
+                )}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+              <Label htmlFor="observation">Observações</Label>
+              <Textarea id="observation" {...register('observation')} placeholder="Ex.: próximo ao bar do Beleco, casa de alvenaria amarela com cercado de madeira." />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* ETAPA 4 — resultado */}
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">4</span>
+            <div>
+              <CardTitle>Resultado da visita</CardTitle>
+              <p className="text-xs text-muted-foreground">Deixe em aberto se a visita ainda não aconteceu. Preencha depois na tela de Visitas.</p>
+            </div>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label>Resultado</Label>
+              <Controller
+                control={control}
+                name="result"
+                render={({ field }) => (
+                  <Select value={field.value ?? ''} onValueChange={field.onChange} options={opResultado} placeholder="Em aberto" />
+                )}
+              />
+            </div>
+            <div className="space-y-1.5 lg:col-span-2">
+              <Label htmlFor="result_detail">Detalhe do resultado</Label>
+              <Textarea id="result_detail" {...register('result_detail')} placeholder="Descreva o que aconteceu na visita, se necessário." />
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-card backdrop-blur">
+          <p className="hidden text-xs text-muted-foreground sm:block">
+            <ClipboardList className="mr-1 inline h-3.5 w-3.5" />
+            {tipoAtual === 'inclusao' ? 'Inclusão técnica' : tipoAtual === 'atualizacao' ? CASE_TYPE_LABEL.atualizacao : ''} · Salvar cria protocolo automático
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => navegar(editando ? `/casos/${id}` : tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes')}>
+              Cancelar
+            </Button>
+            <Button type="submit" carregando={preparando}>
+              <RefreshCw className="h-4 w-4" /> {editando ? 'Salvar alterações' : 'Criar atendimento'}
+            </Button>
+          </div>
+        </div>
+      </form>
+    </>
+  );
+}

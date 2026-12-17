@@ -1,0 +1,266 @@
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from '@/lib/cad-navigation';
+import {
+  AlertTriangle,
+  BarChart3,
+  Bell,
+  Calendar,
+  Check,
+  ClipboardList,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Moon,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Sun,
+  Upload,
+  UserCog,
+  Users,
+  UsersRound,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { cn, formatarDataHora } from '@/cad/lib/utils';
+import { ROLE_LABEL } from '@/cad/lib/constants';
+import { modoDemo } from '@/cad/lib/supabase';
+import { useAuth } from '@/cad/features/auth/AuthProvider';
+import { useMarkNotificationRead, useNotifications } from '@/cad/features/hooks';
+import { useOfflineStatus } from '@/cad/features/offline';
+import { alternarTema, obterTema, type Tema } from '@/cad/lib/theme';
+import { GlobalSearchBox } from './GlobalSearchBox';
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui';
+
+const ITENS_PRINCIPAIS = [
+  { para: '/', rotulo: 'Visão geral', icone: LayoutDashboard, exato: true },
+  { para: '/cidadaos', rotulo: 'Cadastro de cidadãos', icone: UsersRound },
+  { para: '/inclusoes', rotulo: 'Inclusão técnica', icone: ClipboardList },
+  { para: '/atualizacoes', rotulo: 'Atualização cadastral', icone: RefreshCw },
+  { para: '/agenda', rotulo: 'Agenda de visitas', icone: Calendar },
+  { para: '/visitas', rotulo: 'Visitas domiciliares', icone: ShieldCheck },
+  { para: '/historico', rotulo: 'Histórico de atendimentos', icone: History },
+  { para: '/pendencias', rotulo: 'Central de pendências', icone: AlertTriangle },
+] as const;
+
+const ITENS_GESTAO = [
+  { para: '/equipe', rotulo: 'Equipe e servidores', icone: Users },
+  { para: '/relatorios', rotulo: 'Relatórios e indicadores', icone: BarChart3 },
+  { para: '/importacao', rotulo: 'Importação de dados', icone: Upload, gestao: true },
+  { para: '/usuarios', rotulo: 'Gestão de usuários', icone: UserCog, gestao: true },
+  { para: '/configuracoes', rotulo: 'Configurações', icone: Settings, gestao: true },
+] as const;
+
+export function AppShell({ children }: { children?: React.ReactNode  | undefined}) {
+  const { perfil, sair, canManage } = useAuth();
+  const [menuAberto, setMenuAberto] = useState(false);
+  const [tema, setTema] = useState<Tema>(obterTema());
+  const local = useLocation();
+  const navegar = useNavigate();
+  const { data: notificacoes } = useNotifications();
+  const marcarLida = useMarkNotificationRead();
+  const { online, pendentes, sincronizando, sincronizar } = useOfflineStatus();
+
+  useEffect(() => {
+    setMenuAberto(false);
+  }, [local.pathname]);
+
+  useEffect(() => {
+    const atualizar = () => setTema(obterTema());
+    window.addEventListener('cad-tema-alterado', atualizar);
+    return () => window.removeEventListener('cad-tema-alterado', atualizar);
+  }, []);
+
+  const naoLidas = (notificacoes ?? []).filter((n) => !n.read_at).length;
+
+  const navegacao = (
+    <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Menu principal">
+      <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Operação</p>
+      {ITENS_PRINCIPAIS.map((item) => (
+        <NavLink
+          key={item.para}
+          to={item.para}
+          end={'exato' in item ? item.exato : false}
+          className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}
+        >
+          <item.icone className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+          {item.rotulo}
+        </NavLink>
+      ))}
+      <p className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Gestão</p>
+      {ITENS_GESTAO.filter((item) => !('gestao' in item && item.gestao) || canManage).map((item) => (
+        <NavLink key={item.para} to={item.para} className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
+          <item.icone className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+          {item.rotulo}
+        </NavLink>
+      ))}
+    </nav>
+  );
+
+  return (
+    <div className="min-h-dvh bg-background lg:flex">
+      <aside className="hidden w-64 shrink-0 border-r border-border bg-card px-3 py-4 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
+        <Link to="/" className="mb-5 flex items-center gap-2.5 px-1">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span>
+            <span className="block text-sm font-bold leading-tight text-foreground">CAD Visita</span>
+            <span className="block text-[11px] text-muted-foreground">Gestão de visitas · Terra Santa</span>
+          </span>
+        </Link>
+        {navegacao}
+        <p className="mt-3 px-3 text-[11px] text-muted-foreground">Sistema Integrado de Gestão de Visitas Domiciliares</p>
+      </aside>
+
+      {menuAberto ? (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button type="button" aria-label="Fechar menu" className="absolute inset-0 bg-slate-950/45" onClick={() => setMenuAberto(false)} />
+          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-card px-3 py-4 shadow-pop">
+            <div className="mb-4 flex items-center justify-between px-1">
+              <span className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
+                  <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="text-sm font-bold text-foreground">CAD Visita</span>
+              </span>
+              <Button variant="ghost" size="icon" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
+            {navegacao}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-border bg-card/95 px-3 py-2.5 backdrop-blur sm:px-5">
+          <Button variant="outline" size="icon" onClick={() => setMenuAberto(true)} aria-label="Abrir menu" className="lg:hidden">
+            <Menu className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <div className="hidden flex-1 md:block">
+            <GlobalSearchBox className="relative max-w-md" />
+          </div>
+          <div className="flex-1 md:hidden" />
+          <Button variant="ghost" size="icon" asChild aria-label="Buscar" className="md:hidden">
+            <Link to="/busca">
+              <Search className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </Button>
+
+          {!modoDemo && (!online || pendentes > 0) ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void sincronizar()}
+              disabled={!online || sincronizando}
+              title={online ? 'Enviar operações pendentes para o servidor' : 'Sem conexão — operações serão sincronizadas ao reconectar'}
+              aria-label={online ? `${pendentes} operação(ões) pendente(s); sincronizar agora` : `Offline${pendentes ? `, ${pendentes} operação(ões) na fila` : ''}`}
+              className="gap-1.5 px-2"
+            >
+              {!online ? (
+                <WifiOff className="h-4 w-4 text-amber-600" aria-hidden="true" />
+              ) : (
+                <RefreshCw className={`h-4 w-4 ${sincronizando ? 'animate-spin' : ''}`} aria-hidden="true" />
+              )}
+              <span className="hidden text-xs sm:inline">
+                {!online ? `Offline${pendentes > 0 ? ` · ${pendentes}` : ''}` : `${pendentes} pendente(s)`}
+              </span>
+            </Button>
+          ) : null}
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label={`Notificações (${naoLidas} não lidas)`} className="relative">
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                {naoLidas > 0 ? (
+                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                    {naoLidas > 9 ? '9+' : naoLidas}
+                  </span>
+                ) : null}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-80 max-w-[90vw]">
+              <p className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notificações</p>
+              {(notificacoes ?? []).length === 0 ? (
+                <p className="px-2.5 py-4 text-sm text-muted-foreground">Nenhuma notificação.</p>
+              ) : (
+                (notificacoes ?? []).slice(0, 8).map((n) => (
+                  <DropdownMenuItem
+                    key={n.id}
+                    className={cn('flex-col items-start gap-0.5', !n.read_at && 'bg-brand-50/60 dark:bg-slate-800/60')}
+                    onClick={() => {
+                      if (!n.read_at) marcarLida.mutate(n.id);
+                      if (n.link) navegar(n.link);
+                    }}
+                  >
+                    <span className="flex items-center gap-1.5 font-medium">
+                      {!n.read_at ? <span className="h-1.5 w-1.5 rounded-full bg-brand-600" /> : <Check className="h-3 w-3" />}
+                      {n.title}
+                    </span>
+                    {n.message ? <span className="text-xs text-muted-foreground">{n.message}</span> : null}
+                    <span className="text-[10px] text-muted-foreground">{formatarDataHora(n.created_at)}</span>
+                  </DropdownMenuItem>
+                ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro'}
+            onClick={() => setTema(alternarTema())}
+          >
+            {tema === 'escuro' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+          </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="flex items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-muted"
+                aria-label="Menu do usuário"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">
+                  {(perfil?.full_name ?? '?').slice(0, 1).toUpperCase()}
+                </span>
+                <span className="hidden min-w-0 sm:block">
+                  <span className="block max-w-[140px] truncate text-sm font-semibold text-foreground">{perfil?.full_name}</span>
+                  <span className="block text-[11px] text-muted-foreground">{perfil ? ROLE_LABEL[perfil.role] : ''}</span>
+                </span>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <div className="px-2.5 py-2">
+                <p className="text-sm font-semibold">{perfil?.full_name}</p>
+                <p className="text-xs text-muted-foreground">{perfil?.email}</p>
+              </div>
+              <div className="my-1 h-px bg-border" />
+              {canManage ? (
+                <DropdownMenuItem onClick={() => navegar('/configuracoes')}>
+                  <Settings className="h-4 w-4" aria-hidden="true" /> Configurações
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem onClick={() => void sair()}>
+                <LogOut className="h-4 w-4" aria-hidden="true" /> Sair da conta
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
+          {children ?? <Outlet />}
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,567 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import type {
+  AppRole,
+  CaseFilters,
+  CaseFormValues,
+  CitizenFormValues,
+  DashboardFilters,
+  LookupOption,
+  VisitStatus,
+} from '@/cad/lib/types';
+import * as api from './api';
+import {
+  agendamentoPendente,
+  casoPendente,
+  cidadaoPendente,
+  equipePendente,
+  estaOnline,
+  executarOffline,
+  falhaDeRede,
+  resultadoPendente,
+} from './offline';
+
+function useInvalidar() {
+  const cliente = useQueryClient();
+  return (extra: string[] = []) => {
+    const chaves = [
+      'dashboard', 'cases', 'case', 'case-events', 'citizens', 'citizen', 'team',
+      'appointments', 'visits', 'pending', 'history', 'audit', 'search',
+      'lookups', 'years', 'organization', 'import-batches', 'users', 'notifications', 'relatorio',
+      ...extra,
+    ];
+    chaves.forEach((chave) => void cliente.invalidateQueries({ queryKey: [chave] }));
+  };
+}
+
+function erroToast(erro: unknown) {
+  const msg = erro instanceof Error ? erro.message : 'Erro inesperado.';
+  toast.error(msg);
+}
+
+/* ------------------------------------------------------------- dashboard --- */
+
+export function useDashboard(filters: DashboardFilters) {
+  return useQuery({
+    queryKey: ['dashboard', filters],
+    queryFn: () => api.getDashboard(filters),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+}
+
+/* ----------------------------------------------------------------- casos --- */
+
+export function useCases(filters: CaseFilters) {
+  return useQuery({
+    queryKey: ['cases', filters],
+    queryFn: () => api.listCases(filters),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCase(id: string | undefined) {
+  return useQuery({ queryKey: ['case', id], queryFn: () => api.getCase(id as string), enabled: Boolean(id) });
+}
+
+export function useCaseEvents(id: string | undefined) {
+  return useQuery({ queryKey: ['case-events', id], queryFn: () => api.getCaseEvents(id as string), enabled: Boolean(id) });
+}
+
+export function useCreateCase() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: (values: CaseFormValues) =>
+      executarOffline('createCase', values, () => api.createCase(values), () => casoPendente(values)),
+    onSuccess: (caso) => {
+      if (caso.id.startsWith('pendente-')) {
+        toast.info('Sem conexão: atendimento salvo na fila e será sincronizado ao voltar a internet.');
+      } else {
+        toast.success(`Caso ${caso.protocol} criado com sucesso.`);
+      }
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useUpdateCase() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ id, values }: { id: string; values: CaseFormValues }) =>
+      executarOffline('updateCase', { id, values }, () => api.updateCase(id, values), () => casoPendente(values, id)),
+    onSuccess: (caso) => {
+      if (caso.id.startsWith('pendente-')) {
+        toast.info('Sem conexão: alteração salva na fila e será sincronizada ao voltar a internet.');
+      } else {
+        toast.success(`Caso ${caso.protocol} atualizado.`);
+      }
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useDeleteCase() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async ({ id, reason }: { id: string; reason: string | null }) => {
+      let enfileirado = false;
+      await executarOffline(
+        'deleteCase',
+        { id, reason },
+        async () => {
+          await api.deleteCase(id, reason);
+        },
+        () => {
+          enfileirado = true;
+        },
+      );
+      return { enfileirado };
+    },
+    onSuccess: ({ enfileirado }) => {
+      if (enfileirado) toast.info('Sem conexão: exclusão salva na fila para sincronização.');
+      else toast.success('Caso excluído logicamente; histórico preservado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useRestoreCase() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      let enfileirado = false;
+      await executarOffline(
+        'restoreCase',
+        id,
+        async () => {
+          await api.restoreCase(id);
+        },
+        () => {
+          enfileirado = true;
+        },
+      );
+      return { enfileirado };
+    },
+    onSuccess: ({ enfileirado }) => {
+      if (enfileirado) toast.info('Sem conexão: restauração salva na fila para sincronização.');
+      else toast.success('Caso restaurado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useFindDuplicates() {
+  return useMutation({
+    mutationFn: async (dados: { cpf: string; fullName: string; birthDate: string | null }) => {
+      if (!estaOnline()) return [];
+      try {
+        return await api.findDuplicates(dados.cpf, dados.fullName, dados.birthDate);
+      } catch (erro) {
+        if (falhaDeRede(erro)) return [];
+        throw erro;
+      }
+    },
+  });
+}
+
+/* -------------------------------------------------------------- cidadãos --- */
+
+export function useCitizens(search: string, page: number, pageSize = 20) {
+  return useQuery({
+    queryKey: ['citizens', search, page, pageSize],
+    queryFn: () => api.listCitizens(search, page, pageSize),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCitizen(id: string | undefined) {
+  return useQuery({ queryKey: ['citizen', id], queryFn: () => api.getCitizen(id as string), enabled: Boolean(id) });
+}
+
+export function useCitizen360(id: string | undefined) {
+  return useQuery({ queryKey: ['citizen', '360', id], queryFn: () => api.getCitizen360(id as string), enabled: Boolean(id) });
+}
+
+export function useCreateCitizen() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: (values: CitizenFormValues) =>
+      executarOffline('createCitizen', values, () => api.createCitizen(values), () => cidadaoPendente(values)),
+    onSuccess: (cidad) => {
+      if (cidad.id.startsWith('pendente-')) toast.info('Sem conexão: cidadão salvo na fila de sincronização.');
+      else toast.success('Cidadão cadastrado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useUpdateCitizen() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ id, values }: { id: string; values: CitizenFormValues }) =>
+      executarOffline('updateCitizen', { id, values }, () => api.updateCitizen(id, values), () => cidadaoPendente(values, id)),
+    onSuccess: (cidad) => {
+      if (cidad.id.startsWith('pendente-')) toast.info('Sem conexão: alteração do cidadão salva na fila.');
+      else toast.success('Cidadão atualizado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+/* ----------------------------------------------------------------- equipe -- */
+
+export function useTeam() {
+  return useQuery({ queryKey: ['team'], queryFn: api.listTeam, staleTime: 60_000 });
+}
+
+export function useCreateTeamMember() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: (dados: { full_name: string; role_title?: string  | undefined}) =>
+      executarOffline('createTeamMember', dados, () => api.createTeamMember(dados), () => equipePendente(dados)),
+    onSuccess: (membro) => {
+      if (membro.id.startsWith('pendente-')) toast.info('Sem conexão: servidor salvo na fila de sincronização.');
+      else toast.success('Servidor cadastrado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useUpdateTeamMember() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async ({ id, dados }: { id: string; dados: Partial<{ full_name: string; role_title: string | null; active: boolean }> }) => {
+      let enfileirado = false;
+      await executarOffline(
+        'updateTeamMember',
+        { id, dados },
+        async () => {
+          await api.updateTeamMember(id, dados);
+        },
+        () => {
+          enfileirado = true;
+        },
+      );
+      return { enfileirado };
+    },
+    onSuccess: ({ enfileirado }) => {
+      if (enfileirado) toast.info('Sem conexão: alteração do servidor salva na fila.');
+      else toast.success('Servidor atualizado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+/* ------------------------------------------------------------ agendamentos - */
+
+export function useAppointments(filters: { date?: string | undefined; interviewer_id?: string | undefined; search?: string  | undefined}) {
+  return useQuery({
+    queryKey: ['appointments', filters],
+    queryFn: () => api.listAppointments(filters),
+  });
+}
+
+export function useAssignCase() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async ({ id, memberId }: { id: string; memberId: string | null }) => {
+      let enfileirado = false;
+      await executarOffline(
+        'assignCase',
+        { id, memberId },
+        async () => {
+          await api.assignCase(id, memberId);
+        },
+        () => {
+          enfileirado = true;
+        },
+      );
+      return { enfileirado };
+    },
+    onSuccess: ({ enfileirado }) => {
+      if (enfileirado) toast.info('Sem conexão: atribuição salva na fila.');
+      else toast.success('Responsável atualizado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useCreateAppointment() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: (dados: { case_id: string; scheduled_date: string; scheduled_time?: string | undefined; assigned_to?: string | undefined; notes?: string  | undefined}) =>
+      executarOffline('createAppointment', dados, () => api.createAppointment(dados), () => agendamentoPendente(dados)),
+    onSuccess: (appt) => {
+      if (appt.id.startsWith('pendente-')) toast.info('Sem conexão: agendamento salvo na fila.');
+      else toast.success('Agendamento criado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useUpdateAppointment() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async ({ id, dados }: { id: string; dados: Parameters<typeof api.updateAppointment>[1] }) => {
+      let enfileirado = false;
+      await executarOffline(
+        'updateAppointment',
+        { id, dados },
+        async () => {
+          await api.updateAppointment(id, dados);
+        },
+        () => {
+          enfileirado = true;
+        },
+      );
+      return { enfileirado };
+    },
+    onSuccess: ({ enfileirado }) => {
+      if (enfileirado) toast.info('Sem conexão: alteração do agendamento salva na fila.');
+      else toast.success('Agendamento atualizado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+/* ---------------------------------------------------------------- visitas -- */
+
+export function useVisits(filters: { status?: VisitStatus | 'todos' | undefined; interviewer_id?: string | undefined; date?: string | undefined; search?: string  | undefined}) {
+  return useQuery({ queryKey: ['visits', filters], queryFn: () => api.listVisits(filters) });
+}
+
+export function useUpdateVisit() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async ({ id, dados }: { id: string; dados: Parameters<typeof api.updateVisit>[1] }) => {
+      let enfileirado = false;
+      await executarOffline(
+        'updateVisit',
+        { id, dados },
+        async () => {
+          await api.updateVisit(id, dados);
+        },
+        () => {
+          enfileirado = true;
+        },
+      );
+      return { enfileirado };
+    },
+    onSuccess: ({ enfileirado }) => {
+      if (enfileirado) toast.info('Sem conexão: alteração da visita salva na fila.');
+      else toast.success('Visita atualizada.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useRegisterVisitResult() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ visitId, result, notes }: { visitId: string; result: string; notes: string | null }) =>
+      executarOffline(
+        'registerVisitResult',
+        { visitId, result, notes },
+        () => api.registerVisitResult(visitId, result, notes),
+        () => resultadoPendente(),
+      ),
+    onSuccess: (resultado) => {
+      if (resultado.id.startsWith('pendente-')) toast.info('Sem conexão: resultado da visita salvo na fila.');
+      else toast.success('Resultado da visita registrado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function usePending() {
+  return useQuery({ queryKey: ['pending'], queryFn: api.listPending });
+}
+
+/* -------------------------------------------------------------- histórico -- */
+
+export function useCaseEventsList(filters: { search?: string | undefined; page?: number | undefined; page_size?: number  | undefined}) {
+  return useQuery({ queryKey: ['history', filters], queryFn: () => api.listCaseEvents(filters), placeholderData: keepPreviousData });
+}
+
+export function useAuditLogs() {
+  return useQuery({ queryKey: ['audit'], queryFn: api.listAuditLogs });
+}
+
+/* ---------------------------------------------------------------- buscas --- */
+
+export function useGlobalSearch(term: string) {
+  return useQuery({
+    queryKey: ['search', term],
+    queryFn: () => api.globalSearch(term),
+    enabled: term.trim().length >= 2,
+  });
+}
+
+/* --------------------------------------------------------- configurações --- */
+
+export function useLookups(category?: string | undefined, onlyActive = true) {
+  return useQuery({
+    queryKey: ['lookups', category ?? 'all', onlyActive],
+    queryFn: () => api.listLookups(category, onlyActive),
+    staleTime: 60_000,
+  });
+}
+
+export function useCreateLookup() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: (dados: { category: string; label: string; value?: string | undefined; sort_order?: number  | undefined}) => api.createLookup(dados),
+    onSuccess: () => {
+      toast.success('Opção cadastrada.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useUpdateLookup() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ id, dados }: { id: string; dados: Partial<Pick<LookupOption, 'label' | 'value' | 'sort_order' | 'active'>> }) =>
+      api.updateLookup(id, dados),
+    onSuccess: () => {
+      toast.success('Opção atualizada.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useReferenceYears() {
+  return useQuery({ queryKey: ['years'], queryFn: api.listReferenceYears, staleTime: 60_000 });
+}
+
+export function useCreateReferenceYear() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ year, label }: { year: number; label?: string  | undefined}) => api.createReferenceYear(year, label),
+    onSuccess: () => {
+      toast.success('Ano de referência criado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useUpdateReferenceYear() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ id, dados }: { id: string; dados: Partial<{ label: string | null; active: boolean }> }) =>
+      api.updateReferenceYear(id, dados),
+    onSuccess: () => {
+      toast.success('Ano atualizado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useOrganization() {
+  return useQuery({ queryKey: ['organization'], queryFn: api.getOrganization });
+}
+
+export function useUpdateOrganization() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: (dados: Parameters<typeof api.updateOrganization>[0]) => api.updateOrganization(dados),
+    onSuccess: () => {
+      toast.success('Configurações da instituição salvas.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+/* ------------------------------------------------------------ importação --- */
+
+export function useImportBatches() {
+  return useQuery({ queryKey: ['import-batches'], queryFn: api.listImportBatches });
+}
+
+export function useImportRows() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ linhas, filename, importedBy }: { linhas: Parameters<typeof api.importRows>[0]; filename: string; importedBy: string }) =>
+      api.importRows(linhas, filename, importedBy),
+    onSuccess: (batch) => {
+      toast.success(`Importação concluída: ${batch.imported_rows} importados, ${batch.duplicate_rows} duplicados, ${batch.error_rows} erros.`);
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+/* -------------------------------------------------------------- usuários --- */
+
+export function useUsers() {
+  return useQuery({ queryKey: ['users'], queryFn: api.listUsers });
+}
+
+export function useUpdateUser() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ id, dados }: { id: string; dados: Parameters<typeof api.updateUser>[1] }) => api.updateUser(id, dados),
+    onSuccess: () => {
+      toast.success('Usuário atualizado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useUpdateUserRole() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: AppRole }) => api.updateUserRole(userId, role),
+    onSuccess: () => {
+      toast.success('Papel atualizado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useCreateUser() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: (dados: { full_name: string; email: string; role: AppRole; password: string; phone?: string  | undefined}) =>
+      api.createUser(dados),
+    onSuccess: () => {
+      toast.success('Usuário criado.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+/* ---------------------------------------------------------- notificações --- */
+
+export function useNotifications() {
+  return useQuery({ queryKey: ['notifications'], queryFn: api.listNotifications, refetchInterval: 120_000 });
+}
+
+export function useMarkNotificationRead() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: (id: string) => api.markNotificationRead(id),
+    onSuccess: () => invalidar(),
+  });
+}

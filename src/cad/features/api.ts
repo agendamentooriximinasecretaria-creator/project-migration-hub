@@ -1,0 +1,992 @@
+import { createCadUser } from '@/lib/cad-users.functions';
+import { exigirSupabase, modoDemo } from '@/cad/lib/supabase';
+import * as demo from '@/cad/demo/localDb';
+import type {
+  Appointment,
+  AuditLog,
+  CaseEvent,
+  CaseFilters,
+  CaseFormValues,
+  Citizen,
+  CitizenAddress,
+  CitizenFormValues,
+  DashboardFilters,
+  DashboardMetrics,
+  DuplicateMatch,
+  ImportBatch,
+  ImportPreviewRow,
+  LookupOption,
+  Notification,
+  Organization,
+  Paginated,
+  Profile,
+  ReferenceYear,
+  ServiceCase,
+  TeamMember,
+  UserWithRole,
+  Visit,
+  VisitResult,
+  VisitStatus,
+  AppRole,
+} from '@/cad/lib/types';
+import { somenteDigitos } from '@/cad/lib/utils';
+
+const JOIN_CASE =
+  '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
+
+async function orgId(): Promise<string> {
+  const sb = exigirSupabase();
+  const { data: userData } = await sb.auth.getUser();
+  const id = userData.user?.id;
+  if (!id) throw new Error('Sessão inválida.');
+  const { data, error } = await sb.from('profiles').select('organization_id').eq('id', id).single();
+  if (error || !data?.organization_id) throw new Error('Perfil sem organização vinculada.');
+  return data.organization_id as string;
+}
+
+async function anexarEnderecos(casos: ServiceCase[]): Promise<ServiceCase[]> {
+  if (casos.length === 0) return casos;
+  const sb = exigirSupabase();
+  const ids = Array.from(new Set(casos.map((c) => c.citizen_id)));
+  const { data, error } = await sb
+    .from('citizen_addresses')
+    .select('*')
+    .in('citizen_id', ids)
+    .eq('is_current', true);
+  if (error) return casos;
+  const mapa = new Map((data ?? []).map((a) => [a.citizen_id as string, a as CitizenAddress]));
+  return casos.map((c) => ({ ...c, address: mapa.get(c.citizen_id) ?? null }));
+}
+
+async function cidadaosPorBusca(termo: string): Promise<string[]> {
+  const sb = exigirSupabase();
+  const limpo = termo.replace(/[%,()*]/g, ' ').trim();
+  if (!limpo) return [];
+  const digitos = somenteDigitos(limpo);
+  const condicoes = [`full_name.ilike.%${limpo}%`, `cpf.ilike.%${limpo}%`, `nis.ilike.%${limpo}%`];
+  if (digitos.length >= 3) condicoes.push(`cpf.ilike.%${digitos}%`);
+  const { data } = await sb.from('citizens').select('id').or(condicoes.join(',')).limit(500);
+  return (data ?? []).map((c) => c.id as string);
+}
+
+async function cidadaosPorBairro(bairro: string): Promise<string[]> {
+  const sb = exigirSupabase();
+  const { data } = await sb
+    .from('citizen_addresses')
+    .select('citizen_id')
+    .eq('is_current', true)
+    .ilike('neighborhood', bairro)
+    .limit(1000);
+  return Array.from(new Set((data ?? []).map((a) => a.citizen_id as string)));
+}
+
+/* ------------------------------------------------------------- dashboard --- */
+
+export async function getDashboard(filters: DashboardFilters = {}): Promise<DashboardMetrics> {
+  if (modoDemo) return demo.demoGetDashboard(filters);
+  const sb = exigirSupabase();
+  const payload: Record<string, string | number> = {};
+  (Object.keys(filters) as (keyof DashboardFilters)[]).forEach((key) => {
+    const valor = filters[key];
+    if (valor !== undefined && valor !== null && valor !== 'todos') payload[key] = valor as string | number;
+  });
+  const { data, error } = await sb.rpc('fn_dashboard', { p_filters: payload });
+  if (error) throw new Error(error.message);
+  return data as DashboardMetrics;
+}
+
+/* ---------------------------------------------------------------- casos ---- */
+
+export async function listCases(filters: CaseFilters = {}): Promise<Paginated<ServiceCase>> {
+  if (modoDemo) return demo.demoListCases(filters);
+  const sb = exigirSupabase();
+  const page = Math.max(1, filters.page ?? 1);
+  const pageSize = filters.page_size ?? 20;
+  const inicio = (page - 1) * pageSize;
+
+  let consulta = sb.from('service_cases').select(JOIN_CASE, { count: 'exact' });
+  if (!filters.include_deleted) consulta = consulta.is('deleted_at', null);
+  if (filters.case_type && filters.case_type !== 'todos') consulta = consulta.eq('case_type', filters.case_type);
+  if (filters.visit_status && filters.visit_status !== 'todos') consulta = consulta.eq('visit_status', filters.visit_status);
+  if (filters.situation && filters.situation !== 'todos') consulta = consulta.eq('situation', filters.situation);
+  if (filters.result && filters.result !== 'todos') consulta = consulta.eq('result', filters.result);
+  if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('assigned_to', filters.interviewer_id);
+  if (filters.year && filters.year !== 'todos') {
+    consulta = consulta.gte('appointment_date', `${filters.year}-01-01`).lte('appointment_date', `${filters.year}-12-31`);
+  }
+  if (filters.month && filters.month !== 'todos') {
+    const ano = filters.year && filters.year !== 'todos' ? filters.year : new Date().getFullYear();
+    const mm = String(filters.month).padStart(2, '0');
+    consulta = consulta.gte('appointment_date', `${ano}-${mm}-01`).lte('appointment_date', `${ano}-${mm}-31`);
+  }
+  if (filters.neighborhood && filters.neighborhood !== 'todos') {
+    const ids = await cidadaosPorBairro(filters.neighborhood);
+    consulta = ids.length > 0 ? consulta.in('citizen_id', ids) : consulta.eq('citizen_id', '00000000-0000-0000-0000-000000000000');
+  }
+  if (filters.search && filters.search.trim()) {
+    const termo = filters.search.replace(/[%,()*]/g, ' ').trim();
+    const ids = await cidadaosPorBusca(termo);
+    const ors = [`protocol.ilike.%${termo}%`, `observation.ilike.%${termo}%`];
+    if (ids.length > 0) ors.push(`citizen_id.in.(${ids.join(',')})`);
+    consulta = consulta.or(ors.join(','));
+  }
+
+  const { data, error, count } = await consulta
+    .order('appointment_date', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .range(inicio, inicio + pageSize - 1);
+  if (error) throw new Error(error.message);
+  const casos = await anexarEnderecos((data ?? []) as unknown as ServiceCase[]);
+  return { items: casos, total: count ?? 0, page, page_size: pageSize };
+}
+
+export async function getCase(id: string): Promise<ServiceCase> {
+  if (modoDemo) return demo.demoGetCase(id);
+  const sb = exigirSupabase();
+  const { data, error } = await sb.from('service_cases').select(JOIN_CASE).eq('id', id).single();
+  if (error) throw new Error(error.message);
+  const [caso] = await anexarEnderecos([data as unknown as ServiceCase]);
+  return caso;
+}
+
+export async function getCaseEvents(id: string): Promise<CaseEvent[]> {
+  if (modoDemo) return demo.demoGetCaseEvents(id);
+  const sb = exigirSupabase();
+  const { data, error } = await sb
+    .from('case_events')
+    .select('*')
+    .eq('case_id', id)
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as CaseEvent[];
+}
+
+async function salvarCidadaoEpidEndereco(
+  sb: ReturnType<typeof exigirSupabase>,
+  org: string,
+  values: CaseFormValues | CitizenFormValues,
+): Promise<string> {
+  const cpf = values.cpf ? somenteDigitos(values.cpf) : '';
+  const cpfFinal = cpf.length === 11 ? cpf : null;
+  let citizenId: string | null = null;
+  if (cpfFinal) {
+    const { data } = await sb.from('citizens').select('id').eq('cpf', cpfFinal).maybeSingle();
+    citizenId = (data?.id as string) ?? null;
+  }
+  if (!citizenId) {
+    const { data, error } = await sb
+      .from('citizens')
+      .insert({
+        organization_id: org,
+        full_name: values.full_name.trim(),
+        cpf: cpfFinal,
+        nis: 'nis' in values ? values.nis || null : null,
+        birth_date: values.birth_date || null,
+        phone: values.phone || null,
+        mobile: values.mobile || null,
+        notes: 'notes' in values ? values.notes || null : null,
+      })
+      .select('id')
+      .single();
+    if (error) throw new Error(error.message);
+    citizenId = data.id as string;
+  } else {
+    await sb
+      .from('citizens')
+      .update({
+        full_name: values.full_name.trim(),
+        nis: 'nis' in values ? values.nis || null : null,
+        birth_date: values.birth_date || null,
+        phone: values.phone || null,
+        mobile: values.mobile || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', citizenId);
+  }
+
+  const nova = {
+    neighborhood: values.neighborhood?.trim().toUpperCase() || null,
+    street_type: values.street_type?.trim().toUpperCase() || null,
+    street: values.street?.trim() || null,
+    number: values.number?.trim() || null,
+    complement: values.complement?.trim() || null,
+  };
+  const { data: atual } = await sb
+    .from('citizen_addresses')
+    .select('*')
+    .eq('citizen_id', citizenId)
+    .eq('is_current', true)
+    .maybeSingle();
+  const same =
+    atual &&
+    (atual.neighborhood ?? '') === (nova.neighborhood ?? '') &&
+    (atual.street_type ?? '') === (nova.street_type ?? '') &&
+    (atual.street ?? '') === (nova.street ?? '') &&
+    (atual.number ?? '') === (nova.number ?? '') &&
+    (atual.complement ?? '') === (nova.complement ?? '');
+  if (!same && (nova.neighborhood || nova.street || nova.number)) {
+    await sb.from('citizen_addresses').insert({ citizen_id: citizenId, ...nova, is_current: true });
+  }
+  return citizenId;
+}
+
+export async function createCase(values: CaseFormValues): Promise<ServiceCase> {
+  if (modoDemo) return demo.demoCreateCase(values);
+  const sb = exigirSupabase();
+  const org = await orgId();
+  const citizenId = await salvarCidadaoEpidEndereco(sb, org, values);
+  let anoRefId: string | null = values.reference_year_id || null;
+  if (!anoRefId) {
+    const ano = (values.appointment_date || new Date().toISOString()).slice(0, 4);
+    const { data } = await sb.from('reference_years').select('id').eq('organization_id', org).eq('year', Number(ano)).maybeSingle();
+    anoRefId = (data?.id as string) ?? null;
+  }
+  const { data, error } = await sb
+    .from('service_cases')
+    .insert({
+      organization_id: org,
+      protocol: '',
+      case_type: values.case_type,
+      citizen_id: citizenId,
+      reference_year_id: anoRefId,
+      appointment_date: values.appointment_date || null,
+      appointment_time: values.appointment_time || null,
+      situation: values.situation || null,
+      visit_status: values.visit_status,
+      observation: values.observation?.trim() || null,
+      result: values.result || null,
+      result_detail: values.result_detail?.trim() || null,
+      assigned_to: values.assigned_to || null,
+      reception_id: values.reception_id || null,
+      origin: 'app',
+    })
+    .select(JOIN_CASE)
+    .single();
+  if (error) throw new Error(error.message);
+  const caso = data as unknown as ServiceCase;
+
+  const { data: appt, error: erroAppt } = await sb
+    .from('appointments')
+    .insert({
+      organization_id: org,
+      case_id: caso.id,
+      scheduled_date: caso.appointment_date,
+      scheduled_time: caso.appointment_time,
+      assigned_to: caso.assigned_to,
+      status: caso.visit_status === 'realizado' ? 'realizado' : 'agendado',
+    })
+    .select('id')
+    .single();
+  if (erroAppt) throw new Error(erroAppt.message);
+
+  const { data: visit, error: erroVisita } = await sb
+    .from('visits')
+    .insert({
+      organization_id: org,
+      case_id: caso.id,
+      appointment_id: appt.id,
+      interviewer_id: caso.assigned_to,
+      scheduled_date: caso.appointment_date,
+      scheduled_time: caso.appointment_time,
+      status: caso.visit_status === 'agendado' ? 'agendado' : caso.visit_status,
+    })
+    .select('id')
+    .single();
+  if (erroVisita) throw new Error(erroVisita.message);
+
+  if (caso.result) {
+    await sb.from('visit_results').insert({
+      visit_id: visit.id,
+      result: caso.result,
+      notes: caso.result_detail,
+    });
+  }
+  return getCase(caso.id);
+}
+
+export async function updateCase(id: string, values: CaseFormValues): Promise<ServiceCase> {
+  if (modoDemo) return demo.demoUpdateCase(id, values);
+  const sb = exigirSupabase();
+  const atual = await getCase(id);
+  const org = await orgId();
+  const citizenId = await salvarCidadaoEpidEndereco(sb, org, values);
+
+  const mudouAgenda =
+    atual.appointment_date !== (values.appointment_date || null) ||
+    (atual.appointment_time ?? null) !== (values.appointment_time || null) ||
+    (atual.assigned_to ?? null) !== (values.assigned_to || null);
+
+  const { error } = await sb
+    .from('service_cases')
+    .update({
+      case_type: values.case_type,
+      citizen_id: citizenId,
+      reference_year_id: values.reference_year_id || atual.reference_year_id,
+      appointment_date: values.appointment_date || null,
+      appointment_time: values.appointment_time || null,
+      situation: values.situation || null,
+      visit_status: values.visit_status,
+      observation: values.observation?.trim() || null,
+      result: values.result || null,
+      result_detail: values.result_detail?.trim() || null,
+      assigned_to: values.assigned_to || null,
+      reception_id: values.reception_id || null,
+    })
+    .eq('id', id);
+  if (error) throw new Error(error.message);
+
+  if (mudouAgenda) {
+    await sb.from('appointments').update({ status: 'reagendado', updated_at: new Date().toISOString() }).eq('case_id', id).eq('status', 'agendado');
+    const { data: appt } = await sb
+      .from('appointments')
+      .insert({
+        organization_id: org,
+        case_id: id,
+        scheduled_date: values.appointment_date || null,
+        scheduled_time: values.appointment_time || null,
+        assigned_to: values.assigned_to || null,
+        status: values.visit_status === 'realizado' ? 'realizado' : 'agendado',
+      })
+      .select('id')
+      .single();
+    await sb.from('visits').insert({
+      organization_id: org,
+      case_id: id,
+      appointment_id: appt?.id ?? null,
+      interviewer_id: values.assigned_to || null,
+      scheduled_date: values.appointment_date || null,
+      scheduled_time: values.appointment_time || null,
+      status: values.visit_status,
+    });
+  } else {
+    const { data: visitas } = await sb.from('visits').select('id').eq('case_id', id).order('created_at', { ascending: false }).limit(1);
+    const visitaId = visitas?.[0]?.id as string | undefined;
+    if (visitaId) {
+      await sb.from('visits').update({ status: values.visit_status, interviewer_id: values.assigned_to || null, updated_at: new Date().toISOString() }).eq('id', visitaId);
+      if (values.result) {
+        const { data: existente } = await sb.from('visit_results').select('id').eq('visit_id', visitaId).limit(1).maybeSingle();
+        if (existente?.id) {
+          await sb.from('visit_results').update({ result: values.result, notes: values.result_detail || null }).eq('id', existente.id);
+        } else {
+          await sb.from('visit_results').insert({ visit_id: visitaId, result: values.result, notes: values.result_detail || null });
+        }
+      }
+    }
+  }
+  return getCase(id);
+}
+
+export async function deleteCase(id: string, reason: string | null): Promise<void> {
+  if (modoDemo) return demo.demoDeleteCase(id, reason);
+  const { error } = await exigirSupabase().rpc('fn_excluir_caso', { p_id: id, p_motivo: reason });
+  if (error) throw new Error(error.message);
+}
+
+export async function restoreCase(id: string): Promise<void> {
+  if (modoDemo) return demo.demoRestoreCase(id);
+  const { error } = await exigirSupabase().rpc('fn_restaurar_caso', { p_id: id });
+  if (error) throw new Error(error.message);
+}
+
+/* ------------------------------------------------------------- cidadãos ---- */
+
+export async function listCitizens(search = '', page = 1, pageSize = 20): Promise<Paginated<Citizen>> {
+  if (modoDemo) return demo.demoListCitizens(search, page, pageSize);
+  const sb = exigirSupabase();
+  let consulta = sb.from('citizens').select('*', { count: 'exact' });
+  if (search.trim()) {
+    const termo = search.replace(/[%,()*]/g, ' ').trim();
+    const digitos = somenteDigitos(termo);
+    const ors = [`full_name.ilike.%${termo}%`, `cpf.ilike.%${termo}%`, `nis.ilike.%${termo}%`, `mobile.ilike.%${termo}%`];
+    if (digitos.length >= 3) ors.push(`cpf.ilike.%${digitos}%`);
+    consulta = consulta.or(ors.join(','));
+  }
+  const inicio = (page - 1) * pageSize;
+  const { data, error, count } = await consulta.order('full_name').range(inicio, inicio + pageSize - 1);
+  if (error) throw new Error(error.message);
+  return { items: (data ?? []) as Citizen[], total: count ?? 0, page, page_size: pageSize };
+}
+
+export async function getCitizen(id: string): Promise<Citizen> {
+  if (modoDemo) return demo.demoGetCitizen(id);
+  const { data, error } = await exigirSupabase().from('citizens').select('*').eq('id', id).single();
+  if (error) throw new Error(error.message);
+  return data as Citizen;
+}
+
+export async function getCitizen360(id: string) {
+  if (modoDemo) return demo.demoGetCitizen360(id);
+  const sb = exigirSupabase();
+  const citizen = await getCitizen(id);
+  const { data: enderecos } = await sb.from('citizen_addresses').select('*').eq('citizen_id', id).order('created_at', { ascending: false });
+  const { data: casosData } = await sb.from('service_cases').select(JOIN_CASE).eq('citizen_id', id).order('appointment_date', { ascending: false });
+  const casos = await anexarEnderecos((casosData ?? []) as unknown as ServiceCase[]);
+  const caseIds = casos.map((c) => c.id);
+  const [apptRes, visitRes, eventRes] = await Promise.all([
+    caseIds.length ? sb.from('appointments').select('*').in('case_id', caseIds).order('scheduled_date', { ascending: false }) : Promise.resolve({ data: [] as Appointment[] }),
+    caseIds.length ? sb.from('visits').select('*').in('case_id', caseIds).order('scheduled_date', { ascending: false }) : Promise.resolve({ data: [] as Visit[] }),
+    caseIds.length ? sb.from('case_events').select('*').in('case_id', caseIds).order('created_at', { ascending: false }) : Promise.resolve({ data: [] as CaseEvent[] }),
+  ]);
+  return {
+    citizen,
+    addresses: (enderecos ?? []) as CitizenAddress[],
+    cases: casos,
+    appointments: (apptRes.data ?? []) as Appointment[],
+    visits: (visitRes.data ?? []) as Visit[],
+    events: (eventRes.data ?? []) as CaseEvent[],
+  };
+}
+
+export async function createCitizen(values: CitizenFormValues): Promise<Citizen> {
+  if (modoDemo) return demo.demoCreateCitizen(values);
+  const sb = exigirSupabase();
+  const org = await orgId();
+  const id = await salvarCidadaoEpidEndereco(sb, org, values);
+  return getCitizen(id);
+}
+
+export async function updateCitizen(id: string, values: CitizenFormValues): Promise<Citizen> {
+  if (modoDemo) return demo.demoUpdateCitizen(id, values);
+  const sb = exigirSupabase();
+  const org = await orgId();
+  await sb
+    .from('citizens')
+    .update({
+      full_name: values.full_name.trim(),
+      cpf: values.cpf ? somenteDigitos(values.cpf) : null,
+      nis: values.nis || null,
+      birth_date: values.birth_date || null,
+      phone: values.phone || null,
+      mobile: values.mobile || null,
+      notes: values.notes || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id);
+  const nova = {
+    neighborhood: values.neighborhood?.trim().toUpperCase() || null,
+    street_type: values.street_type?.trim().toUpperCase() || null,
+    street: values.street?.trim() || null,
+    number: values.number?.trim() || null,
+    complement: values.complement?.trim() || null,
+  };
+  const { data: atual } = await sb.from('citizen_addresses').select('*').eq('citizen_id', id).eq('is_current', true).maybeSingle();
+  const same =
+    atual &&
+    (atual.neighborhood ?? '') === (nova.neighborhood ?? '') &&
+    (atual.street ?? '') === (nova.street ?? '') &&
+    (atual.number ?? '') === (nova.number ?? '') &&
+    (atual.complement ?? '') === (nova.complement ?? '') &&
+    (atual.street_type ?? '') === (nova.street_type ?? '');
+  if (!same && (nova.neighborhood || nova.street)) {
+    await sb.from('citizen_addresses').insert({ citizen_id: id, ...nova, city: 'Terra Santa', state: 'PA', is_current: true });
+  }
+  void org;
+  return getCitizen(id);
+}
+
+/* ----------------------------------------------------------------- equipa -- */
+
+export async function listTeam(): Promise<TeamMember[]> {
+  if (modoDemo) return demo.demoListTeam();
+  const { data, error } = await exigirSupabase().from('team_members').select('*').order('full_name');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as TeamMember[];
+}
+
+export async function createTeamMember(dados: { full_name: string; role_title?: string  | undefined}): Promise<TeamMember> {
+  if (modoDemo) return demo.demoCreateTeamMember(dados);
+  const sb = exigirSupabase();
+  const org = await orgId();
+  const { data, error } = await sb
+    .from('team_members')
+    .insert({ organization_id: org, full_name: dados.full_name.trim().toUpperCase(), role_title: dados.role_title || null })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return data as TeamMember;
+}
+
+export async function updateTeamMember(id: string, dados: Partial<Pick<TeamMember, 'full_name' | 'role_title' | 'active'>>): Promise<void> {
+  if (modoDemo) return demo.demoUpdateTeamMember(id, dados);
+  const { error } = await exigirSupabase().from('team_members').update(dados).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+/* ------------------------------------------------------------ agendamentos - */
+
+const JOIN_APPT =
+  '*, case_item:service_cases!appointments_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, mobile), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name)), member:team_members!appointments_assigned_to_fkey(id, full_name)';
+
+export async function listAppointments(filters: { date?: string | undefined; interviewer_id?: string | undefined; search?: string | undefined; abertos?: boolean  | undefined} = {}): Promise<Appointment[]> {
+  if (modoDemo) return demo.demoListAppointments(filters);
+  const sb = exigirSupabase();
+  let consulta = sb.from('appointments').select(JOIN_APPT);
+  if (filters.date) consulta = consulta.eq('scheduled_date', filters.date);
+  if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('assigned_to', filters.interviewer_id);
+  const { data, error } = await consulta.order('scheduled_date').order('scheduled_time');
+  if (error) throw new Error(error.message);
+  let itens = (data ?? []) as unknown as Appointment[];
+  if (filters.abertos) {
+    itens = itens.filter((a) => a.status === 'agendado' || a.status === 'reagendado');
+  }
+  if (filters.search?.trim()) {
+    const termo = filters.search.trim().toLowerCase();
+    itens = itens.filter((a) =>
+      `${a.case_item?.citizen?.full_name ?? ''} ${a.case_item?.protocol ?? ''}`.toLowerCase().includes(termo),
+    );
+  }
+  return itens;
+}
+
+export async function assignCase(id: string, memberId: string | null): Promise<void> {
+  if (modoDemo) return demo.demoAssignCase(id, memberId);
+  const sb = exigirSupabase();
+  const { error } = await sb.from('service_cases').update({ assigned_to: memberId, updated_at: new Date().toISOString() }).eq('id', id);
+  if (error) throw new Error(error.message);
+  await sb.from('appointments').update({ assigned_to: memberId, updated_at: new Date().toISOString() }).eq('case_id', id).in('status', ['agendado', 'reagendado']);
+  await sb.from('visits').update({ interviewer_id: memberId, updated_at: new Date().toISOString() }).eq('case_id', id).neq('status', 'realizado');
+}
+
+export async function createAppointment(dados: { case_id: string; scheduled_date: string; scheduled_time?: string | undefined; assigned_to?: string | undefined; notes?: string  | undefined}): Promise<Appointment> {
+  if (modoDemo) return demo.demoCreateAppointment(dados);
+  const sb = exigirSupabase();
+  const org = await orgId();
+  const { data, error } = await sb
+    .from('appointments')
+    .insert({
+      organization_id: org,
+      case_id: dados.case_id,
+      scheduled_date: dados.scheduled_date,
+      scheduled_time: dados.scheduled_time || null,
+      assigned_to: dados.assigned_to || null,
+      notes: dados.notes || null,
+      status: 'agendado',
+    })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  await sb.from('visits').insert({
+    organization_id: org,
+    case_id: dados.case_id,
+    appointment_id: data.id,
+    interviewer_id: dados.assigned_to || null,
+    scheduled_date: dados.scheduled_date,
+    scheduled_time: dados.scheduled_time || null,
+    status: 'agendado',
+  });
+  await sb.from('service_cases').update({
+    appointment_date: dados.scheduled_date,
+    appointment_time: dados.scheduled_time || null,
+    assigned_to: dados.assigned_to || null,
+    visit_status: 'agendado',
+  }).eq('id', dados.case_id);
+  return data as Appointment;
+}
+
+export async function updateAppointment(id: string, dados: Partial<Pick<Appointment, 'scheduled_date' | 'scheduled_time' | 'assigned_to' | 'status' | 'notes'>>): Promise<void> {
+  if (modoDemo) return demo.demoUpdateAppointment(id, dados);
+  const sb = exigirSupabase();
+  const { data, error } = await sb.from('appointments').update({ ...dados, updated_at: new Date().toISOString() }).eq('id', id).select('*').single();
+  if (error) throw new Error(error.message);
+  const appt = data as Appointment;
+  if (dados.scheduled_date) await sb.from('service_cases').update({ appointment_date: dados.scheduled_date }).eq('id', appt.case_id);
+  if (dados.assigned_to) await sb.from('service_cases').update({ assigned_to: dados.assigned_to }).eq('id', appt.case_id);
+  if (dados.status === 'realizado') await sb.from('service_cases').update({ visit_status: 'realizado' }).eq('id', appt.case_id);
+  if (dados.status === 'cancelado') await sb.from('service_cases').update({ visit_status: 'cancelado' }).eq('id', appt.case_id);
+  if (dados.status === 'reagendado') await sb.from('service_cases').update({ visit_status: 'reagendado' }).eq('id', appt.case_id);
+  await sb.from('visits').update({
+    ...(dados.scheduled_date ? { scheduled_date: dados.scheduled_date } : {}),
+    ...(dados.assigned_to ? { interviewer_id: dados.assigned_to } : {}),
+    ...(dados.status ? { status: dados.status } : {}),
+    updated_at: new Date().toISOString(),
+  }).eq('appointment_id', id);
+}
+
+/* --------------------------------------------------------------- visitas --- */
+
+const JOIN_VISIT =
+  '*, case_item:service_cases!visits_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, mobile)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, created_at)';
+
+export async function listVisits(filters: { status?: VisitStatus | 'todos' | undefined; interviewer_id?: string | undefined; date?: string | undefined; search?: string  | undefined} = {}): Promise<Visit[]> {
+  if (modoDemo) return demo.demoListVisits(filters);
+  const sb = exigirSupabase();
+  let consulta = sb.from('visits').select(JOIN_VISIT);
+  if (filters.status && filters.status !== 'todos') consulta = consulta.eq('status', filters.status);
+  if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('interviewer_id', filters.interviewer_id);
+  if (filters.date) consulta = consulta.eq('scheduled_date', filters.date);
+  const { data, error } = await consulta.order('scheduled_date', { ascending: false });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as (Visit & { result_item?: VisitResult | VisitResult[] | null  | undefined})[]).map((v) => ({
+    ...v,
+    result_item: Array.isArray(v.result_item)
+      ? [...v.result_item].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+      : v.result_item ?? null,
+  })).filter((v) => {
+    if (!filters.search?.trim()) return true;
+    const termo = filters.search.trim().toLowerCase();
+    return `${v.case_item?.citizen?.full_name ?? ''} ${v.case_item?.protocol ?? ''}`.toLowerCase().includes(termo);
+  });
+}
+
+export async function updateVisit(id: string, dados: Partial<Pick<Visit, 'status' | 'actual_date' | 'notes' | 'interviewer_id' | 'scheduled_date' | 'scheduled_time'>>): Promise<void> {
+  if (modoDemo) return demo.demoUpdateVisit(id, dados);
+  const sb = exigirSupabase();
+  const { data, error } = await sb.from('visits').update({ ...dados, updated_at: new Date().toISOString() }).eq('id', id).select('case_id').single();
+  if (error) throw new Error(error.message);
+  if (dados.status) await sb.from('service_cases').update({ visit_status: dados.status }).eq('id', data.case_id);
+}
+
+export async function registerVisitResult(visitId: string, result: string, notes: string | null): Promise<VisitResult> {
+  if (modoDemo) return demo.demoRegisterVisitResult(visitId, result, notes);
+  const sb = exigirSupabase();
+  const { data, error } = await sb.from('visit_results').insert({ visit_id: visitId, result, notes }).select('*').single();
+  if (error) throw new Error(error.message);
+  await sb.from('visits').update({ status: 'realizado', actual_date: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', visitId);
+  return data as VisitResult;
+}
+
+export async function listPending(): Promise<ServiceCase[]> {
+  if (modoDemo) return demo.demoListPending();
+  const sb = exigirSupabase();
+  const { data, error } = await sb
+    .from('service_cases')
+    .select(JOIN_CASE)
+    .is('deleted_at', null)
+    .or('visit_status.in.(agendado,pendente,reagendado,nao_realizado),situation.in.(urgente,prioridade)')
+    .order('appointment_date', { ascending: true, nullsFirst: false })
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return anexarEnderecos((data ?? []) as unknown as ServiceCase[]);
+}
+
+/* -------------------------------------------------------------- histórico -- */
+
+export async function listCaseEvents(filters: { search?: string | undefined; case_id?: string | undefined; page?: number | undefined; page_size?: number  | undefined} = {}): Promise<Paginated<CaseEvent>> {
+  if (modoDemo) return demo.demoListCaseEvents(filters);
+  const sb = exigirSupabase();
+  const page = Math.max(1, filters.page ?? 1);
+  const pageSize = filters.page_size ?? 30;
+  let consulta = sb.from('case_events').select('*, case_item:service_cases!case_events_case_id_fkey(id, protocol, case_type, citizen_id, citizen:citizens(full_name))', { count: 'exact' });
+  if (filters.case_id) consulta = consulta.eq('case_id', filters.case_id);
+  if (filters.search?.trim()) {
+    const ids = await cidadaosPorBusca(filters.search.trim());
+    const termo = filters.search.replace(/[%,()*]/g, ' ').trim();
+    const ors = [`actor_name.ilike.%${termo}%`, `event_type.ilike.%${termo}%`];
+    if (ids.length > 0) ors.push(`case_id.in.(${ids.join(',')})`);
+    consulta = consulta.or(ors.join(','));
+  }
+  const inicio = (page - 1) * pageSize;
+  const { data, error, count } = await consulta.order('created_at', { ascending: false }).range(inicio, inicio + pageSize - 1);
+  if (error) throw new Error(error.message);
+  return { items: (data ?? []) as unknown as CaseEvent[], total: count ?? 0, page, page_size: pageSize };
+}
+
+export async function listAuditLogs(): Promise<AuditLog[]> {
+  if (modoDemo) return demo.demoListAuditLogs();
+  const { data, error } = await exigirSupabase().from('audit_logs').select('*').order('created_at', { ascending: false }).limit(300);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AuditLog[];
+}
+
+/* ---------------------------------------------------------------- buscas --- */
+
+export async function globalSearch(term: string) {
+  if (modoDemo) return demo.demoGlobalSearch(term);
+  const [citizens, cases] = await Promise.all([
+    listCitizens(term, 1, 5),
+    listCases({ search: term, page: 1, page_size: 5 }),
+  ]);
+  return { citizens: citizens.items, cases: cases.items };
+}
+
+export async function findDuplicates(cpf: string, fullName: string, birthDate: string | null): Promise<DuplicateMatch[]> {
+  if (modoDemo) return demo.demoFindDuplicates(cpf, fullName, birthDate);
+  const { data, error } = await exigirSupabase().rpc('fn_find_duplicates', {
+    p_cpf: cpf || null,
+    p_full_name: fullName || null,
+    p_birth: birthDate || null,
+  });
+  if (error) return [];
+  return ((data ?? []) as { kind: string; id: string; label: string }[]).map((r) => ({
+    kind: r.kind === 'citizen_cpf' ? 'citizen_cpf' : 'citizen_nome_nascimento',
+    id: r.id,
+    label: r.label,
+  }));
+}
+
+/* --------------------------------------------------------- configurações --- */
+
+export async function listLookups(category?: string | undefined, onlyActive = true): Promise<LookupOption[]> {
+  if (modoDemo) return demo.demoListLookups(category, onlyActive);
+  let consulta = exigirSupabase().from('lookup_options').select('*');
+  if (onlyActive) consulta = consulta.eq('active', true);
+  if (category) consulta = consulta.eq('category', category);
+  const { data, error } = await consulta.order('sort_order');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as LookupOption[];
+}
+
+export async function createLookup(dados: { category: string; label: string; value?: string | undefined; sort_order?: number  | undefined}): Promise<LookupOption> {
+  if (modoDemo) return demo.demoCreateLookup(dados);
+  const sb = exigirSupabase();
+  const org = await orgId();
+  const { data, error } = await sb
+    .from('lookup_options')
+    .insert({
+      organization_id: org,
+      category: dados.category,
+      label: dados.label.trim(),
+      value: (dados.value || dados.label).trim().toUpperCase().replace(/\s+/g, '_'),
+      sort_order: dados.sort_order ?? 99,
+    })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return data as LookupOption;
+}
+
+export async function updateLookup(id: string, dados: Partial<Pick<LookupOption, 'label' | 'value' | 'sort_order' | 'active'>>): Promise<void> {
+  if (modoDemo) return demo.demoUpdateLookup(id, dados);
+  const { error } = await exigirSupabase().from('lookup_options').update(dados).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function listReferenceYears(): Promise<ReferenceYear[]> {
+  if (modoDemo) return demo.demoListReferenceYears();
+  const { data, error } = await exigirSupabase().from('reference_years').select('*').order('year', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as ReferenceYear[];
+}
+
+export async function createReferenceYear(year: number, label?: string): Promise<ReferenceYear> {
+  if (modoDemo) return demo.demoCreateReferenceYear(year, label);
+  const sb = exigirSupabase();
+  const org = await orgId();
+  const { data, error } = await sb.from('reference_years').insert({ organization_id: org, year, label: label || `Exercício ${year}` }).select('*').single();
+  if (error) throw new Error(error.message);
+  return data as ReferenceYear;
+}
+
+export async function updateReferenceYear(id: string, dados: Partial<Pick<ReferenceYear, 'label' | 'active'>>): Promise<void> {
+  if (modoDemo) return demo.demoUpdateReferenceYear(id, dados);
+  const { error } = await exigirSupabase().from('reference_years').update(dados).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function getOrganization(): Promise<Organization> {
+  if (modoDemo) return demo.demoGetOrganization();
+  const { data, error } = await exigirSupabase().from('organizations').select('*').limit(1).single();
+  if (error) throw new Error(error.message);
+  return data as Organization;
+}
+
+export async function updateOrganization(dados: Partial<Pick<Organization, 'name' | 'acronym' | 'city' | 'state'>>): Promise<Organization> {
+  if (modoDemo) return demo.demoUpdateOrganization(dados);
+  const sb = exigirSupabase();
+  const org = await orgId();
+  const { data, error } = await sb.from('organizations').update(dados).eq('id', org).select('*').single();
+  if (error) throw new Error(error.message);
+  return data as Organization;
+}
+
+/* ------------------------------------------------------------ importação --- */
+
+export async function listImportBatches(): Promise<ImportBatch[]> {
+  if (modoDemo) return demo.demoListImportBatches();
+  const { data, error } = await exigirSupabase().from('import_batches').select('*').order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as ImportBatch[];
+}
+
+export async function importRows(linhas: ImportPreviewRow[], filename: string, importedBy: string): Promise<ImportBatch> {
+  if (modoDemo) return demo.demoImportRows(linhas, filename, importedBy);
+  const sb = exigirSupabase();
+  const org = await orgId();
+  let imported = 0;
+  let duplicates = 0;
+  let errors = 0;
+  const team = await listTeam();
+  const { data: batch, error: erroBatch } = await sb
+    .from('import_batches')
+    .insert({ organization_id: org, filename, status: 'processando', total_rows: linhas.length })
+    .select('*')
+    .single();
+  if (erroBatch) throw new Error(erroBatch.message);
+
+  for (const linha of linhas) {
+    if (!linha.valid) {
+      errors += 1;
+      continue;
+    }
+    if (linha.legacy_id) {
+      const { data: existe } = await sb
+        .from('service_cases')
+        .select('id')
+        .eq('legacy_id', linha.legacy_id)
+        .eq('case_type', linha.case_type)
+        .limit(1)
+        .maybeSingle();
+      if (existe) {
+        duplicates += 1;
+        continue;
+      }
+    }
+    try {
+      const citizenId = await salvarCidadaoEpidEndereco(sb, org, {
+        case_type: linha.case_type,
+        full_name: linha.full_name,
+        cpf: linha.cpf,
+        nis: '',
+        birth_date: linha.birth_date,
+        mobile: linha.mobile,
+        phone: '',
+        street_type: linha.street_type,
+        street: linha.street,
+        number: linha.number,
+        complement: '',
+        neighborhood: linha.neighborhood,
+        appointment_date: linha.appointment_date,
+        appointment_time: linha.appointment_time,
+        situation: (linha.situation || '') as CaseFormValues['situation'],
+        visit_status: linha.visit_status,
+        observation: linha.observation,
+        result: linha.result,
+        result_detail: linha.result_detail,
+        assigned_to: '',
+        reception_id: '',
+      });
+      const entrevistador = team.find((m) => m.full_name.toUpperCase() === linha.interviewer_name.toUpperCase());
+      const recepcao = team.find((m) => m.full_name.toUpperCase() === linha.reception_name.toUpperCase());
+      const { data: caso, error } = await sb
+        .from('service_cases')
+        .insert({
+          organization_id: org,
+          protocol: '',
+          case_type: linha.case_type,
+          citizen_id: citizenId,
+          reference_year_id: null,
+          appointment_date: linha.appointment_date || null,
+          appointment_time: linha.appointment_time || null,
+          situation: (linha.situation || null) as string | null,
+          visit_status: linha.visit_status,
+          observation: linha.observation || null,
+          result: linha.result || null,
+          result_detail: linha.result_detail || null,
+          assigned_to: entrevistador?.id ?? null,
+          reception_id: recepcao?.id ?? null,
+          legacy_id: linha.legacy_id || null,
+          origin: 'importacao',
+        })
+        .select('id')
+        .single();
+      if (error) throw error;
+      const { data: appt } = await sb
+        .from('appointments')
+        .insert({
+          organization_id: org,
+          case_id: caso.id,
+          scheduled_date: linha.appointment_date || null,
+          scheduled_time: linha.appointment_time || null,
+          assigned_to: entrevistador?.id ?? null,
+          status: linha.visit_status === 'realizado' ? 'realizado' : 'agendado',
+        })
+        .select('id')
+        .single();
+      const { data: visit } = await sb
+        .from('visits')
+        .insert({
+          organization_id: org,
+          case_id: caso.id,
+          appointment_id: appt?.id ?? null,
+          interviewer_id: entrevistador?.id ?? null,
+          scheduled_date: linha.appointment_date || null,
+          scheduled_time: linha.appointment_time || null,
+          actual_date: linha.visit_date || null,
+          status: linha.visit_status,
+        })
+        .select('id')
+        .single();
+      if (linha.result && visit?.id) {
+        await sb.from('visit_results').insert({ visit_id: visit.id, result: linha.result, notes: linha.result_detail || null });
+      }
+      imported += 1;
+    } catch {
+      errors += 1;
+    }
+  }
+
+  const { data: final, error: erroFinal } = await sb
+    .from('import_batches')
+    .update({
+      status: errors === linhas.length && linhas.length > 0 ? 'erro' : 'concluida',
+      imported_rows: imported,
+      duplicate_rows: duplicates,
+      error_rows: errors,
+      summary: { importado_por: importedBy },
+      finished_at: new Date().toISOString(),
+    })
+    .eq('id', batch.id)
+    .select('*')
+    .single();
+  if (erroFinal) throw new Error(erroFinal.message);
+  return final as ImportBatch;
+}
+
+/* -------------------------------------------------------------- usuários --- */
+
+export async function listUsers(): Promise<UserWithRole[]> {
+  if (modoDemo) return demo.demoListUsers();
+  const sb = exigirSupabase();
+  const { data, error } = await sb.from('profiles').select('*, user_roles(id, role)').order('full_name');
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as (Profile & { user_roles?: { id: string; role: AppRole }[] })[]).map((p) => {
+    const role = p.user_roles?.[0];
+    return { ...p, role: role?.role ?? 'consulta', user_role_id: role?.id };
+  });
+}
+
+export async function updateUser(id: string, dados: Partial<Pick<Profile, 'full_name' | 'phone' | 'active'>>): Promise<void> {
+  if (modoDemo) return demo.demoUpdateUser(id, dados);
+  const { error } = await exigirSupabase().from('profiles').update({ ...dados, updated_at: new Date().toISOString() }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function updateUserRole(userId: string, role: AppRole): Promise<void> {
+  if (modoDemo) return demo.demoUpdateUserRole(userId, role);
+  const sb = exigirSupabase();
+  const { error } = await sb.from('user_roles').upsert({ user_id: userId, role }, { onConflict: 'user_id,role' });
+  if (!error) {
+    await sb.from('user_roles').delete().eq('user_id', userId).neq('role', role);
+    return;
+  }
+  throw new Error(error.message);
+}
+
+export async function createUser(dados: { full_name: string; email: string; role: AppRole; password: string; phone?: string  | undefined}): Promise<void> {
+  if (modoDemo) {
+    demo.demoCreateUser({ full_name: dados.full_name, email: dados.email, role: dados.role, phone: dados.phone });
+    return;
+  }
+  await createCadUser({ data: dados });
+}
+
+/* ---------------------------------------------------------- notificações --- */
+
+export async function listNotifications(): Promise<Notification[]> {
+  if (modoDemo) return demo.demoListNotifications();
+  const sb = exigirSupabase();
+  try {
+    await sb.rpc('fn_gerar_notificacoes_pendencias');
+  } catch {
+    // função pode não existir antes da migração 03; não bloqueia a listagem
+  }
+  const { data, error } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as Notification[];
+}
+
+export async function markNotificationRead(id: string): Promise<void> {
+  if (modoDemo) return demo.demoMarkNotificationRead(id);
+  const { error } = await exigirSupabase().from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id);
+  if (error) throw new Error(error.message);
+}

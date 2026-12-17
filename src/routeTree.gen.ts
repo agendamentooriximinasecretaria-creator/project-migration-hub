@@ -10,33 +10,290 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as AuthenticatedAgendaRouteImport } from './routes/_authenticated.agenda'
+import { Route as AuthenticatedAtualizacoesRouteImport } from './routes/_authenticated.atualizacoes'
+import { Route as AuthenticatedBuscaRouteImport } from './routes/_authenticated.busca'
+import { Route as AuthenticatedCasosRouteImport } from './routes/_authenticated.casos'
+import { Route as AuthenticatedCidadaosRouteImport } from './routes/_authenticated.cidadaos'
+import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated.configuracoes'
+import { Route as AuthenticatedEquipeRouteImport } from './routes/_authenticated.equipe'
+import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated.historico'
+import { Route as AuthenticatedImportacaoRouteImport } from './routes/_authenticated.importacao'
+import { Route as AuthenticatedInclusoesRouteImport } from './routes/_authenticated.inclusoes'
+import { Route as AuthenticatedPendenciasRouteImport } from './routes/_authenticated.pendencias'
+import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated.relatorios'
+import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated.usuarios'
+import { Route as AuthenticatedVisitasRouteImport } from './routes/_authenticated.visitas'
+import { Route as AuthenticatedCasosIdRouteImport } from './routes/_authenticated.casos_.$id'
+import { Route as AuthenticatedCasosNovoRouteImport } from './routes/_authenticated.casos_.novo'
+import { Route as AuthenticatedCidadaosIdRouteImport } from './routes/_authenticated.cidadaos.$id'
+import { Route as AuthenticatedCasosIdEditarRouteImport } from './routes/_authenticated.casos_.$id_.editar'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedRoute = AuthenticatedRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedAgendaRoute = AuthenticatedAgendaRouteImport.update({
+  id: '/agenda',
+  path: '/agenda',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedAtualizacoesRoute =
+  AuthenticatedAtualizacoesRouteImport.update({
+    id: '/atualizacoes',
+    path: '/atualizacoes',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedBuscaRoute = AuthenticatedBuscaRouteImport.update({
+  id: '/busca',
+  path: '/busca',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedCasosRoute = AuthenticatedCasosRouteImport.update({
+  id: '/casos',
+  path: '/casos',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedCidadaosRoute = AuthenticatedCidadaosRouteImport.update({
+  id: '/cidadaos',
+  path: '/cidadaos',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedConfiguracoesRoute =
+  AuthenticatedConfiguracoesRouteImport.update({
+    id: '/configuracoes',
+    path: '/configuracoes',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedEquipeRoute = AuthenticatedEquipeRouteImport.update({
+  id: '/equipe',
+  path: '/equipe',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedHistoricoRoute = AuthenticatedHistoricoRouteImport.update({
+  id: '/historico',
+  path: '/historico',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedImportacaoRoute = AuthenticatedImportacaoRouteImport.update({
+  id: '/importacao',
+  path: '/importacao',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedInclusoesRoute = AuthenticatedInclusoesRouteImport.update({
+  id: '/inclusoes',
+  path: '/inclusoes',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedPendenciasRoute = AuthenticatedPendenciasRouteImport.update({
+  id: '/pendencias',
+  path: '/pendencias',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
+  id: '/relatorios',
+  path: '/relatorios',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedUsuariosRoute = AuthenticatedUsuariosRouteImport.update({
+  id: '/usuarios',
+  path: '/usuarios',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedVisitasRoute = AuthenticatedVisitasRouteImport.update({
+  id: '/visitas',
+  path: '/visitas',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedCasosIdRoute = AuthenticatedCasosIdRouteImport.update({
+  id: '/casos_/$id',
+  path: '/casos/$id',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedCasosNovoRoute = AuthenticatedCasosNovoRouteImport.update({
+  id: '/casos_/novo',
+  path: '/casos/novo',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedCidadaosIdRoute = AuthenticatedCidadaosIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AuthenticatedCidadaosRoute,
+} as any)
+const AuthenticatedCasosIdEditarRoute =
+  AuthenticatedCasosIdEditarRouteImport.update({
+    id: '/casos_/$id_/editar',
+    path: '/casos/$id/editar',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/agenda': typeof AuthenticatedAgendaRoute
+  '/atualizacoes': typeof AuthenticatedAtualizacoesRoute
+  '/busca': typeof AuthenticatedBuscaRoute
+  '/casos': typeof AuthenticatedCasosRoute
+  '/cidadaos': typeof AuthenticatedCidadaosRouteWithChildren
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/equipe': typeof AuthenticatedEquipeRoute
+  '/historico': typeof AuthenticatedHistoricoRoute
+  '/importacao': typeof AuthenticatedImportacaoRoute
+  '/inclusoes': typeof AuthenticatedInclusoesRoute
+  '/pendencias': typeof AuthenticatedPendenciasRoute
+  '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/usuarios': typeof AuthenticatedUsuariosRoute
+  '/visitas': typeof AuthenticatedVisitasRoute
+  '/casos/$id': typeof AuthenticatedCasosIdRoute
+  '/casos/novo': typeof AuthenticatedCasosNovoRoute
+  '/cidadaos/$id': typeof AuthenticatedCidadaosIdRoute
+  '/casos/$id/editar': typeof AuthenticatedCasosIdEditarRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/agenda': typeof AuthenticatedAgendaRoute
+  '/atualizacoes': typeof AuthenticatedAtualizacoesRoute
+  '/busca': typeof AuthenticatedBuscaRoute
+  '/casos': typeof AuthenticatedCasosRoute
+  '/cidadaos': typeof AuthenticatedCidadaosRouteWithChildren
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/equipe': typeof AuthenticatedEquipeRoute
+  '/historico': typeof AuthenticatedHistoricoRoute
+  '/importacao': typeof AuthenticatedImportacaoRoute
+  '/inclusoes': typeof AuthenticatedInclusoesRoute
+  '/pendencias': typeof AuthenticatedPendenciasRoute
+  '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/usuarios': typeof AuthenticatedUsuariosRoute
+  '/visitas': typeof AuthenticatedVisitasRoute
+  '/casos/$id': typeof AuthenticatedCasosIdRoute
+  '/casos/novo': typeof AuthenticatedCasosNovoRoute
+  '/cidadaos/$id': typeof AuthenticatedCidadaosIdRoute
+  '/casos/$id/editar': typeof AuthenticatedCasosIdEditarRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/_authenticated/agenda': typeof AuthenticatedAgendaRoute
+  '/_authenticated/atualizacoes': typeof AuthenticatedAtualizacoesRoute
+  '/_authenticated/busca': typeof AuthenticatedBuscaRoute
+  '/_authenticated/casos': typeof AuthenticatedCasosRoute
+  '/_authenticated/cidadaos': typeof AuthenticatedCidadaosRouteWithChildren
+  '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/_authenticated/equipe': typeof AuthenticatedEquipeRoute
+  '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
+  '/_authenticated/importacao': typeof AuthenticatedImportacaoRoute
+  '/_authenticated/inclusoes': typeof AuthenticatedInclusoesRoute
+  '/_authenticated/pendencias': typeof AuthenticatedPendenciasRoute
+  '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
+  '/_authenticated/visitas': typeof AuthenticatedVisitasRoute
+  '/_authenticated/casos_/$id': typeof AuthenticatedCasosIdRoute
+  '/_authenticated/casos_/novo': typeof AuthenticatedCasosNovoRoute
+  '/_authenticated/cidadaos/$id': typeof AuthenticatedCidadaosIdRoute
+  '/_authenticated/casos_/$id_/editar': typeof AuthenticatedCasosIdEditarRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/reset-password'
+    | '/agenda'
+    | '/atualizacoes'
+    | '/busca'
+    | '/casos'
+    | '/cidadaos'
+    | '/configuracoes'
+    | '/equipe'
+    | '/historico'
+    | '/importacao'
+    | '/inclusoes'
+    | '/pendencias'
+    | '/relatorios'
+    | '/usuarios'
+    | '/visitas'
+    | '/casos/$id'
+    | '/casos/novo'
+    | '/cidadaos/$id'
+    | '/casos/$id/editar'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/login'
+    | '/reset-password'
+    | '/agenda'
+    | '/atualizacoes'
+    | '/busca'
+    | '/casos'
+    | '/cidadaos'
+    | '/configuracoes'
+    | '/equipe'
+    | '/historico'
+    | '/importacao'
+    | '/inclusoes'
+    | '/pendencias'
+    | '/relatorios'
+    | '/usuarios'
+    | '/visitas'
+    | '/casos/$id'
+    | '/casos/novo'
+    | '/cidadaos/$id'
+    | '/casos/$id/editar'
+  id:
+    | '__root__'
+    | '/'
+    | '/_authenticated'
+    | '/login'
+    | '/reset-password'
+    | '/_authenticated/agenda'
+    | '/_authenticated/atualizacoes'
+    | '/_authenticated/busca'
+    | '/_authenticated/casos'
+    | '/_authenticated/cidadaos'
+    | '/_authenticated/configuracoes'
+    | '/_authenticated/equipe'
+    | '/_authenticated/historico'
+    | '/_authenticated/importacao'
+    | '/_authenticated/inclusoes'
+    | '/_authenticated/pendencias'
+    | '/_authenticated/relatorios'
+    | '/_authenticated/usuarios'
+    | '/_authenticated/visitas'
+    | '/_authenticated/casos_/$id'
+    | '/_authenticated/casos_/novo'
+    | '/_authenticated/cidadaos/$id'
+    | '/_authenticated/casos_/$id_/editar'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  LoginRoute: typeof LoginRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +305,218 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/agenda': {
+      id: '/_authenticated/agenda'
+      path: '/agenda'
+      fullPath: '/agenda'
+      preLoaderRoute: typeof AuthenticatedAgendaRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/atualizacoes': {
+      id: '/_authenticated/atualizacoes'
+      path: '/atualizacoes'
+      fullPath: '/atualizacoes'
+      preLoaderRoute: typeof AuthenticatedAtualizacoesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/busca': {
+      id: '/_authenticated/busca'
+      path: '/busca'
+      fullPath: '/busca'
+      preLoaderRoute: typeof AuthenticatedBuscaRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/casos': {
+      id: '/_authenticated/casos'
+      path: '/casos'
+      fullPath: '/casos'
+      preLoaderRoute: typeof AuthenticatedCasosRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/cidadaos': {
+      id: '/_authenticated/cidadaos'
+      path: '/cidadaos'
+      fullPath: '/cidadaos'
+      preLoaderRoute: typeof AuthenticatedCidadaosRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/configuracoes': {
+      id: '/_authenticated/configuracoes'
+      path: '/configuracoes'
+      fullPath: '/configuracoes'
+      preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/equipe': {
+      id: '/_authenticated/equipe'
+      path: '/equipe'
+      fullPath: '/equipe'
+      preLoaderRoute: typeof AuthenticatedEquipeRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/historico': {
+      id: '/_authenticated/historico'
+      path: '/historico'
+      fullPath: '/historico'
+      preLoaderRoute: typeof AuthenticatedHistoricoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/importacao': {
+      id: '/_authenticated/importacao'
+      path: '/importacao'
+      fullPath: '/importacao'
+      preLoaderRoute: typeof AuthenticatedImportacaoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/inclusoes': {
+      id: '/_authenticated/inclusoes'
+      path: '/inclusoes'
+      fullPath: '/inclusoes'
+      preLoaderRoute: typeof AuthenticatedInclusoesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/pendencias': {
+      id: '/_authenticated/pendencias'
+      path: '/pendencias'
+      fullPath: '/pendencias'
+      preLoaderRoute: typeof AuthenticatedPendenciasRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/relatorios': {
+      id: '/_authenticated/relatorios'
+      path: '/relatorios'
+      fullPath: '/relatorios'
+      preLoaderRoute: typeof AuthenticatedRelatoriosRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/usuarios': {
+      id: '/_authenticated/usuarios'
+      path: '/usuarios'
+      fullPath: '/usuarios'
+      preLoaderRoute: typeof AuthenticatedUsuariosRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/visitas': {
+      id: '/_authenticated/visitas'
+      path: '/visitas'
+      fullPath: '/visitas'
+      preLoaderRoute: typeof AuthenticatedVisitasRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/casos_/$id': {
+      id: '/_authenticated/casos_/$id'
+      path: '/casos/$id'
+      fullPath: '/casos/$id'
+      preLoaderRoute: typeof AuthenticatedCasosIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/casos_/novo': {
+      id: '/_authenticated/casos_/novo'
+      path: '/casos/novo'
+      fullPath: '/casos/novo'
+      preLoaderRoute: typeof AuthenticatedCasosNovoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/cidadaos/$id': {
+      id: '/_authenticated/cidadaos/$id'
+      path: '/$id'
+      fullPath: '/cidadaos/$id'
+      preLoaderRoute: typeof AuthenticatedCidadaosIdRouteImport
+      parentRoute: typeof AuthenticatedCidadaosRoute
+    }
+    '/_authenticated/casos_/$id_/editar': {
+      id: '/_authenticated/casos_/$id_/editar'
+      path: '/casos/$id/editar'
+      fullPath: '/casos/$id/editar'
+      preLoaderRoute: typeof AuthenticatedCasosIdEditarRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
+interface AuthenticatedCidadaosRouteChildren {
+  AuthenticatedCidadaosIdRoute: typeof AuthenticatedCidadaosIdRoute
+}
+
+const AuthenticatedCidadaosRouteChildren: AuthenticatedCidadaosRouteChildren = {
+  AuthenticatedCidadaosIdRoute: AuthenticatedCidadaosIdRoute,
+}
+
+const AuthenticatedCidadaosRouteWithChildren =
+  AuthenticatedCidadaosRoute._addFileChildren(
+    AuthenticatedCidadaosRouteChildren,
+  )
+
+interface AuthenticatedRouteChildren {
+  AuthenticatedAgendaRoute: typeof AuthenticatedAgendaRoute
+  AuthenticatedAtualizacoesRoute: typeof AuthenticatedAtualizacoesRoute
+  AuthenticatedBuscaRoute: typeof AuthenticatedBuscaRoute
+  AuthenticatedCasosRoute: typeof AuthenticatedCasosRoute
+  AuthenticatedCidadaosRoute: typeof AuthenticatedCidadaosRouteWithChildren
+  AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
+  AuthenticatedEquipeRoute: typeof AuthenticatedEquipeRoute
+  AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
+  AuthenticatedImportacaoRoute: typeof AuthenticatedImportacaoRoute
+  AuthenticatedInclusoesRoute: typeof AuthenticatedInclusoesRoute
+  AuthenticatedPendenciasRoute: typeof AuthenticatedPendenciasRoute
+  AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
+  AuthenticatedUsuariosRoute: typeof AuthenticatedUsuariosRoute
+  AuthenticatedVisitasRoute: typeof AuthenticatedVisitasRoute
+  AuthenticatedCasosIdRoute: typeof AuthenticatedCasosIdRoute
+  AuthenticatedCasosNovoRoute: typeof AuthenticatedCasosNovoRoute
+  AuthenticatedCasosIdEditarRoute: typeof AuthenticatedCasosIdEditarRoute
+}
+
+const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedAgendaRoute: AuthenticatedAgendaRoute,
+  AuthenticatedAtualizacoesRoute: AuthenticatedAtualizacoesRoute,
+  AuthenticatedBuscaRoute: AuthenticatedBuscaRoute,
+  AuthenticatedCasosRoute: AuthenticatedCasosRoute,
+  AuthenticatedCidadaosRoute: AuthenticatedCidadaosRouteWithChildren,
+  AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
+  AuthenticatedEquipeRoute: AuthenticatedEquipeRoute,
+  AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
+  AuthenticatedImportacaoRoute: AuthenticatedImportacaoRoute,
+  AuthenticatedInclusoesRoute: AuthenticatedInclusoesRoute,
+  AuthenticatedPendenciasRoute: AuthenticatedPendenciasRoute,
+  AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
+  AuthenticatedUsuariosRoute: AuthenticatedUsuariosRoute,
+  AuthenticatedVisitasRoute: AuthenticatedVisitasRoute,
+  AuthenticatedCasosIdRoute: AuthenticatedCasosIdRoute,
+  AuthenticatedCasosNovoRoute: AuthenticatedCasosNovoRoute,
+  AuthenticatedCasosIdEditarRoute: AuthenticatedCasosIdEditarRoute,
+}
+
+const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
+  AuthenticatedRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  LoginRoute: LoginRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

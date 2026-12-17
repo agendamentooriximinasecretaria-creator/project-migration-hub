@@ -1,0 +1,168 @@
+import { useEffect } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Save } from 'lucide-react';
+import { Button, Input, Label, Select, Textarea } from '@/cad/components/ui';
+import { citizenFormSchema, type CitizenFormInput } from '@/cad/lib/schemas';
+import { STREET_TYPES } from '@/cad/lib/constants';
+import { mascaraCpf, mascaraTelefone } from '@/cad/lib/utils';
+import type { Citizen, CitizenAddress, CitizenFormValues } from '@/cad/lib/types';
+
+export function CitizenForm({
+  citizen,
+  address,
+  onSubmit,
+  onCancel,
+  carregando,
+}: {
+  citizen?: Citizen | undefined;
+  address?: CitizenAddress | null | undefined;
+  onSubmit: (values: CitizenFormValues) => Promise<void> | void;
+  onCancel?: () => void;
+  carregando?: boolean | undefined;
+}) {
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+    setValue,
+    formState: { errors },
+  } = useForm<CitizenFormInput>({
+    resolver: zodResolver(citizenFormSchema),
+    defaultValues: {
+      full_name: '',
+      cpf: '',
+      nis: '',
+      birth_date: '',
+      phone: '',
+      mobile: '',
+      notes: '',
+      street_type: '',
+      street: '',
+      number: '',
+      complement: '',
+      neighborhood: '',
+    },
+  });
+
+  useEffect(() => {
+    if (!citizen) return;
+    reset({
+      full_name: citizen.full_name ?? '',
+      cpf: citizen.cpf ? mascaraCpf(citizen.cpf) : '',
+      nis: citizen.nis ?? '',
+      birth_date: citizen.birth_date ?? '',
+      phone: citizen.phone ?? '',
+      mobile: citizen.mobile ? mascaraTelefone(citizen.mobile) : '',
+      notes: citizen.notes ?? '',
+      street_type: address?.street_type ?? '',
+      street: address?.street ?? '',
+      number: address?.number ?? '',
+      complement: address?.complement ?? '',
+      neighborhood: address?.neighborhood ?? '',
+    });
+  }, [citizen, address, reset]);
+
+  async function enviar(input: CitizenFormInput) {
+    await onSubmit({
+      full_name: input.full_name,
+      cpf: input.cpf || '',
+      nis: input.nis || '',
+      birth_date: input.birth_date || '',
+      phone: input.phone || '',
+      mobile: input.mobile || '',
+      notes: input.notes || '',
+      street_type: input.street_type || '',
+      street: input.street || '',
+      number: input.number || '',
+      complement: input.complement || '',
+      neighborhood: input.neighborhood || '',
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit(enviar)} className="space-y-4" noValidate>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="cid_nome">Nome completo *</Label>
+          <Input id="cid_nome" {...register('full_name')} />
+          {errors.full_name ? <p className="text-xs text-rose-600">{errors.full_name.message}</p> : null}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="cid_cpf">CPF</Label>
+          <Input
+            id="cid_cpf"
+            inputMode="numeric"
+            {...register('cpf')}
+            onChange={(e) => setValue('cpf', mascaraCpf(e.target.value), { shouldValidate: true })}
+          />
+          {errors.cpf ? <p className="text-xs text-rose-600">{errors.cpf.message}</p> : null}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="cid_nis">NIS</Label>
+          <Input id="cid_nis" inputMode="numeric" maxLength={11} {...register('nis')} />
+          {errors.nis ? <p className="text-xs text-rose-600">{errors.nis.message}</p> : null}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="cid_nasc">Data de nascimento</Label>
+          <Input id="cid_nasc" type="date" {...register('birth_date')} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="cid_mobile">Celular</Label>
+          <Input
+            id="cid_mobile"
+            inputMode="tel"
+            {...register('mobile')}
+            onChange={(e) => setValue('mobile', mascaraTelefone(e.target.value))}
+          />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="cid_phone">Telefone</Label>
+          <Input id="cid_phone" {...register('phone')} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="cid_bairro">Bairro</Label>
+          <Input id="cid_bairro" {...register('neighborhood')} onChange={(e) => setValue('neighborhood', e.target.value.toUpperCase())} />
+        </div>
+        <div className="space-y-1.5">
+          <Label>Tipo de logradouro</Label>
+          <Controller
+            control={control}
+            name="street_type"
+            render={({ field }) => (
+              <Select
+                value={field.value ?? ''}
+                onValueChange={field.onChange}
+                options={STREET_TYPES.map((s) => ({ value: s, label: s }))}
+                placeholder="Selecione…"
+              />
+            )}
+          />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="cid_rua">Endereço</Label>
+          <Input id="cid_rua" {...register('street')} onChange={(e) => setValue('street', e.target.value.toUpperCase())} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="cid_num">Número</Label>
+          <Input id="cid_num" {...register('number')} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="cid_comp">Complemento</Label>
+          <Input id="cid_comp" {...register('complement')} />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="cid_obs">Observações</Label>
+          <Textarea id="cid_obs" {...register('notes')} />
+        </div>
+      </div>
+      <div className="flex justify-end gap-2">
+        {onCancel ? <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button> : null}
+        <Button type="submit" carregando={carregando}>
+          <Save className="h-4 w-4" /> Salvar
+        </Button>
+      </div>
+    </form>
+  );
+}

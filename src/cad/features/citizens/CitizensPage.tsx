@@ -1,0 +1,154 @@
+import { useEffect, useState } from 'react';
+import { Link } from '@/lib/cad-navigation';
+import { Plus, Search, UsersRound } from 'lucide-react';
+import {
+  Button,
+  Card,
+  CardContent,
+  EmptyState,
+  Input,
+  ListaSkeleton,
+  Modal,
+  Paginacao,
+} from '@/cad/components/ui';
+import { PageHeader } from '@/cad/components/PageHeader';
+import { useAuth } from '@/cad/features/auth/AuthProvider';
+import { useCitizens, useCreateCitizen } from '@/cad/features/hooks';
+import { formatarCpf, formatarData, formatarTelefone, idade, iniciais } from '@/cad/lib/utils';
+import { CitizenForm } from './CitizenForm';
+
+export function CitizensPage() {
+  const { canWrite } = useAuth();
+  const [busca, setBusca] = useState('');
+  const [buscaAplicada, setBuscaAplicada] = useState('');
+  const [pagina, setPagina] = useState(1);
+  const [novoAberto, setNovoAberto] = useState(false);
+  const criar = useCreateCitizen();
+  const { data, isLoading, isError, error } = useCitizens(buscaAplicada, pagina);
+  const totalPaginas = Math.max(1, Math.ceil((data?.total ?? 0) / 20));
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setBuscaAplicada(busca);
+      setPagina(1);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [busca]);
+
+  return (
+    <>
+      <PageHeader
+        titulo="Cadastro de cidadãos"
+        descricao="Cadastro único permanente. Cada cidadão concentra todos os atendimentos e endereços."
+        acoes={
+          canWrite ? (
+            <Button onClick={() => setNovoAberto(true)}>
+              <Plus className="h-4 w-4" /> Novo cidadão
+            </Button>
+          ) : null
+        }
+      />
+
+      <Card className="mb-4">
+        <CardContent className="p-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar por nome, CPF, NIS ou celular…"
+              className="pl-9"
+              aria-label="Buscar cidadão"
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-hidden">
+        {isError ? (
+          <p className="p-6 text-sm text-rose-700">Erro: {(error as Error).message}</p>
+        ) : isLoading ? (
+          <ListaSkeleton linhas={7} />
+        ) : (data?.items ?? []).length === 0 ? (
+          <EmptyState
+            icone={<UsersRound className="h-5 w-5" />}
+            titulo="Nenhum cidadão encontrado"
+            descricao="Os cidadãos são criados automaticamente ao registrar atendimentos com CPF, ou manualmente pelo botão Novo cidadão."
+          />
+        ) : (
+          <>
+            <div className="scroll-thin hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[760px]">
+                <thead className="border-b border-border bg-muted/50">
+                  <tr>
+                    <th className="table-head">Pessoa</th>
+                    <th className="table-head">CPF</th>
+                    <th className="table-head">NIS</th>
+                    <th className="table-head">Nascimento</th>
+                    <th className="table-head">Celular</th>
+                    <th className="table-head text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {(data?.items ?? []).map((c) => (
+                    <tr key={c.id} className="hover:bg-muted/40">
+                      <td className="table-cell">
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
+                            {iniciais(c.full_name)}
+                          </span>
+                          <span className="font-semibold">{c.full_name}</span>
+                        </div>
+                      </td>
+                      <td className="table-cell tabular-nums">{formatarCpf(c.cpf)}</td>
+                      <td className="table-cell tabular-nums">{c.nis ?? '—'}</td>
+                      <td className="table-cell">
+                        {formatarData(c.birth_date)}
+                        {idade(c.birth_date) ? <span className="ml-1 text-xs text-muted-foreground">({idade(c.birth_date)} anos)</span> : null}
+                      </td>
+                      <td className="table-cell">{formatarTelefone(c.mobile)}</td>
+                      <td className="table-cell text-right">
+                        <Button variant="link" size="sm" asChild>
+                          <Link to={`/cidadaos/${c.id}`}>Ficha 360°</Link>
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="divide-y divide-border md:hidden">
+              {(data?.items ?? []).map((c) => (
+                <li key={c.id}>
+                  <Link to={`/cidadaos/${c.id}`} className="flex items-center gap-3 p-4">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
+                      {iniciais(c.full_name)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{c.full_name}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {formatarCpf(c.cpf)} {c.nis ? `· NIS ${c.nis}` : ''}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Paginacao pagina={pagina} totalPaginas={totalPaginas} total={data?.total ?? 0} aoMudar={setPagina} />
+          </>
+        )}
+      </Card>
+
+      <Modal open={novoAberto} onOpenChange={setNovoAberto} title="Novo cidadão" description="Criação manual do cadastro permanente.">
+        <CitizenForm
+          carregando={criar.isPending}
+          onCancel={() => setNovoAberto(false)}
+          onSubmit={async (values) => {
+            await criar.mutateAsync(values);
+            setNovoAberto(false);
+          }}
+        />
+      </Modal>
+    </>
+  );
+}

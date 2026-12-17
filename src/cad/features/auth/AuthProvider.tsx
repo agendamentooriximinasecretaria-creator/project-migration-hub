@@ -1,0 +1,182 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { modoDemo, supabase } from '@/cad/lib/supabase';
+import { USUARIO_DEMO } from '@/cad/demo/localDb';
+import { estaOnline, falhaDeRede } from '@/cad/features/offline';
+import type { AppRole, UserWithRole } from '@/cad/lib/types';
+
+const SESSAO_DEMO = {
+  access_token: 'demo',
+  refresh_token: 'demo',
+  token_type: 'bearer',
+  expires_in: 3600,
+  expires_at: 4102444800,
+  user: { id: USUARIO_DEMO.id, email: USUARIO_DEMO.email },
+} as unknown as Session;
+
+interface ContextoAuth {
+  sessao: Session | null;
+  perfil: UserWithRole | null;
+  carregando: boolean;
+  erroPerfil: string | null;
+  role: AppRole | null;
+  canWrite: boolean;
+  canManage: boolean;
+  isAdmin: boolean;
+  canAudit: boolean;
+  podeGerenciar: boolean;
+  ehMaster: boolean;
+  entrar: (email: string, senha: string) => Promise<void>;
+  sair: () => Promise<void>;
+  recarregarPerfil: () => Promise<void>;
+}
+
+const Contexto = createContext<ContextoAuth | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [sessao, setSessao] = useState<Session | null>(modoDemo ? SESSAO_DEMO : null);
+  const [perfil, setPerfil] = useState<UserWithRole | null>(modoDemo ? USUARIO_DEMO : null);
+  const [carregando, setCarregando] = useState(!modoDemo);
+  const [erroPerfil, setErroPerfil] = useState<string | null>(null);
+
+  const carregarPerfil = useCallback(async (sessaoAtual: Session | null) => {
+    if (modoDemo) return;
+    if (!supabase) return;
+    if (!sessaoAtual?.user) {
+      setPerfil(null);
+      setErroPerfil(null);
+      return;
+    }
+
+    let data: unknown = null;
+    let error: unknown = null;
+    try {
+      const resposta = await supabase
+        .from('profiles')
+        .select('*, user_roles(id, role)')
+        .eq('id', sessaoAtual.user.id)
+        .maybeSingle();
+      data = resposta.data;
+      error = resposta.error;
+    } catch (falha) {
+      error = falha;
+    }
+
+    if (error || !data) {
+      if (error) {
+        setErroPerfil(
+          'Não foi possível carregar seu acesso. Verifique sua conexão e tente novamente.',
+        );
+      } else {
+        setErroPerfil('Seu usuário ainda não tem perfil. Peça ao administrador para liberar o acesso.');
+      }
+      setPerfil(null);
+      return;
+    }
+    const perfilData = data as unknown as UserWithRole & { user_roles?: { id: string; role: AppRole }[] };
+    const roles = (perfilData.user_roles ?? []) as { id: string; role: AppRole }[];
+    const papel = roles[0]?.role ?? 'consulta';
+    const perfilAtual: UserWithRole = { ...perfilData, role: papel, user_role_id: roles[0]?.id };
+    setErroPerfil(null);
+    setPerfil(perfilAtual);
+
+  }, []);
+
+  useEffect(() => {
+    if (modoDemo) return;
+    if (!supabase) {
+      setCarregando(false);
+      return;
+    }
+    let montado = true;
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!montado) return;
+        setSessao(data.session);
+        await carregarPerfil(data.session);
+        if (montado) setCarregando(false);
+      })
+      .catch(() => {
+        if (montado) setCarregando(false);
+      });
+
+    const { data: inscricao } = supabase.auth.onAuthStateChange((_evento, novaSessao) => {
+      setSessao(novaSessao);
+      setTimeout(() => void carregarPerfil(novaSessao), 0);
+    });
+    return () => {
+      montado = false;
+      inscricao.subscription.unsubscribe();
+    };
+  }, [carregarPerfil]);
+
+  const entrar = useCallback(async (email: string, senha: string) => {
+    if (modoDemo) {
+      setSessao(SESSAO_DEMO);
+      setPerfil(USUARIO_DEMO);
+      return;
+    }
+    if (!supabase) throw new Error('Supabase não configurado.');
+    const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
+    if (error) throw error;
+  }, []);
+
+  const sair = useCallback(async () => {
+    if (modoDemo) {
+      setSessao(null);
+      setPerfil(null);
+      return;
+    }
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    await import('@/cad/lib/queryPersistence').then(({idbStorage}) => idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1')); 
+    setPerfil(null);
+  }, []);
+
+  const recarregarPerfil = useCallback(async () => {
+    if (modoDemo) {
+      setSessao(SESSAO_DEMO);
+      setPerfil(USUARIO_DEMO);
+      return;
+    }
+    const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
+    await carregarPerfil(data.session);
+  }, [carregarPerfil]);
+
+  const valor = useMemo<ContextoAuth>(() => {
+    const role = perfil?.role ?? null;
+    return {
+      sessao,
+      perfil,
+      carregando,
+      erroPerfil,
+      role,
+      canWrite: Boolean(role && ['admin', 'coordenador', 'recepcao', 'entrevistador'].includes(role)),
+      canManage: Boolean(role && ['admin', 'coordenador'].includes(role)),
+      isAdmin: role === 'admin',
+      canAudit: Boolean(role && ['admin', 'auditor'].includes(role)),
+      podeGerenciar: Boolean(role && ['admin', 'coordenador'].includes(role)),
+      ehMaster: role === 'admin',
+      entrar,
+      sair,
+      recarregarPerfil,
+    };
+  }, [sessao, perfil, carregando, erroPerfil, entrar, sair, recarregarPerfil]);
+
+  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
+}
+
+export function useAuth(): ContextoAuth {
+  const contexto = useContext(Contexto);
+  if (!contexto) throw new Error('useAuth deve ser usado dentro de AuthProvider.');
+  return contexto;
+}

@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Preserve the imported CAD Visita domain module under `src/cad`; new pages use TanStack file routes and the navigation adapter, not React Router.
+- Store production records and roles in Lovable Cloud; synthetic demo code is never enabled for live access.
+- Keep server-controlled user creation authenticated and role-checked; never derive roles or organization access from editable metadata.
+- Retain the source offline workflow only on published origins; never register app-shell workers in development or preview.
