@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { createClient } from '@supabase/supabase-js';
 import { cadUserSchema } from '@/lib/cad-user-schema';
+import { cadUsersClient } from '@/lib/cad-users-database';
 import type { Database } from '@/integrations/supabase/types';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
 export const Route=createFileRoute('/api/public/admin-usuarios')({server:{handlers:{
@@ -13,7 +14,7 @@ export const Route=createFileRoute('/api/public/admin-usuarios')({server:{handle
   const caller=createClient<Database>(url,key,{global:{headers:{Authorization:`Bearer ${token}`}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:user,error}=await caller.auth.getUser(token);
   if(error||!user.user) return Response.json({error:'Sessão inválida.'},{status:401,headers:cors});
-  const {data:allowed}=await caller.rpc('fn_is_admin');
+  const {data:allowed}=await cadUsersClient(caller).rpc('fn_is_admin');
   if(!allowed) return Response.json({error:'Somente Administrador pode criar usuários.'},{status:403,headers:cors});
   let data;try { data=cadUserSchema.safeParse(await request.json()); }catch {return Response.json({error:'Dados inválidos.'},{status:400,headers:cors});}
   if(!data.success) return Response.json({error:'Dados inválidos.'},{status:400,headers:cors});
