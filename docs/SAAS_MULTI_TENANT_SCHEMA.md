@@ -173,3 +173,22 @@ A migration foi aplicada ao Supabase externo. A verificação de autorização p
 17. `cadvisita_saas_17_count_actual_visits_in_master_metrics` — ajusta o indicador "Visitas realizadas" para contar registros em `public.visits` com `status = 'realizado'`, em vez de inferir a realização pelo status do caso. Mantém o retorno somente agregado e as mesmas restrições de execução: apenas `service_role`.
 
 O painel mostra os indicadores globais e o resumo de usuários, cidadãos, casos e visitas por organização. O rollback do provisionamento também foi reforçado: exclusão do usuário Auth (com cascata para perfil e papel) e exclusão da organização (com cascata para catálogos copiados), com alerta explícito quando a reversão automática falha.
+
+
+## 14. Reforço de integridade de perfis, notificações e importações (18/12/2026)
+
+18. `cadvisita_saas_18_harden_profile_notification_and_legacy_scope` — reforça o trigger de proteção de perfis para impedir alteração do UUID e mudanças administrativas de acesso pelo próprio usuário; restringe privilégios de UPDATE por coluna em `profiles` e `user_roles`; limita UPDATE de notificações ao campo `read_at`, preservando a leitura própria e a gestão da própria organização; e altera a unicidade do identificador legado de casos para ser composta por organização + tipo de caso + identificador legado.
+
+A migration foi aplicada com sucesso no projeto Supabase VISITA. A verificação posterior deve confirmar as permissões efetivas e a policy `notifications_update`. O teste de isolamento A/B com usuários reais ainda depende do provisionamento dos usuários de homologação; não foi criado nenhum município nem usuário de produção nesta etapa.
+
+## 15. Bootstrap inicial do Master Global
+
+O primeiro Super Admin permanece uma operação administrativa controlada. Não existe rota pública, formulário de autoelevação ou parâmetro de cliente que atribua esse papel. Antes de liberar o painel:
+1. Criar/confirmar a conta de Auth da pessoa autorizada.
+2. Conferir o UUID diretamente em `auth.users`.
+3. Confirmar que o perfil está inativo, sem organização e sem papel.
+4. Executar o procedimento SQL de bootstrap da seção 8 com esse UUID verificado.
+5. Testar login, acesso ao painel `/admin`, listagem de organizações e bloqueio de rotas municipais.
+6. Guardar as credenciais fora do repositório e habilitar MFA no provedor de identidade quando disponível.
+
+Não inserir senha, token, service-role key, UUID inventado ou dado pessoal de administrador em commit, log ou arquivo de configuração versionado.
