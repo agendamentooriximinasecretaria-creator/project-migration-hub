@@ -964,6 +964,51 @@ export async function updateOrganization(
   if (error) throw new Error(error.message);
 }
 
+export type OrganizationLicenseSummary = {
+  plan_name: string;
+  max_users: number;
+  active_users: number;
+};
+
+/** Retorna apenas o nome do plano, teto contratado e consumo da própria organização. */
+export async function getMyOrganizationLicenseSummary(): Promise<OrganizationLicenseSummary> {
+  if (modoDemo) {
+    const organization = demo.demoGetOrganization();
+    const activeUsers = demo.demoListUsers().filter((user) => user.active).length;
+    return {
+      plan_name: organization.plan_name ?? 'Padrão',
+      max_users: organization.max_users ?? 10,
+      active_users: activeUsers,
+    };
+  }
+
+  const sb = exigirSupabase();
+  const organizationId = await orgId();
+  const [{ data: organization, error: organizationError }, { count, error: usersError }] = await Promise.all([
+    sb.from('organizations')
+      .select('plan_name, max_users')
+      .eq('id', organizationId)
+      .single(),
+    sb.from('profiles')
+      .select('id', { count: 'exact', head: true })
+      .eq('organization_id', organizationId)
+      .eq('active', true),
+  ]);
+
+  if (organizationError || !organization) {
+    throw new Error('Não foi possível carregar o plano contratado da organização.');
+  }
+  if (usersError) {
+    throw new Error('Não foi possível consultar o consumo de licenças da organização.');
+  }
+
+  return {
+    plan_name: organization.plan_name,
+    max_users: organization.max_users,
+    active_users: count ?? 0,
+  };
+}
+
 export async function getOrganization(): Promise<Organization> {
   if (modoDemo) return demo.demoGetOrganization();
   const sb = exigirSupabase();
