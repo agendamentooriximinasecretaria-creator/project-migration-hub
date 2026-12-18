@@ -609,7 +609,7 @@ export async function updateAppointment(id: string, dados: Partial<Pick<Appointm
 /* --------------------------------------------------------------- visitas --- */
 
 const JOIN_VISIT =
-  '*, case_item:service_cases!visits_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, phone, mobile)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, created_at)';
+  '*, case_item:service_cases!visits_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, phone, mobile, birth_date)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, created_at)';
 
 export async function listVisits(filters: {
   status?: VisitStatus | 'todos' | undefined;
@@ -617,6 +617,7 @@ export async function listVisits(filters: {
   date?: string | undefined;
   date_from?: string | undefined;
   date_to?: string | undefined;
+  neighborhood?: string | undefined;
   search?: string | undefined;
 } = {}): Promise<Visit[]> {
   if (modoDemo) return demo.demoListVisits(filters);
@@ -651,6 +652,10 @@ export async function listVisits(filters: {
   }));
 
   return visitasComEndereco.filter((visita) => {
+    if (filters.neighborhood?.trim()) {
+      const bairro = visita.case_item?.address?.neighborhood?.trim() ?? '';
+      if (bairro.toLocaleLowerCase('pt-BR') !== filters.neighborhood.trim().toLocaleLowerCase('pt-BR')) return false;
+    }
     if (!filters.search?.trim()) return true;
     const termo = filters.search.trim().toLocaleLowerCase('pt-BR');
     const cidadao = visita.case_item?.citizen;

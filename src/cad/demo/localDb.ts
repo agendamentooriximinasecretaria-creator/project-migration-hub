@@ -1300,6 +1300,7 @@ export function demoListVisits(filters: {
   date?: string | undefined;
   date_from?: string | undefined;
   date_to?: string | undefined;
+  neighborhood?: string | undefined;
   search?: string | undefined;
 } = {}): Visit[] {
   const banco = carregar();
@@ -1332,6 +1333,10 @@ export function demoListVisits(filters: {
       if (filters.date && v.scheduled_date !== filters.date) return false;
       if (!filters.date && filters.date_from && (!v.scheduled_date || v.scheduled_date < filters.date_from)) return false;
       if (!filters.date && filters.date_to && (!v.scheduled_date || v.scheduled_date > filters.date_to)) return false;
+      if (filters.neighborhood?.trim()) {
+        const bairro = v.case_item?.address?.neighborhood?.trim() ?? '';
+        if (bairro.toLocaleLowerCase('pt-BR') !== filters.neighborhood.trim().toLocaleLowerCase('pt-BR')) return false;
+      }
       if (termo) {
         const texto = normalizar(`${v.case_item?.citizen?.full_name ?? ''} ${v.case_item?.citizen?.cpf ?? ''} ${v.case_item?.citizen?.mobile ?? ''} ${v.case_item?.protocol ?? ''}`);
         if (!texto.includes(termo)) return false;

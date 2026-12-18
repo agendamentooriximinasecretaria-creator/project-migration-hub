@@ -347,6 +347,7 @@ export function useVisits(filters: {
   date?: string | undefined;
   date_from?: string | undefined;
   date_to?: string | undefined;
+  neighborhood?: string | undefined;
   search?: string | undefined;
 }) {
   return useQuery({ queryKey: ['visits', filters], queryFn: () => api.listVisits(filters) });
