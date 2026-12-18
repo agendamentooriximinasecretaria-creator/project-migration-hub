@@ -48,6 +48,11 @@ function formatarMoeda(valor: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
 }
 
+function normalizarCiclo(valor: string | null | undefined): BillingCycle {
+  if (valor === 'annual' || valor === 'exempt') return valor;
+  return 'monthly';
+}
+
 function valorMensalRecorrente(valor: number, ciclo: BillingCycle) {
   if (ciclo === 'exempt') return 0;
   return ciclo === 'annual' ? valor / 12 : valor;
@@ -161,7 +166,7 @@ export function MasterPage() {
   const numero = (valor: number) => new Intl.NumberFormat('pt-BR').format(valor);
   const operacionaisAtivas = itens.filter((item) => item.status === 'active');
   const receitaMensalRecorrente = operacionaisAtivas.reduce((total, item) =>
-    total + valorMensalRecorrente(Number(item.monthly_fee ?? 0), (item.billing_cycle ?? 'monthly') as BillingCycle), 0);
+    total + valorMensalRecorrente(Number(item.monthly_fee ?? 0), normalizarCiclo(item.billing_cycle)), 0);
   const totalLicencasContratadas = operacionaisAtivas.reduce((total, item) => total + Number(item.max_users ?? 10), 0);
   const totalOperadoresAtivos = operacionaisAtivas.reduce((total, item) => {
     const metric = indicadores.find((entry) => entry.organization_id === item.id);
@@ -252,7 +257,7 @@ export function MasterPage() {
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="edit-billing-cycle">Ciclo de cobrança</Label>
-                  <Select value={edicao.billing_cycle} onValueChange={(value) => setEdicao((old) => old ? { ...old, billing_cycle: value as BillingCycle, monthly_fee: value === 'exempt' ? 0 : old.monthly_fee } : old)} options={CICLOS_COBRANCA} />
+                  <Select value={edicao.billing_cycle} onValueChange={(value) => setEdicao((old) => old ? { ...old, billing_cycle: normalizarCiclo(value), monthly_fee: value === 'exempt' ? 0 : old.monthly_fee } : old)} options={CICLOS_COBRANCA} />
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="edit-due-day">Dia do vencimento</Label>
@@ -450,7 +455,7 @@ export function MasterPage() {
                           state: item.state ?? '',
                           plan_name: item.plan_name ?? 'Padrão Municipal',
                           monthly_fee: Number(item.monthly_fee ?? 0),
-                          billing_cycle: (item.billing_cycle ?? 'monthly') as BillingCycle,
+                          billing_cycle: normalizarCiclo(item.billing_cycle),
                           due_day: Number(item.due_day ?? 10),
                           max_users: Number(item.max_users ?? 20),
                           contract_notes: item.contract_notes ?? '',
@@ -508,7 +513,7 @@ export function MasterPage() {
                 <div className="space-y-1"><Label htmlFor="org-plan-name">Nome do plano</Label><Input id="org-plan-name" value={form.plan_name} onChange={(event) => atualizar('plan_name', event.target.value)} minLength={2} maxLength={60} required /></div>
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <div className="space-y-1"><Label htmlFor="org-monthly-fee">Valor contratado (R$)</Label><Input id="org-monthly-fee" type="number" inputMode="decimal" min={0} max={99999999.99} step="0.01" value={form.monthly_fee} onChange={(event) => atualizar('monthly_fee', Number(event.target.value) || 0)} disabled={form.billing_cycle === 'exempt'} /><p className="text-xs text-muted-foreground">{form.billing_cycle === 'annual' ? 'Valor da anuidade' : form.billing_cycle === 'exempt' ? 'Sem cobrança' : 'Valor mensal'}</p></div>
-                  <div className="space-y-1"><Label htmlFor="org-billing-cycle">Ciclo de cobrança</Label><Select value={form.billing_cycle} onValueChange={(value) => atualizar('billing_cycle', value as BillingCycle)} options={CICLOS_COBRANCA} /></div>
+                  <div className="space-y-1"><Label htmlFor="org-billing-cycle">Ciclo de cobrança</Label><Select value={form.billing_cycle} onValueChange={(value) => setForm((old) => ({ ...old, billing_cycle: normalizarCiclo(value), monthly_fee: value === 'exempt' ? 0 : old.monthly_fee }))} options={CICLOS_COBRANCA} /></div>
                   <div className="space-y-1"><Label htmlFor="org-due-day">Dia do vencimento</Label><Input id="org-due-day" type="number" min={1} max={31} step={1} value={form.due_day} onChange={(event) => atualizar('due_day', Number(event.target.value) || 1)} required /></div>
                   <div className="space-y-1"><Label htmlFor="org-max-users">Limite de operadores</Label><Input id="org-max-users" type="number" min={1} step={1} value={form.max_users} onChange={(event) => atualizar('max_users', Number(event.target.value) || 1)} required /></div>
                 </div>
