@@ -72,16 +72,18 @@ export function useCaseEvents(id: string | undefined) {
   return useQuery({ queryKey: ['case-events', id], queryFn: () => api.getCaseEvents(id as string), enabled: Boolean(id) });
 }
 
-export function useCreateCase() {
+export function useCreateCase(options: { silentSuccess?: boolean } = {}) {
   const invalidar = useInvalidar();
   return useMutation({
     mutationFn: (values: CaseFormValues) =>
       executarOffline('createCase', values, () => api.createCase(values), () => casoPendente(values)),
     onSuccess: (caso) => {
-      if (caso.id.startsWith('pendente-')) {
-        toast.info('Sem conexão: atendimento salvo na fila e será sincronizado ao voltar a internet.');
-      } else {
-        toast.success(`Caso ${caso.protocol} criado com sucesso.`);
+      if (!options.silentSuccess) {
+        if (caso.id.startsWith('pendente-')) {
+          toast.info('Sem conexão: atendimento salvo na fila e será sincronizado ao voltar a internet.');
+        } else {
+          toast.success(`Caso ${caso.protocol} criado com sucesso.`);
+        }
       }
       invalidar();
     },
