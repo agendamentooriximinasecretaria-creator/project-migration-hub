@@ -43,18 +43,23 @@ async function orgId(): Promise<string> {
   return organizationId;
 }
 
-async function anexarEnderecos(casos: ServiceCase[]): Promise<ServiceCase[]> {
-  if (casos.length === 0) return casos;
+async function enderecosAtuaisPorCidadaos(idsCidadaos: string[]): Promise<Map<string, CitizenAddress>> {
+  if (idsCidadaos.length === 0) return new Map();
   const sb = exigirSupabase();
-  const ids = Array.from(new Set(casos.map((c) => c.citizen_id)));
   const { data, error } = await sb
     .from('citizen_addresses')
     .select('*')
-    .in('citizen_id', ids)
+    .in('citizen_id', idsCidadaos)
     .eq('is_current', true);
-  if (error) return casos;
-  const mapa = new Map((data ?? []).map((a) => [a.citizen_id as string, a as CitizenAddress]));
-  return casos.map((c) => ({ ...c, address: mapa.get(c.citizen_id) ?? null }));
+  if (error) return new Map();
+  return new Map((data ?? []).map((endereco) => [endereco.citizen_id as string, endereco as CitizenAddress]));
+}
+
+async function anexarEnderecos(casos: ServiceCase[]): Promise<ServiceCase[]> {
+  if (casos.length === 0) return casos;
+  const ids = Array.from(new Set(casos.map((caso) => caso.citizen_id)));
+  const mapa = await enderecosAtuaisPorCidadaos(ids);
+  return casos.map((caso) => ({ ...caso, address: mapa.get(caso.citizen_id) ?? null }));
 }
 
 async function cidadaosPorBusca(termo: string): Promise<string[]> {
@@ -604,26 +609,54 @@ export async function updateAppointment(id: string, dados: Partial<Pick<Appointm
 /* --------------------------------------------------------------- visitas --- */
 
 const JOIN_VISIT =
-  '*, case_item:service_cases!visits_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, mobile)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, created_at)';
+  '*, case_item:service_cases!visits_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, phone, mobile)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, created_at)';
 
-export async function listVisits(filters: { status?: VisitStatus | 'todos' | undefined; interviewer_id?: string | undefined; date?: string | undefined; search?: string  | undefined} = {}): Promise<Visit[]> {
+export async function listVisits(filters: {
+  status?: VisitStatus | 'todos' | undefined;
+  interviewer_id?: string | undefined;
+  date?: string | undefined;
+  date_from?: string | undefined;
+  date_to?: string | undefined;
+  search?: string | undefined;
+} = {}): Promise<Visit[]> {
   if (modoDemo) return demo.demoListVisits(filters);
   const sb = exigirSupabase();
   let consulta = sb.from('visits').select(JOIN_VISIT);
   if (filters.status && filters.status !== 'todos') consulta = consulta.eq('status', filters.status);
   if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('interviewer_id', filters.interviewer_id);
-  if (filters.date) consulta = consulta.eq('scheduled_date', filters.date);
-  const { data, error } = await consulta.order('scheduled_date', { ascending: false });
+  if (filters.date) {
+    consulta = consulta.eq('scheduled_date', filters.date);
+  } else {
+    if (filters.date_from) consulta = consulta.gte('scheduled_date', filters.date_from);
+    if (filters.date_to) consulta = consulta.lte('scheduled_date', filters.date_to);
+  }
+  const { data, error } = await consulta.order('scheduled_date', { ascending: false }).order('scheduled_time', { ascending: false });
   if (error) throw new Error(error.message);
-  return ((data ?? []) as unknown as (Visit & { result_item?: VisitResult | VisitResult[] | null  | undefined})[]).map((v) => ({
-    ...v,
-    result_item: Array.isArray(v.result_item)
-      ? [...v.result_item].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
-      : v.result_item ?? null,
-  })).filter((v) => {
+
+  const visitas = ((data ?? []) as unknown as (Visit & { result_item?: VisitResult | VisitResult[] | null | undefined })[]).map((visita) => ({
+    ...visita,
+    result_item: Array.isArray(visita.result_item)
+      ? [...visita.result_item].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+      : visita.result_item ?? null,
+  }));
+  const idsCidadaos = Array.from(new Set(visitas.flatMap((visita) => (
+    visita.case_item?.citizen_id ? [visita.case_item.citizen_id] : []
+  ))));
+  const enderecos = await enderecosAtuaisPorCidadaos(idsCidadaos);
+  const visitasComEndereco = visitas.map((visita) => ({
+    ...visita,
+    case_item: visita.case_item
+      ? { ...visita.case_item, address: enderecos.get(visita.case_item.citizen_id) ?? null }
+      : null,
+  }));
+
+  return visitasComEndereco.filter((visita) => {
     if (!filters.search?.trim()) return true;
-    const termo = filters.search.trim().toLowerCase();
-    return `${v.case_item?.citizen?.full_name ?? ''} ${v.case_item?.protocol ?? ''}`.toLowerCase().includes(termo);
+    const termo = filters.search.trim().toLocaleLowerCase('pt-BR');
+    const cidadao = visita.case_item?.citizen;
+    const texto = [cidadao?.full_name, cidadao?.cpf, cidadao?.mobile, cidadao?.phone, visita.case_item?.protocol]
+      .filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
+    return texto.includes(termo);
   });
 }
 

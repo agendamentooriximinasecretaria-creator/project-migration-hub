@@ -341,7 +341,14 @@ export function useUpdateAppointment() {
 
 /* ---------------------------------------------------------------- visitas -- */
 
-export function useVisits(filters: { status?: VisitStatus | 'todos' | undefined; interviewer_id?: string | undefined; date?: string | undefined; search?: string  | undefined}) {
+export function useVisits(filters: {
+  status?: VisitStatus | 'todos' | undefined;
+  interviewer_id?: string | undefined;
+  date?: string | undefined;
+  date_from?: string | undefined;
+  date_to?: string | undefined;
+  search?: string | undefined;
+}) {
   return useQuery({ queryKey: ['visits', filters], queryFn: () => api.listVisits(filters) });
 }
 

@@ -1294,7 +1294,14 @@ export function demoUpdateAppointment(id: string, dados: Partial<Pick<Appointmen
 
 /* ---------------------------------------------------------------- visitas -- */
 
-export function demoListVisits(filters: { status?: VisitStatus | 'todos' | undefined; interviewer_id?: string | undefined; date?: string | undefined; search?: string  | undefined} = {}): Visit[] {
+export function demoListVisits(filters: {
+  status?: VisitStatus | 'todos' | undefined;
+  interviewer_id?: string | undefined;
+  date?: string | undefined;
+  date_from?: string | undefined;
+  date_to?: string | undefined;
+  search?: string | undefined;
+} = {}): Visit[] {
   const banco = carregar();
   const termo = normalizar(filters.search ?? '');
   return banco.visits
@@ -1323,8 +1330,10 @@ export function demoListVisits(filters: { status?: VisitStatus | 'todos' | undef
       if (filters.status && filters.status !== 'todos' && v.status !== filters.status) return false;
       if (filters.interviewer_id && filters.interviewer_id !== 'todos' && v.interviewer_id !== filters.interviewer_id) return false;
       if (filters.date && v.scheduled_date !== filters.date) return false;
+      if (!filters.date && filters.date_from && (!v.scheduled_date || v.scheduled_date < filters.date_from)) return false;
+      if (!filters.date && filters.date_to && (!v.scheduled_date || v.scheduled_date > filters.date_to)) return false;
       if (termo) {
-        const texto = normalizar(`${v.case_item?.citizen?.full_name ?? ''} ${v.case_item?.protocol ?? ''}`);
+        const texto = normalizar(`${v.case_item?.citizen?.full_name ?? ''} ${v.case_item?.citizen?.cpf ?? ''} ${v.case_item?.citizen?.mobile ?? ''} ${v.case_item?.protocol ?? ''}`);
         if (!texto.includes(termo)) return false;
       }
       return true;

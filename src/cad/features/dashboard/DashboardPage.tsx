@@ -48,13 +48,14 @@ export function DashboardPage() {
 
   const { data: metricas, isLoading, isError } = useDashboard(filtros);
   const { data: pendencias } = usePending();
-  const agora = new Date();
-  const hojeLocal = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
   const limiteUrgencia = Date.now() - 48 * 60 * 60 * 1000;
-  const visitasAtrasadas = (pendencias ?? []).filter((caso) =>
-    (caso.visit_status === 'pendente' || caso.visit_status === 'reagendado')
-    && Boolean(caso.appointment_date && caso.appointment_date < hojeLocal),
-  ).length;
+  const visitasAtrasadas = (pendencias ?? []).filter((caso) => {
+    if (!['agendado', 'pendente', 'reagendado'].includes(caso.visit_status)) return false;
+    if (!caso.appointment_date) return false;
+    const horario = caso.appointment_time?.slice(0, 8) || '23:59:59';
+    const agendamento = new Date(caso.appointment_date + 'T' + horario).getTime();
+    return Number.isFinite(agendamento) && agendamento <= limiteUrgencia;
+  }).length;
   const urgentesAguardando = (pendencias ?? []).filter((caso) =>
     caso.situation === 'urgente'
     && !caso.appointment_date
@@ -165,7 +166,7 @@ export function DashboardPage() {
               <div>
                 <p className="font-semibold text-foreground">Pendências que exigem atenção</p>
                 <p className="text-sm text-muted-foreground">
-                  {visitasAtrasadas > 0 ? `${visitasAtrasadas} visita(s) atrasada(s)` : ''}
+                  {visitasAtrasadas > 0 ? `${visitasAtrasadas} visita(s) atrasada(s) há mais de 48 horas` : ''}
                   {visitasAtrasadas > 0 && urgentesAguardando > 0 ? ' · ' : ''}
                   {urgentesAguardando > 0 ? `${urgentesAguardando} caso(s) urgente(s) aguardando agendamento há mais de 48 horas` : ''}
                 </p>
