@@ -34,6 +34,7 @@ function makeCaller(allowed: boolean) {
       data: name === 'fn_is_super_admin' && allowed,
       error: null,
     })),
+    from: vi.fn(),
   };
 }
 
@@ -56,7 +57,7 @@ describe('escritas administrativas de organizações', () => {
   it('altera o status usando a credencial de servidor após validar o Super Admin', async () => {
     const caller = makeCaller(true);
     const query = makeUpdateQuery({ id: ORGANIZATION_ID, status: 'suspended' });
-    serviceAdmin.from.mockReturnValue(query);
+    caller.from.mockReturnValue(query);
 
     const result = await updateAuthorizedCadOrganizationStatus(
       ORGANIZATION_ID,
@@ -66,14 +67,15 @@ describe('escritas administrativas de organizações', () => {
 
     expect(result.status).toBe('suspended');
     expect(caller.rpc).toHaveBeenCalledWith('fn_is_super_admin');
-    expect(serviceAdmin.from).toHaveBeenCalledWith('organizations');
+    expect(caller.from).toHaveBeenCalledWith('organizations');
+    expect(serviceAdmin.from).not.toHaveBeenCalled();
     expect(query.update).toHaveBeenCalledWith({ status: 'suspended' });
   });
 
   it('edita os dados institucionais usando a credencial de servidor', async () => {
     const caller = makeCaller(true);
     const query = makeUpdateQuery({ id: ORGANIZATION_ID, name: 'Prefeitura de Teste' });
-    serviceAdmin.from.mockReturnValue(query);
+    caller.from.mockReturnValue(query);
 
     const result = await updateAuthorizedCadOrganization(
       {
@@ -87,7 +89,8 @@ describe('escritas administrativas de organizações', () => {
     );
 
     expect(result.name).toBe('Prefeitura de Teste');
-    expect(serviceAdmin.from).toHaveBeenCalledWith('organizations');
+    expect(caller.from).toHaveBeenCalledWith('organizations');
+    expect(serviceAdmin.from).not.toHaveBeenCalled();
     expect(query.update).toHaveBeenCalledWith({
       name: 'Prefeitura de Teste',
       acronym: null,
@@ -106,13 +109,17 @@ describe('escritas administrativas de organizações', () => {
       status: 'active',
     };
 
-    serviceAdmin.from.mockImplementation((table: string) => {
+    const insertQuery: any = {};
+    insertQuery.insert = vi.fn(() => insertQuery);
+    insertQuery.select = vi.fn(() => insertQuery);
+    insertQuery.single = vi.fn(async () => ({ data: insertedOrganization, error: null }));
+    caller.from.mockReturnValue(insertQuery);
+
+    serviceAdmin.from.mockImplementation(() => {
       const query: any = {};
       query.select = vi.fn(() => query);
       query.eq = vi.fn(() => query);
-      query.insert = vi.fn(() => query);
       query.delete = vi.fn(() => query);
-      query.single = vi.fn(async () => ({ data: insertedOrganization, error: null }));
       query.maybeSingle = vi.fn(async () => {
         lookupCount += 1;
         return lookupCount === 1
@@ -139,6 +146,15 @@ describe('escritas administrativas de organizações', () => {
     ).rejects.toThrow('Não foi possível concluir o cadastro');
 
     expect(caller.rpc).toHaveBeenCalledWith('fn_is_super_admin');
+    expect(caller.from).toHaveBeenCalledWith('organizations');
+    expect(insertQuery.insert).toHaveBeenCalledWith({
+      name: 'Município de Teste',
+      slug: 'municipio-de-teste',
+      acronym: null,
+      city: null,
+      state: 'PA',
+      status: 'active',
+    });
     expect(serviceAdmin.from).toHaveBeenCalledWith('organizations');
     expect(lookupCount).toBe(2);
   });
