@@ -56,10 +56,13 @@ describe('escritas administrativas de organizações', () => {
     expect(serviceAdmin.from).not.toHaveBeenCalled();
   });
 
-  it('altera o status usando a credencial de servidor após validar o Super Admin', async () => {
+  it('altera o status por RPC protegida após validar o Super Admin', async () => {
     const caller = makeCaller(true);
-    const query = makeUpdateQuery({ id: ORGANIZATION_ID, status: 'suspended' });
-    caller.from.mockReturnValue(query);
+    const query: any = {};
+    query.select = vi.fn(() => query);
+    query.eq = vi.fn(() => query);
+    query.single = vi.fn(async () => ({ data: { id: ORGANIZATION_ID, status: 'suspended' }, error: null }));
+    serviceAdmin.from.mockReturnValue(query);
 
     const result = await updateAuthorizedCadOrganizationStatus(
       ORGANIZATION_ID,
@@ -69,15 +72,32 @@ describe('escritas administrativas de organizações', () => {
 
     expect(result.status).toBe('suspended');
     expect(caller.rpc).toHaveBeenCalledWith('fn_is_super_admin');
-    expect(caller.from).toHaveBeenCalledWith('organizations');
-    expect(serviceAdmin.from).not.toHaveBeenCalled();
-    expect(query.update).toHaveBeenCalledWith({ status: 'suspended' });
+    expect(caller.rpc).toHaveBeenCalledWith('fn_master_update_organization_status', {
+      p_id: ORGANIZATION_ID,
+      p_status: 'suspended',
+    });
+    expect(serviceAdmin.from).toHaveBeenCalledWith('organizations');
   });
 
-  it('edita os dados institucionais usando a credencial de servidor', async () => {
+  it('atualiza dados institucionais e comerciais por RPC exclusiva do Master', async () => {
     const caller = makeCaller(true);
-    const query = makeUpdateQuery({ id: ORGANIZATION_ID, name: 'Prefeitura de Teste' });
-    caller.from.mockReturnValue(query);
+    const query: any = {};
+    query.select = vi.fn(() => query);
+    query.eq = vi.fn(() => query);
+    query.single = vi.fn(async () => ({
+      data: {
+        id: ORGANIZATION_ID,
+        name: 'Prefeitura de Teste',
+        plan_name: 'Padrão 20',
+        monthly_fee: 850,
+        billing_cycle: 'monthly',
+        due_day: 10,
+        max_users: 20,
+        contract_notes: null,
+      },
+      error: null,
+    }));
+    serviceAdmin.from.mockReturnValue(query);
 
     const result = await updateAuthorizedCadOrganization(
       {
@@ -86,19 +106,24 @@ describe('escritas administrativas de organizações', () => {
         acronym: null,
         city: 'Oriximiná',
         state: 'PA',
+        plan_name: 'Padrão 20',
+        monthly_fee: 850,
+        billing_cycle: 'monthly',
+        due_day: 10,
+        max_users: 20,
+        contract_notes: null,
       },
       caller as never,
     );
 
     expect(result.name).toBe('Prefeitura de Teste');
-    expect(caller.from).toHaveBeenCalledWith('organizations');
-    expect(serviceAdmin.from).not.toHaveBeenCalled();
-    expect(query.update).toHaveBeenCalledWith({
-      name: 'Prefeitura de Teste',
-      acronym: null,
-      city: 'Oriximiná',
-      state: 'PA',
-    });
+    expect(caller.rpc).toHaveBeenCalledWith('fn_master_update_organization', expect.objectContaining({
+      p_id: ORGANIZATION_ID,
+      p_plan_name: 'Padrão 20',
+      p_monthly_fee: 850,
+      p_max_users: 20,
+    }));
+    expect(serviceAdmin.from).toHaveBeenCalledWith('organizations');
   });
 
   it('valida a credencial administrativa e a base-modelo antes de criar registros', async () => {
