@@ -24,7 +24,7 @@ import {
 } from 'recharts';
 import { BarraProgresso, Card, CardContent, CardHeader, CardTitle, EmptyState, ListaSkeleton, Select, StatCard } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
-import { useCases, useDashboard, useReferenceYears, useTeam } from '@/cad/features/hooks';
+import { useCases, useDashboard, useOrganization, useReferenceYears, useTeam } from '@/cad/features/hooks';
 import { formatarMesAno } from '@/cad/lib/utils';
 import { CASE_TYPES, RESULT_LABEL, SITUATION_LABEL, SITUATIONS, VISIT_STATUS_LABEL } from '@/cad/lib/constants';
 import type { CaseType, DashboardFilters, Situation } from '@/cad/lib/types';
@@ -34,6 +34,7 @@ const ANO_ATUAL = new Date().getFullYear();
 
 export function DashboardPage() {
   const { data: anos } = useReferenceYears();
+  const { data: organization } = useOrganization();
   const { data: equipe } = useTeam();
   const [filtros, setFiltros] = useState<DashboardFilters>({ year: ANO_ATUAL });
 
@@ -81,7 +82,7 @@ export function DashboardPage() {
     <>
       <PageHeader
         titulo="Visão geral"
-        descricao="Acompanhamento em tempo real das visitas e atendimentos · Secretaria Municipal · Terra Santa"
+        descricao={`Acompanhamento em tempo real das visitas e atendimentos · ${organization?.name ?? 'Sua organização'}`}
       />
 
       <Card className="mb-4">

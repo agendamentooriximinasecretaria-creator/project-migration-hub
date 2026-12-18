@@ -25,7 +25,6 @@ import {
   useOrganization,
   useReferenceYears,
   useUpdateLookup,
-  useUpdateOrganization,
   useUpdateReferenceYear,
 } from '@/cad/features/hooks';
 import { LOOKUP_CATEGORIES } from '@/cad/lib/constants';
@@ -35,7 +34,6 @@ import { definirTema, obterTema, type Tema } from '@/cad/lib/theme';
 
 export function SettingsPage() {
   const { data: org, isLoading: carregandoOrg } = useOrganization();
-  const salvarOrg = useUpdateOrganization();
   const { data: anos } = useReferenceYears();
   const criarAno = useCreateReferenceYear();
   const atualizarAno = useUpdateReferenceYear();
@@ -43,22 +41,10 @@ export function SettingsPage() {
   const { data: lookups } = useLookups(categoria, false);
   const criarLookup = useCreateLookup();
   const atualizarLookup = useUpdateLookup();
-  const [orgForm, setOrgForm] = useState({ name: '', acronym: '', city: '', state: '' });
   const [novoAno, setNovoAno] = useState('');
   const [novoLookup, setNovoLookup] = useState('');
   const [tema, setTema] = useState<Tema>(obterTema());
   const [instalacao, setInstalacao] = useState<Event | null>(null);
-
-  useEffect(() => {
-    if (org) {
-      setOrgForm({
-        name: org.name ?? '',
-        acronym: org.acronym ?? '',
-        city: org.city ?? '',
-        state: org.state ?? '',
-      });
-    }
-  }, [org]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -77,7 +63,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader titulo="Configurações" descricao="Instituição, anos de referência, opções configuráveis, tema, PWA e dados locais." />
+      <PageHeader titulo="Configurações" descricao="Opções configuráveis, anos de referência, identificação da organização, tema e PWA." />
 
       <Tabs defaultValue="opcoes">
         <TabsList className="h-auto flex-wrap">
@@ -175,38 +161,32 @@ export function SettingsPage() {
 
         <TabsContent value="instituicao">
           <Card>
-            <CardHeader><CardTitle>Dados da instituição</CardTitle></CardHeader>
+            <CardHeader>
+              <CardTitle>Dados da organização</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                A identificação institucional é administrada pelo painel global CADvisita.app.
+              </p>
+            </CardHeader>
             <CardContent>
               {carregandoOrg ? (
                 <ListaSkeleton linhas={3} />
+              ) : org ? (
+                <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="rounded-lg border border-border p-3 sm:col-span-2">
+                    <dt className="text-xs text-muted-foreground">Nome</dt>
+                    <dd className="font-medium">{org.name}</dd>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <dt className="text-xs text-muted-foreground">Sigla</dt>
+                    <dd className="font-medium">{org.acronym || '—'}</dd>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <dt className="text-xs text-muted-foreground">Município</dt>
+                    <dd className="font-medium">{org.city || '—'}{org.state ? ` / ${org.state}` : ''}</dd>
+                  </div>
+                </dl>
               ) : (
-                <form
-                  className="grid grid-cols-1 gap-4 sm:grid-cols-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    salvarOrg.mutate(orgForm);
-                  }}
-                >
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="org-nome">Nome</Label>
-                    <Input id="org-nome" value={orgForm.name} onChange={(e) => setOrgForm({ ...orgForm, name: e.target.value })} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="org-sigla">Sigla</Label>
-                    <Input id="org-sigla" value={orgForm.acronym} onChange={(e) => setOrgForm({ ...orgForm, acronym: e.target.value })} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="org-cidade">Cidade</Label>
-                    <Input id="org-cidade" value={orgForm.city} onChange={(e) => setOrgForm({ ...orgForm, city: e.target.value })} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="org-uf">UF</Label>
-                    <Input id="org-uf" maxLength={2} value={orgForm.state} onChange={(e) => setOrgForm({ ...orgForm, state: e.target.value.toUpperCase() })} />
-                  </div>
-                  <div className="flex items-end sm:col-span-2">
-                    <Button type="submit" carregando={salvarOrg.isPending}>Salvar dados</Button>
-                  </div>
-                </form>
+                <p className="text-sm text-muted-foreground">Não foi possível carregar a identificação da organização.</p>
               )}
             </CardContent>
           </Card>

@@ -42,6 +42,20 @@ interface Operacao {
   tipo: TipoOperacao;
   payload: unknown;
   criadaEm: string;
+  userId?: string;
+  organizationId?: string;
+}
+
+interface ContextoOffline {
+  userId: string;
+  organizationId: string;
+}
+
+let contextoOffline: ContextoOffline | null = null;
+
+/** Define o contexto confiável a partir do perfil carregado no servidor. */
+export function definirContextoOffline(userId: string | null, organizationId: string | null): void {
+  contextoOffline = userId && organizationId ? { userId, organizationId } : null;
 }
 
 const CHAVE_FILA = 'cad-visita-fila-offline-v1';
@@ -105,18 +119,30 @@ function gravarFila(fila: Operacao[]): void {
 
 export function enfileirar(tipo: TipoOperacao, payload: unknown): Operacao {
   const fila = lerFila();
-  const op: Operacao = { id: uid(), tipo, payload, criadaEm: agora() };
+  const contexto = contextoOffline;
+  if (!contexto) throw new Error('Não foi possível vincular a operação offline a uma organização autenticada. Reconecte e entre novamente.');
+  const op: Operacao = {
+    id: uid(), tipo, payload, criadaEm: agora(),
+    userId: contexto.userId, organizationId: contexto.organizationId,
+  };
   fila.push(op);
   gravarFila(fila);
   return op;
 }
 
 export function tamanhoFila(): number {
-  return lerFila().length;
+  if (!contextoOffline) return 0;
+  return lerFila().filter(
+    (op) => op.userId === contextoOffline?.userId && op.organizationId === contextoOffline?.organizationId,
+  ).length;
 }
 
 export function limparFila(): void {
-  gravarFila([]);
+  if (!contextoOffline) return;
+  const contexto = contextoOffline;
+  gravarFila(lerFila().filter(
+    (op) => op.userId !== contexto.userId || op.organizationId !== contexto.organizationId,
+  ));
 }
 
 /* ------------------------------------------------------------ fallbacks ---- */
@@ -293,34 +319,39 @@ async function executarOperacao(op: Operacao): Promise<void> {
 }
 
 export async function sincronizarFila(): Promise<{ ok: number; erros: number }> {
-  if (modoDemo || !estaOnline() || sincronizando) return { ok: 0, erros: 0 };
+  if (modoDemo || !estaOnline() || sincronizando || !contextoOffline) {
+    return { ok: 0, erros: 0 };
+  }
   sincronizando = true;
   const fila = lerFila();
+  const contexto = contextoOffline;
+  const executaveis = fila.filter(
+    (op) => op.userId === contexto.userId && op.organizationId === contexto.organizationId,
+  );
+  const concluidas = new Set<string>();
   let ok = 0;
-  let restantes = fila;
+
   try {
-    for (let i = 0; i < fila.length; i += 1) {
-      const op = fila[i];
-      if (!op) continue;
+    for (const op of executaveis) {
       try {
         await executarOperacao(op);
+        concluidas.add(op.id);
         ok += 1;
-        restantes = fila.slice(i + 1);
-      } catch (erro) {
-        if (falhaDeRede(erro)) {
-          restantes = fila.slice(i);
-          break;
-        }
-        // Erro de negócio: mantém a operação na fila e interrompe para revisão.
-        restantes = fila.slice(i);
+      } catch {
+        // Erro de rede ou de negócio: mantém esta e as próximas operações para revisão.
         break;
       }
     }
   } finally {
-    gravarFila(restantes);
+    // Preserva operações de outros usuários/organizações e filas legadas sem vínculo.
+    gravarFila(fila.filter((op) => !concluidas.has(op.id)));
     sincronizando = false;
   }
-  return { ok, erros: restantes.length };
+
+  const erros = lerFila().filter(
+    (op) => op.userId === contexto.userId && op.organizationId === contexto.organizationId,
+  ).length;
+  return { ok, erros };
 }
 
 /* ------------------------------------------------------------------ hook ---- */

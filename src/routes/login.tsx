@@ -3,6 +3,6 @@ import { LoginPage } from '@/cad/features/auth/LoginPage';
 export const Route = createFileRoute('/login')({
  ssr: false,
  validateSearch: (search: Record<string, unknown>): { q?: string; tipo?: string } => ({ ...(typeof search['q'] === 'string' ? {q: search['q']} : {}), ...(typeof search['tipo'] === 'string' ? {tipo: search['tipo']} : {}) }),
- head: () => ({ meta: [{ title: 'Entrar no sistema · CAD Visita' }, { name: 'description', content: 'Entrar no sistema no CAD Visita, sistema de gestão de visitas domiciliares de Terra Santa/PA.' }, { property: 'og:title', content: 'Entrar no sistema · CAD Visita' }, { property: 'og:description', content: 'Entrar no sistema no CAD Visita, sistema de gestão de visitas domiciliares de Terra Santa/PA.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }),
+ head: () => ({ meta: [{ title: 'Entrar no sistema · CADvisita.app' }, { name: 'description', content: 'Acesse a plataforma CADvisita.app com suas credenciais autorizadas.' }, { property: 'og:title', content: 'Entrar no sistema · CADvisita.app' }, { property: 'og:description', content: 'Acesse a plataforma CADvisita.app com suas credenciais autorizadas.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }),
  component: () => <LoginPage />,
 });

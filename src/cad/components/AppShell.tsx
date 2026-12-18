@@ -60,12 +60,12 @@ const ITENS_GESTAO = [
 ] as const;
 
 export function AppShell({ children }: { children?: React.ReactNode  | undefined}) {
-  const { perfil, sair, canManage } = useAuth();
+  const { perfil, sair, canManage, ehMaster } = useAuth();
   const [menuAberto, setMenuAberto] = useState(false);
   const [tema, setTema] = useState<Tema>(obterTema());
   const local = useLocation();
   const navegar = useNavigate();
-  const { data: notificacoes } = useNotifications();
+  const { data: notificacoes } = useNotifications(!ehMaster);
   const marcarLida = useMarkNotificationRead();
   const { online, pendentes, sincronizando, sincronizar } = useOfflineStatus();
 
@@ -81,7 +81,7 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
 
   const naoLidas = (notificacoes ?? []).filter((n) => !n.read_at).length;
 
-  const navegacao = (
+  const navegacaoOperacional = (
     <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Menu principal">
       <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Operação</p>
       {ITENS_PRINCIPAIS.map((item) => (
@@ -104,6 +104,16 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
       ))}
     </nav>
   );
+  const navegacao = ehMaster ? (
+    <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Menu da plataforma">
+      <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Plataforma</p>
+      <NavLink to="/admin" className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
+        <ShieldCheck className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+        Organizações
+      </NavLink>
+    </nav>
+  ) : navegacaoOperacional;
+
 
   return (
     <div className="min-h-dvh bg-background lg:flex">
@@ -113,12 +123,12 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </span>
           <span>
-            <span className="block text-sm font-bold leading-tight text-foreground">CAD Visita</span>
-            <span className="block text-[11px] text-muted-foreground">Gestão de visitas · Terra Santa</span>
+            <span className="block text-sm font-bold leading-tight text-foreground">CADvisita.app</span>
+            <span className="block max-w-[180px] truncate text-[11px] text-muted-foreground">{ehMaster ? 'Painel global da plataforma' : (perfil?.organization?.name ?? 'Área da organização')}</span>
           </span>
         </Link>
         {navegacao}
-        <p className="mt-3 px-3 text-[11px] text-muted-foreground">Sistema Integrado de Gestão de Visitas Domiciliares</p>
+        <p className="mt-3 px-3 text-[11px] text-muted-foreground">{ehMaster ? 'Administração global de organizações' : 'Sistema de gestão e acompanhamento de visitas domiciliares'}</p>
       </aside>
 
       {menuAberto ? (
@@ -130,7 +140,7 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
                   <ShieldCheck className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <span className="text-sm font-bold text-foreground">CAD Visita</span>
+                <span className="text-sm font-bold text-foreground">CADvisita.app</span>
               </span>
               <Button variant="ghost" size="icon" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -146,9 +156,9 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
           <Button variant="outline" size="icon" onClick={() => setMenuAberto(true)} aria-label="Abrir menu" className="lg:hidden">
             <Menu className="h-4 w-4" aria-hidden="true" />
           </Button>
-          <div className="hidden flex-1 md:block">
-            <GlobalSearchBox className="relative max-w-md" />
-          </div>
+          {!ehMaster ? (
+            <div className="hidden flex-1 md:block"><GlobalSearchBox className="relative max-w-md" /></div>
+          ) : <div className="hidden flex-1 text-sm font-medium text-muted-foreground md:block">Administração global</div>}
           <div className="flex-1 md:hidden" />
           <Button variant="ghost" size="icon" asChild aria-label="Buscar" className="md:hidden">
             <Link to="/busca">
@@ -156,7 +166,7 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
             </Link>
           </Button>
 
-          {!modoDemo && (!online || pendentes > 0) ? (
+          {!ehMaster && !modoDemo && (!online || pendentes > 0) ? (
             <Button
               variant="outline"
               size="sm"
@@ -177,6 +187,7 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
             </Button>
           ) : null}
 
+{!ehMaster ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" aria-label={`Notificações (${naoLidas} não lidas)`} className="relative">
@@ -213,6 +224,8 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+) : null}
+
 
           <Button
             variant="ghost"

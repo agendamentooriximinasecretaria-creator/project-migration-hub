@@ -13,8 +13,8 @@ import { useRouter } from '@tanstack/react-router';
 import type { Session } from '@supabase/supabase-js';
 import { modoDemo, supabase } from '@/cad/lib/supabase';
 import { USUARIO_DEMO } from '@/cad/demo/localDb';
-import { estaOnline, falhaDeRede } from '@/cad/features/offline';
-import type { AppRole, UserWithRole } from '@/cad/lib/types';
+import { definirContextoOffline, estaOnline, falhaDeRede } from '@/cad/features/offline';
+import type { AppRole, Organization, UserWithRole } from '@/cad/lib/types';
 
 const SESSAO_DEMO = {
   access_token: 'demo',
@@ -55,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (modoDemo) return;
     if (!supabase) return;
     if (!sessaoAtual?.user) {
+      definirContextoOffline(null, null);
       setPerfil(null);
       setErroPerfil(null);
       return;
@@ -75,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (error || !data) {
+      definirContextoOffline(null, null);
       if (error) {
         setErroPerfil(
           'Não foi possível carregar seu acesso. Verifique sua conexão e tente novamente.',
@@ -88,7 +90,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const perfilData = data as unknown as UserWithRole & { user_roles?: { id: string; role: AppRole }[] };
     const roles = (perfilData.user_roles ?? []) as { id: string; role: AppRole }[];
     const papel = roles[0]?.role ?? 'consulta';
-    const perfilAtual: UserWithRole = { ...perfilData, role: papel, user_role_id: roles[0]?.id };
+    const organizationId = perfilData.organization_id && papel !== 'super_admin' ? perfilData.organization_id : null;
+    definirContextoOffline(sessaoAtual.user.id, organizationId);
+    let organizacao: Organization | null = null;
+    if (perfilData.organization_id) {
+      const respostaOrganizacao = await supabase.from('organizations').select('*').eq('id', perfilData.organization_id).maybeSingle();
+      if (!respostaOrganizacao.error && respostaOrganizacao.data) organizacao = respostaOrganizacao.data as unknown as Organization;
+    }
+    const perfilAtual: UserWithRole = { ...perfilData, role: papel, user_role_id: roles[0]?.id, organization: organizacao };
     setErroPerfil(null);
     setPerfil(perfilAtual);
 
@@ -142,6 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (!supabase) return;
+    definirContextoOffline(null, null);
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();
@@ -170,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role,
       ...accessForRole(role, perfil?.active ?? false),
       podeGerenciar: accessForRole(role, perfil?.active ?? false).canManage,
-      ehMaster: accessForRole(role, perfil?.active ?? false).isAdmin,
+      ehMaster: (perfil?.active ?? false) && role === 'super_admin',
       entrar,
       sair,
       recarregarPerfil,

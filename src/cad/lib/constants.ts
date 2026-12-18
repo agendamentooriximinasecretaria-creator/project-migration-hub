@@ -8,13 +8,14 @@ import type {
 
 export const ORG_PADRAO = {
   id: '00000000-0000-4000-8000-000000000001',
-  name: 'Secretaria Municipal de Assistência Social · Terra Santa',
-  acronym: 'SEMAS',
-  city: 'Terra Santa',
-  state: 'PA',
+  name: 'Organização de demonstração',
+  acronym: 'DEMO',
+  city: null,
+  state: null,
 };
 
 export const ROLES: { value: AppRole; label: string; description: string }[] = [
+  { value: 'super_admin', label: 'Super administrador', description: 'Gestão global da plataforma e das organizações.' },
   { value: 'admin', label: 'Administrador', description: 'Gestão completa do sistema.' },
   { value: 'coordenador', label: 'Coordenador', description: 'Equipe, distribuição e acompanhamento.' },
   { value: 'recepcao', label: 'Recepção', description: 'Cadastro e agendamento.' },
@@ -29,6 +30,7 @@ export const ROLE_LABEL: Record<AppRole, string> = ROLES.reduce(
 );
 
 export const ROLE_TONE: Record<AppRole, string> = {
+  super_admin: 'bg-indigo-50 text-indigo-800 ring-indigo-200',
   admin: 'bg-brand-50 text-brand-700 ring-brand-200',
   coordenador: 'bg-violet-50 text-violet-700 ring-violet-200',
   recepcao: 'bg-sky-50 text-sky-700 ring-sky-200',

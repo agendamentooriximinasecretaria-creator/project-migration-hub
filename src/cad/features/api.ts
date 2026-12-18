@@ -789,16 +789,9 @@ export async function updateReferenceYear(id: string, dados: Partial<Pick<Refere
 
 export async function getOrganization(): Promise<Organization> {
   if (modoDemo) return demo.demoGetOrganization();
-  const { data, error } = await exigirSupabase().from('organizations').select('*').limit(1).single();
-  if (error) throw new Error(error.message);
-  return data as Organization;
-}
-
-export async function updateOrganization(dados: Partial<Pick<Organization, 'name' | 'acronym' | 'city' | 'state'>>): Promise<Organization> {
-  if (modoDemo) return demo.demoUpdateOrganization(dados);
   const sb = exigirSupabase();
-  const org = await orgId();
-  const { data, error } = await sb.from('organizations').update(dados).eq('id', org).select('*').single();
+  const organizationId = await orgId();
+  const { data, error } = await sb.from('organizations').select('*').eq('id', organizationId).single();
   if (error) throw new Error(error.message);
   return data as Organization;
 }
@@ -966,6 +959,7 @@ export async function updateUser(id: string, dados: Partial<Pick<Profile, 'full_
 }
 
 export async function updateUserRole(userId: string, role: AppRole): Promise<void> {
+  if (role === 'super_admin') throw new Error('O papel Super Administrador só pode ser provisionado pelo procedimento global de segurança.');
   if (modoDemo) return demo.demoUpdateUserRole(userId, role);
   const sb = exigirSupabase();
   const { error } = await sb.from('user_roles').upsert({ user_id: userId, role }, { onConflict: 'user_id,role' });

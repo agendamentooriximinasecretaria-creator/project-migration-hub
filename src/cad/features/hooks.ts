@@ -480,18 +480,6 @@ export function useOrganization() {
   return useQuery({ queryKey: ['organization'], queryFn: api.getOrganization });
 }
 
-export function useUpdateOrganization() {
-  const invalidar = useInvalidar();
-  return useMutation({
-    mutationFn: (dados: Parameters<typeof api.updateOrganization>[0]) => api.updateOrganization(dados),
-    onSuccess: () => {
-      toast.success('Configurações da instituição salvas.');
-      invalidar();
-    },
-    onError: erroToast,
-  });
-}
-
 /* ------------------------------------------------------------ importação --- */
 
 export function useImportBatches() {
@@ -557,8 +545,8 @@ export function useCreateUser() {
 
 /* ---------------------------------------------------------- notificações --- */
 
-export function useNotifications() {
-  return useQuery({ queryKey: ['notifications'], queryFn: api.listNotifications, refetchInterval: 120_000 });
+export function useNotifications(enabled = true) {
+  return useQuery({ queryKey: ['notifications'], queryFn: api.listNotifications, enabled, refetchInterval: 120_000 });
 }
 
 export function useMarkNotificationRead() {

@@ -4,6 +4,7 @@
  * ========================================================================== */
 
 export type AppRole =
+  | 'super_admin'
   | 'admin'
   | 'coordenador'
   | 'recepcao'
@@ -28,6 +29,8 @@ export interface Organization {
   acronym: string | null;
   city: string | null;
   state: string | null;
+  slug?: string | null;
+  status?: 'active' | 'suspended' | null;
   created_at: string;
 }
 
@@ -52,6 +55,7 @@ export interface UserRole {
 export interface UserWithRole extends Profile {
   role: AppRole;
   user_role_id?: string | undefined;
+  organization?: Organization | null;
 }
 
 export interface TeamMember {

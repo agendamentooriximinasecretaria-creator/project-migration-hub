@@ -28,6 +28,7 @@ function formVazio(): UserFormInput {
 
 export function UsersPage() {
   const { perfil, isAdmin } = useAuth();
+  const papeisMunicipais = ROLES.filter((role) => role.value !== 'super_admin');
   const { data: usuarios, isLoading, isError, error } = useUsers();
   const atualizar = useUpdateUser();
   const atualizarPapel = useUpdateUserRole();
@@ -61,7 +62,7 @@ export function UsersPage() {
     <>
       <PageHeader
         titulo="Gestão de usuários"
-        descricao="Seis perfis de acesso com permissões verificadas no servidor (RLS). Papéis e usuários são administrados pelo Administrador."
+        descricao="Seis perfis municipais com permissões verificadas no servidor (RLS). Usuários e papéis são administrados pelo Administrador da organização."
         acoes={
           isAdmin ? (
             <Button onClick={() => setNovoAberto(true)}>
@@ -72,7 +73,7 @@ export function UsersPage() {
       />
 
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {ROLES.map((r) => (
+        {papeisMunicipais.map((r) => (
           <Card key={r.value} className="p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="font-semibold">{r.label}</p>
@@ -118,7 +119,7 @@ export function UsersPage() {
                             aria-label={`Perfil de ${u.full_name}`}
                             value={u.role}
                             onValueChange={(v) => atualizarPapel.mutate({ userId: u.id, role: v as typeof u.role })}
-                            options={ROLES.map((r) => ({ value: r.value, label: r.label }))}
+                            options={papeisMunicipais.map((r) => ({ value: r.value, label: r.label }))}
                             className="w-48"
                           />
                         ) : (
@@ -165,7 +166,7 @@ export function UsersPage() {
                 control={control}
                 name="role"
                 render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange} options={ROLES.map((r) => ({ value: r.value, label: r.label }))} />
+                  <Select value={field.value} onValueChange={field.onChange} options={papeisMunicipais.map((r) => ({ value: r.value, label: r.label }))} />
                 )}
               />
             </div>

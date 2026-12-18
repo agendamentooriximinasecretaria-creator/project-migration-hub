@@ -1,7 +1,7 @@
 {
-  "name": "CAD Visita — Gestão de Visitas Domiciliares",
-  "short_name": "CAD Visita",
-  "description": "Cadastro Único · Terra Santa/PA",
+  "name": "CADvisita.app — Gestão de Visitas Domiciliares",
+  "short_name": "CADvisita.app",
+  "description": "Plataforma de gestão e acompanhamento de visitas domiciliares",
   "theme_color": "#1351b4",
   "background_color": "#f6f8fb",
   "display": "standalone",

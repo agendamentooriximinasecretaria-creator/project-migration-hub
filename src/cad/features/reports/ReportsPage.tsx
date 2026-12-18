@@ -18,7 +18,7 @@ import {
 import { Download, FileSpreadsheet, FileText } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ListaSkeleton, Select, StatCard } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
-import { useCases, useDashboard, useReferenceYears } from '@/cad/features/hooks';
+import { useCases, useDashboard, useOrganization, useReferenceYears } from '@/cad/features/hooks';
 import * as api from '@/cad/features/api';
 import { CASE_TYPES, RESULTS, RESULT_LABEL, VISIT_STATUSES } from '@/cad/lib/constants';
 import { exportarCsv, exportarExcel, exportarPdf } from '@/cad/lib/export';
@@ -27,6 +27,7 @@ import type { CaseType } from '@/cad/lib/types';
 
 export function ReportsPage() {
   const { data: anos } = useReferenceYears();
+  const { data: organization } = useOrganization();
   const ANO_ATUAL = new Date().getFullYear();
   const anosDisponiveis = useMemo(() => {
     const lista = new Set<number>([ANO_ATUAL]);
@@ -111,7 +112,7 @@ export function ReportsPage() {
           onClick={() =>
             exportarPdf(
               `relatorio-${anoEfetivo}.pdf`,
-              'Relatório de indicadores — CAD Visita',
+              `Relatório de indicadores — ${organization?.name ?? 'CADvisita.app'}`,
               subtitulo,
               ['Protocolo', 'Tipo', 'Cidadão', 'CPF', 'Bairro', 'Agendamento', 'Status', 'Resultado', 'Entrevistador'],
               linhas.map((l) => [l.Protocolo, l.Tipo, l.Cidadão, l.CPF, l.Bairro, l.Agendamento, l.Status, l.Resultado, l.Entrevistador]),
