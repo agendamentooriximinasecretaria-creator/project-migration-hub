@@ -293,21 +293,21 @@ export function SettingsPage() {
                     <div className="rounded-lg border border-border p-3">
                       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                         <dt className="text-xs text-muted-foreground">Município / UF</dt>
-                        <Badge variant="outline">Definido no cadastro do município</Badge>
+                        <Badge>Definido no cadastro do município</Badge>
                       </div>
                       <dd className="font-medium">{[org.city, org.state].filter(Boolean).join(' / ') || '—'}</dd>
                     </div>
                     <div className="rounded-lg border border-border p-3">
                       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                         <dt className="text-xs text-muted-foreground">Identificador (slug)</dt>
-                        <Badge variant="outline">Definido no cadastro do município</Badge>
+                        <Badge>Definido no cadastro do município</Badge>
                       </div>
                       <dd className="font-medium">{org.slug || '—'}</dd>
                     </div>
                   </dl>
                   <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
                     <div className="mb-2 flex flex-wrap items-center gap-2">
-                      <Badge variant="outline">Edição institucional bloqueada pela RLS atual</Badge>
+                      <Badge>Edição institucional bloqueada pela RLS atual</Badge>
                     </div>
                     {podeGerenciar
                       ? 'O banco conectado autoriza UPDATE em organizations somente ao Master Global (fn_is_super_admin). O administrador municipal ainda não tem permissão para editar nem mesmo a própria organização. Para habilitar o formulário com segurança, é necessária uma alteração explícita da política RLS, limitada ao admin e ao id = fn_current_org().'
