@@ -29,6 +29,7 @@ import {
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
 import { AbrirMapaLink, AvisarAgendamentoLink } from '@/cad/components/QuickActions';
+import { TempoEsperaBadge } from '@/cad/components/StatusBadges';
 import { VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import {
@@ -343,6 +344,12 @@ export function VisitsPage() {
                             {cidadao?.full_name ?? 'Cidadão'}
                           </Link>
                           <VisitStatusBadge status={v.status} />
+                          <TempoEsperaBadge
+                            data={v.status === 'reagendado' ? v.updated_at : v.created_at}
+                            visitStatus={v.status}
+                            dataAgendamento={v.scheduled_date ? v.scheduled_date + 'T' + (v.scheduled_time || '00:00') + ':00' : null}
+                            horarioAgendamento={v.scheduled_time}
+                          />
                           {atrasada ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Atrasada há mais de 48h</Badge> : null}
                           {semResponsavel && v.status !== 'realizado' ? (
                             <Badge className="bg-amber-50 text-amber-700 ring-amber-200">
