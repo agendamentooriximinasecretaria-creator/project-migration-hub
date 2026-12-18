@@ -168,3 +168,8 @@ O estado atual confirmado após as migrations é: 1 organização (Terra Santa, 
 O servidor da aplicação valida primeiro a sessão chamadora com `fn_is_super_admin()`; somente após autorização usa a chave de serviço, exclusivamente no backend, para consultar a função agregada. O navegador nunca recebe a chave de serviço e não chama `fn_master_metrics()` diretamente. O Painel Master apresenta os totais gerais sem liberar acesso às tabelas operacionais dos municípios.
 
 A migration foi aplicada ao Supabase externo. A verificação de autorização por usuário real e a conferência visual dos indicadores ainda dependem do bootstrap do primeiro Super Admin.
+
+
+17. `cadvisita_saas_17_count_actual_visits_in_master_metrics` — ajusta o indicador "Visitas realizadas" para contar registros em `public.visits` com `status = 'realizado'`, em vez de inferir a realização pelo status do caso. Mantém o retorno somente agregado e as mesmas restrições de execução: apenas `service_role`.
+
+O painel mostra os indicadores globais e o resumo de usuários, cidadãos, casos e visitas por organização. O rollback do provisionamento também foi reforçado: exclusão do usuário Auth (com cascata para perfil e papel) e exclusão da organização (com cascata para catálogos copiados), com alerta explícito quando a reversão automática falha.

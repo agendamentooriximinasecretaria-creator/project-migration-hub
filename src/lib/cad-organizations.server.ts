@@ -140,9 +140,24 @@ export async function createAuthorizedCadOrganization(
       admin: { id: authUserId, email: created.user.email ?? data.admin_email, role: 'admin' as const },
     };
   } catch {
-    if (authUserId) await supabaseAdmin.auth.admin.deleteUser(authUserId);
-    if (organizationId) await cadAdmin.from('organizations').delete().eq('id', organizationId);
-    throw new Error('Não foi possível concluir o cadastro. A criação parcial foi revertida quando possível; confira o schema e os registros de auditoria.');
+    // Auth user deletion cascades to profiles and user_roles; deleting the tenant
+    // cascades to its copied reference years and lookup catalog.
+    let rollbackComplete = true;
+    if (authUserId) {
+      const { error: authRollbackError } = await supabaseAdmin.auth.admin.deleteUser(authUserId);
+      if (authRollbackError) rollbackComplete = false;
+    }
+    if (organizationId) {
+      const { error: organizationRollbackError } = await cadAdmin
+        .from('organizations')
+        .delete()
+        .eq('id', organizationId);
+      if (organizationRollbackError) rollbackComplete = false;
+    }
+    if (!rollbackComplete) {
+      throw new Error('A criação falhou e a reversão automática ficou incompleta. Não repita o cadastro antes de conferir usuários, perfis e organização no painel administrativo do Supabase.');
+    }
+    throw new Error('Não foi possível concluir o cadastro. Os recursos parciais criados nesta tentativa foram revertidos.');
   }
 }
 

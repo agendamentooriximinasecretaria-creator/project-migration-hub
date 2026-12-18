@@ -96,6 +96,17 @@ export function MasterPage() {
   const totalizar = (campo: 'users' | 'active_users' | 'citizens' | 'service_cases' | 'visits_done') =>
     indicadores.reduce((total, item) => total + Number(item[campo] ?? 0), 0);
   const numero = (valor: number) => new Intl.NumberFormat('pt-BR').format(valor);
+  const resumoOrganizacao = (organizationId: string) => {
+    if (metrics.isLoading) return 'Carregando indicadores…';
+    if (metrics.isError) return 'Indicadores indisponíveis';
+    const item = indicadores.find((metric) => metric.organization_id === organizationId);
+    if (!item) return 'Sem métricas disponíveis';
+    return `${numero(Number(item.users))} usuários · ${numero(Number(item.citizens))} cidadãos · ${numero(Number(item.service_cases))} casos · ${numero(Number(item.visits_done))} visitas realizadas`;
+  };
+  const indicadores = metrics.data ?? [];
+  const totalizar = (campo: 'users' | 'active_users' | 'citizens' | 'service_cases' | 'visits_done') =>
+    indicadores.reduce((total, item) => total + Number(item[campo] ?? 0), 0);
+  const numero = (valor: number) => new Intl.NumberFormat('pt-BR').format(valor);
 
   function atualizar<K extends keyof OrganizationForm>(campo: K, valor: OrganizationForm[K]) {
     setForm((atual) => ({ ...atual, [campo]: valor }));
@@ -218,6 +229,7 @@ export function MasterPage() {
                       <p className="truncate font-medium">{item.name}</p>
                       <p className="text-xs text-muted-foreground">{item.acronym || 'Sem sigla'} · {item.city || 'Município não informado'}{item.state ? ` / ${item.state}` : ''} · {item.slug}</p>
                       <p className="text-xs text-muted-foreground">Criada em {new Date(item.created_at).toLocaleDateString('pt-BR')}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{resumoOrganizacao(item.id)}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <Badge className={item.status === 'active' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}>
