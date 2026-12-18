@@ -125,7 +125,7 @@ export async function createAuthorizedCadOrganization(
       p_user_id: createdAdminId,
       p_full_name: data.admin_full_name,
       p_email: created.user.email ?? data.admin_email,
-      p_phone: null,
+      p_phone: '',
       p_role: 'admin',
       p_organization_id: organizationId,
     });

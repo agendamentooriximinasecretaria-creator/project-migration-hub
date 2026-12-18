@@ -24,7 +24,7 @@ export async function createAuthorizedCadUser(data: CadUserInput, caller: Supaba
       p_user_id: id,
       p_full_name: data.full_name,
       p_email: created.user.email ?? data.email,
-      p_phone: data.phone ?? null,
+      p_phone: data.phone ?? '',
       p_role: data.role,
       p_organization_id: organizationId,
     });
