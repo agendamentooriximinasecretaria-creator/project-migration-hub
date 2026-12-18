@@ -2,6 +2,13 @@ import { createServerFn } from '@tanstack/react-start';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { cadOrganizationSchema, cadOrganizationStatusSchema, cadOrganizationUpdateSchema } from './cad-organization-schema';
 
+export const getCadMasterMetrics = createServerFn({ method: 'GET' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { getAuthorizedCadMasterMetrics } = await import('./cad-organizations.server');
+    return getAuthorizedCadMasterMetrics(context.supabase);
+  });
+
 export const listCadOrganizations = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {

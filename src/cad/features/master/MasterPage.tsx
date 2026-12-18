@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '@/cad/components/PageHeader';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal } from '@/cad/components/ui';
-import { listCadOrganizations, createCadOrganization, updateCadOrganization, updateCadOrganizationStatus } from '@/lib/cad-organizations.functions';
+import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, updateCadOrganization, updateCadOrganizationStatus } from '@/lib/cad-organizations.functions';
 
 type OrganizationEditForm = { id: string; name: string; acronym: string; city: string; state: string };
 
@@ -33,6 +33,7 @@ function gerarSlug(value: string) {
 
 export function MasterPage() {
   const queryClient = useQueryClient();
+  const carregarIndicadores = useServerFn(getCadMasterMetrics);
   const listar = useServerFn(listCadOrganizations);
   const criar = useServerFn(createCadOrganization);
   const atualizarSituacao = useServerFn(updateCadOrganizationStatus);
@@ -45,6 +46,11 @@ export function MasterPage() {
   const organizations = useQuery({
     queryKey: ['master', 'organizations'],
     queryFn: () => listar(),
+  });
+
+  const metrics = useQuery({
+    queryKey: ['master', 'metrics'],
+    queryFn: () => carregarIndicadores(),
   });
 
   const createMutation = useMutation({
@@ -86,6 +92,10 @@ export function MasterPage() {
   const ativas = itens.filter((item) => item.status === 'active').length;
   const suspensas = itens.filter((item) => item.status === 'suspended').length;
   const slugAtual = gerarSlug(form.name);
+  const indicadores = metrics.data ?? [];
+  const totalizar = (campo: 'users' | 'active_users' | 'citizens' | 'service_cases' | 'visits_done') =>
+    indicadores.reduce((total, item) => total + Number(item[campo] ?? 0), 0);
+  const numero = (valor: number) => new Intl.NumberFormat('pt-BR').format(valor);
 
   function atualizar<K extends keyof OrganizationForm>(campo: K, valor: OrganizationForm[K]) {
     setForm((atual) => ({ ...atual, [campo]: valor }));
@@ -103,6 +113,19 @@ export function MasterPage() {
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Ativas</p><p className="text-2xl font-semibold">{ativas}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Suspensas</p><p className="text-2xl font-semibold">{suspensas}</p></CardContent></Card>
       </div>
+
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Usuários cadastrados</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('users'))}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Usuários ativos</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('active_users'))}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Cidadãos cadastrados</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('citizens'))}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Casos em acompanhamento</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('service_cases'))}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Visitas realizadas</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('visits_done'))}</p></CardContent></Card>
+      </div>
+      {metrics.isError ? (
+        <p role="alert" className="mb-5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+          {metrics.error instanceof Error ? metrics.error.message : 'Não foi possível carregar os indicadores globais.'}
+        </p>
+      ) : null}
 
       <Modal
         open={edicao !== null}

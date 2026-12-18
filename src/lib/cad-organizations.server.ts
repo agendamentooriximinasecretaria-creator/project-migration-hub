@@ -10,6 +10,33 @@ async function exigirSuperAdmin(caller: SupabaseClient<Database>) {
   }
 }
 
+export type CadMasterMetric = {
+  organization_id: string;
+  slug: string;
+  organization_name: string;
+  status: 'active' | 'suspended';
+  users: number;
+  active_users: number;
+  citizens: number;
+  service_cases: number;
+  visits_done: number;
+};
+
+/**
+ * Retorna somente métricas agregadas. A chamada à função SQL usa service_role
+ * apenas no servidor, depois da validação da sessão autenticada como super_admin.
+ */
+export async function getAuthorizedCadMasterMetrics(caller: SupabaseClient<Database>) {
+  await exigirSuperAdmin(caller);
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const serviceClient = supabaseAdmin as unknown as SupabaseClient;
+  const { data, error } = await serviceClient.rpc('fn_master_metrics');
+  if (error) {
+    throw new Error('Não foi possível carregar os indicadores globais do CADvisita.app.');
+  }
+  return (data ?? []) as unknown as CadMasterMetric[];
+}
+
 export async function listAuthorizedCadOrganizations(caller: SupabaseClient<Database>) {
   await exigirSuperAdmin(caller);
   const { data, error } = await cadUsersClient(caller)

@@ -159,3 +159,12 @@ A trilha de auditoria registrou eventos automáticos de DDL das organizações; 
 15. `cadvisita_saas_15_child_audit_actor_tenant_guards` — valida que o criador de cada lote de importação pertence à organização indicada e que o autor de cada evento de caso pertence à organização do caso relacionado.
 
 O estado atual confirmado após as migrations é: 1 organização (Terra Santa, ativa e marcada como modelo), 0 perfis, 0 papéis, 3 exercícios de referência, 35 opções e 40 registros de auditoria. Não houve exclusão de dados de negócio.
+
+
+## 13. Indicadores globais do Master (18/12/2026)
+
+16. `cadvisita_saas_16_master_metrics_server_only` — cria `fn_master_metrics()`, que retorna somente contagens agregadas por organização (usuários, usuários ativos, cidadãos ativos, casos não excluídos e visitas com status `realizado`). A função não retorna nomes de pessoas, documentos ou registros individuais. A execução direta foi revogada de `PUBLIC`, `anon` e `authenticated`, sendo concedida somente a `service_role`.
+
+O servidor da aplicação valida primeiro a sessão chamadora com `fn_is_super_admin()`; somente após autorização usa a chave de serviço, exclusivamente no backend, para consultar a função agregada. O navegador nunca recebe a chave de serviço e não chama `fn_master_metrics()` diretamente. O Painel Master apresenta os totais gerais sem liberar acesso às tabelas operacionais dos municípios.
+
+A migration foi aplicada ao Supabase externo. A verificação de autorização por usuário real e a conferência visual dos indicadores ainda dependem do bootstrap do primeiro Super Admin.
