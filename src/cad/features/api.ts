@@ -44,15 +44,35 @@ async function orgId(): Promise<string> {
 export async function listNeighborhoods(): Promise<string[]> {
   if (modoDemo) return demo.demoListNeighborhoods();
   const organizationId = await orgId();
-  const { data, error } = await exigirSupabase().from('citizen_addresses')
-    .select('neighborhood, citizen:citizens!inner(organization_id)')
-    .eq('citizen.organization_id', organizationId)
-    .eq('is_current', true).not('neighborhood', 'is', null);
-  if (error) throw new Error(error.message);
-  const bairros = (data ?? []).map((item) =>
+  const sb = exigirSupabase();
+  const [{ data: enderecos, error: erroEnderecos }, { data: catalogo, error: erroCatalogo }] = await Promise.all([
+    sb.from('citizen_addresses')
+      .select('neighborhood, citizen:citizens!inner(organization_id)')
+      .eq('citizen.organization_id', organizationId)
+      .eq('is_current', true).not('neighborhood', 'is', null),
+    sb.from('lookup_options')
+      .select('label, active')
+      .eq('organization_id', organizationId)
+      .eq('category', 'neighborhood'),
+  ]);
+  if (erroEnderecos) throw new Error(erroEnderecos.message);
+  if (erroCatalogo) throw new Error(erroCatalogo.message);
+
+  const bairrosEncontrados = (enderecos ?? []).map((item) =>
     (item as unknown as { neighborhood: string | null }).neighborhood?.trim().toUpperCase()
   ).filter((item): item is string => Boolean(item));
-  return Array.from(new Set(bairros)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const statusPorNome = new Map((catalogo ?? []).map((item) => [
+    item.label.trim().toLocaleUpperCase('pt-BR'),
+    item.active,
+  ]));
+  const bairrosCatalogadosAtivos = (catalogo ?? [])
+    .filter((item) => item.active)
+    .map((item) => item.label.trim().toUpperCase());
+  const bairros = new Set([
+    ...bairrosEncontrados.filter((nome) => statusPorNome.get(nome) !== false),
+    ...bairrosCatalogadosAtivos,
+  ].filter(Boolean));
+  return Array.from(bairros).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
 async function enderecosAtuaisPorCidadaos(idsCidadaos: string[]): Promise<Map<string, CitizenAddress>> {
@@ -823,6 +843,76 @@ export async function createLookup(dados: { category: string; label: string; val
 export async function updateLookup(id: string, dados: Partial<Pick<LookupOption, 'label' | 'value' | 'sort_order' | 'active'>>): Promise<void> {
   if (modoDemo) return demo.demoUpdateLookup(id, dados);
   const { error } = await exigirSupabase().from('lookup_options').update(dados).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function saveOrganizationSettings(
+  category: string,
+  settings: { key: string; value: string }[],
+): Promise<void> {
+  if (modoDemo) return demo.demoSaveOrganizationSettings(category, settings);
+  const sb = exigirSupabase();
+  const organizationId = await orgId();
+
+  for (const setting of settings) {
+    const { data: existing, error: findError } = await sb.from('lookup_options')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .eq('category', category)
+      .eq('label', setting.key)
+      .maybeSingle();
+    if (findError) throw new Error(findError.message);
+
+    if (existing?.id) {
+      const { error } = await sb.from('lookup_options')
+        .update({ value: setting.value, active: true })
+        .eq('id', existing.id)
+        .eq('organization_id', organizationId);
+      if (error) throw new Error(error.message);
+    } else {
+      const { error } = await sb.from('lookup_options').insert({
+        organization_id: organizationId,
+        category,
+        label: setting.key,
+        value: setting.value,
+        sort_order: 0,
+        active: true,
+      });
+      if (error) throw new Error(error.message);
+    }
+  }
+}
+
+export async function setLookupOptionActive(category: string, label: string, active: boolean): Promise<void> {
+  if (modoDemo) return demo.demoSetLookupOptionActive(category, label, active);
+  const sb = exigirSupabase();
+  const organizationId = await orgId();
+  const nome = label.trim().toUpperCase();
+  const { data: existing, error: findError } = await sb.from('lookup_options')
+    .select('id')
+    .eq('organization_id', organizationId)
+    .eq('category', category)
+    .eq('label', nome)
+    .maybeSingle();
+  if (findError) throw new Error(findError.message);
+
+  if (existing?.id) {
+    const { error } = await sb.from('lookup_options')
+      .update({ active })
+      .eq('id', existing.id)
+      .eq('organization_id', organizationId);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const { error } = await sb.from('lookup_options').insert({
+    organization_id: organizationId,
+    category,
+    label: nome,
+    value: nome.replace(/\s+/g, '_'),
+    sort_order: 99,
+    active,
+  });
   if (error) throw new Error(error.message);
 }
 
