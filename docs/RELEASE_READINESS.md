@@ -1,6 +1,6 @@
 # CADvisita.app — pendências para liberação
 
-**Atualizado:** 18/12/2026. Estado verificado até o commit `e8fe403e90fb2597fb682f57f1572ba65a700ba8`.
+**Atualizado:** 18/12/2026. Estado verificado na `main` e no Supabase até a última homologação transacional e CI aprovado.
 
 Este documento separa o que pode ser resolvido no código do que exige acesso ao serviço externo, teste operacional ou autorização para modificar o banco. Não significa que o sistema esteja liberado para produção.
 
