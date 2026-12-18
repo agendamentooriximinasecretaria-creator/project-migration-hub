@@ -3,13 +3,13 @@ import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { PageHeader } from '@/cad/components/PageHeader';
-import type { BillingCycle } from '@/cad/lib/types';
+import type { BillingCycle, OrganizationType } from '@/cad/lib/types';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal, Select, Textarea } from '@/cad/components/ui';
 import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus } from '@/lib/cad-organizations.functions';
 
 type OrganizationEditForm = {
   id: string; name: string; acronym: string; city: string; state: string;
-  plan_name: string; monthly_fee: number; billing_cycle: BillingCycle;
+  organization_type: OrganizationType; plan_name: string; monthly_fee: number; billing_cycle: BillingCycle;
   due_day: number; max_users: number; contract_notes: string;
 };
 
@@ -20,6 +20,7 @@ type OrganizationForm = {
   acronym: string;
   city: string;
   state: string;
+  organization_type: OrganizationType;
   plan_name: string;
   monthly_fee: number;
   billing_cycle: BillingCycle;
@@ -32,8 +33,8 @@ type OrganizationForm = {
 };
 
 const FORM_INICIAL: OrganizationForm = {
-  name: '', acronym: '', city: '', state: '',
-  plan_name: 'Padrão', monthly_fee: 0, billing_cycle: 'monthly',
+  name: '', acronym: '', city: '', state: '', organization_type: 'public',
+  plan_name: 'Público Essencial', monthly_fee: 0, billing_cycle: 'monthly',
   due_day: 10, max_users: 10, contract_notes: '',
   admin_full_name: '', admin_email: '', admin_password: '',
 };
@@ -43,6 +44,39 @@ const CICLOS_COBRANCA = [
   { value: 'annual', label: 'Anual' },
   { value: 'exempt', label: 'Isento / parceria' },
 ];
+
+const TIPOS_ORGANIZACAO = [
+  { value: 'public', label: 'Órgão público / Prefeitura' },
+  { value: 'private', label: 'Empresa / Organização privada' },
+];
+
+const PLANOS_POR_TIPO: Record<OrganizationType, Array<{ value: string; label: string }>> = {
+  public: [
+    { value: 'Público Essencial', label: 'Público Essencial' },
+    { value: 'Público Profissional', label: 'Público Profissional' },
+    { value: 'Público Enterprise', label: 'Público Enterprise' },
+  ],
+  private: [
+    { value: 'Privado Start', label: 'Privado Start' },
+    { value: 'Privado Profissional', label: 'Privado Profissional' },
+    { value: 'Privado Business', label: 'Privado Business' },
+    { value: 'Privado Enterprise', label: 'Privado Enterprise' },
+  ],
+};
+
+const OPCAO_PLANO_PERSONALIZADO = { value: '__custom__', label: 'Plano personalizado / outro' };
+
+function normalizarTipoOrganizacao(value: string | null | undefined): OrganizationType {
+  return value === 'private' ? 'private' : 'public';
+}
+
+function opcoesPlano(tipo: OrganizationType) {
+  return [...PLANOS_POR_TIPO[tipo], OPCAO_PLANO_PERSONALIZADO];
+}
+
+function valorSelecaoPlano(tipo: OrganizationType, nome: string) {
+  return PLANOS_POR_TIPO[tipo].some((item) => item.value === nome) ? nome : '__custom__';
+}
 
 function formatarMoeda(valor: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
@@ -85,6 +119,9 @@ export function MasterPage() {
   const [confirmacao, setConfirmacao] = useState<{ id: string; name: string; nextStatus: 'active' | 'suspended' } | null>(null);
   const [edicao, setEdicao] = useState<OrganizationEditForm | null>(null);
   const [cadastroAdmin, setCadastroAdmin] = useState<OrganizationAdminForm | null>(null);
+  const [filtroTipo, setFiltroTipo] = useState<'all' | OrganizationType>('all');
+  const [filtroSituacao, setFiltroSituacao] = useState<'all' | 'active' | 'suspended'>('all');
+  const [buscaOrganizacao, setBuscaOrganizacao] = useState('');
 
   const organizations = useQuery({
     queryKey: ['master', 'organizations'],
@@ -157,6 +194,16 @@ export function MasterPage() {
   const todosRegistros = organizations.data ?? [];
   const modelos = todosRegistros.filter((item) => item.is_template);
   const itens = todosRegistros.filter((item) => !item.is_template);
+  const publicas = itens.filter((item) => normalizarTipoOrganizacao(item.organization_type) === 'public').length;
+  const privadas = itens.filter((item) => normalizarTipoOrganizacao(item.organization_type) === 'private').length;
+  const termoBusca = buscaOrganizacao.trim().toLocaleLowerCase('pt-BR');
+  const itensFiltrados = itens.filter((item) => {
+    const tipoCorreto = filtroTipo === 'all' || normalizarTipoOrganizacao(item.organization_type) === filtroTipo;
+    const situacaoCorreta = filtroSituacao === 'all' || item.status === filtroSituacao;
+    const texto = [item.name, item.plan_name, item.city, item.acronym, item.slug]
+      .filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
+    return tipoCorreto && situacaoCorreta && (!termoBusca || texto.includes(termoBusca));
+  });
   const ativas = itens.filter((item) => item.status === 'active').length;
   const suspensas = itens.filter((item) => item.status === 'suspended').length;
   const slugAtual = gerarSlug(form.name);
@@ -190,10 +237,12 @@ export function MasterPage() {
         descricao="Administração global do CADvisita.app: organizações e primeiro administrador municipal."
       />
 
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Card><CardContent className="flex items-center gap-3 p-4"><Building2 className="h-5 w-5 text-muted-foreground" /><div><p className="text-xs text-muted-foreground">Organizações</p><p className="text-2xl font-semibold">{itens.length}</p></div></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Ativas</p><p className="text-2xl font-semibold">{ativas}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Suspensas</p><p className="text-2xl font-semibold">{suspensas}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Órgãos públicos</p><p className="text-2xl font-semibold">{publicas}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Empresas privadas</p><p className="text-2xl font-semibold">{privadas}</p></CardContent></Card>
       </div>
 
       <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-7">
@@ -215,7 +264,7 @@ export function MasterPage() {
         open={edicao !== null}
         onOpenChange={(open) => { if (!open) setEdicao(null); }}
         title="Editar organização"
-        description="Atualize a identificação institucional. O identificador único permanece estável."
+        description="Atualize o tipo de organização, a identificação e as condições comerciais. O identificador único permanece estável."
       >
         {edicao ? (
           <form
@@ -244,10 +293,34 @@ export function MasterPage() {
               <Input id="edit-org-city" value={edicao.city} onChange={(event) => setEdicao((old) => old ? { ...old, city: event.target.value } : old)} maxLength={120} />
             </div>
             <div className="border-t border-border pt-3">
+              <p className="mb-2 text-sm font-semibold">Classificação da organização</p>
+              <div className="space-y-1">
+                <Label>Tipo de organização</Label>
+                <Select
+                  value={edicao.organization_type}
+                  onValueChange={(value) => setEdicao((old) => {
+                    if (!old) return old;
+                    const nextType = normalizarTipoOrganizacao(value);
+                    return { ...old, organization_type: nextType, plan_name: PLANOS_POR_TIPO[nextType][0]?.value ?? '' };
+                  })}
+                  options={TIPOS_ORGANIZACAO}
+                />
+                <p className="text-xs text-muted-foreground">A classificação organiza os contratos públicos e privados sem misturar seus indicadores.</p>
+              </div>
+            </div>
+            <div className="border-t border-border pt-3">
               <p className="mb-2 text-sm font-semibold">Plano e condições comerciais</p>
               <div className="space-y-1">
-                <Label htmlFor="edit-plan-name">Nome do plano</Label>
-                <Input id="edit-plan-name" value={edicao.plan_name} onChange={(event) => setEdicao((old) => old ? { ...old, plan_name: event.target.value } : old)} required minLength={2} maxLength={60} />
+                <Label>Nome do plano</Label>
+                <Select
+                  value={valorSelecaoPlano(edicao.organization_type, edicao.plan_name)}
+                  onValueChange={(value) => setEdicao((old) => old ? { ...old, plan_name: value === '__custom__' ? '' : value } : old)}
+                  options={opcoesPlano(edicao.organization_type)}
+                />
+                {valorSelecaoPlano(edicao.organization_type, edicao.plan_name) === '__custom__' ? (
+                  <Input id="edit-plan-name" value={edicao.plan_name} onChange={(event) => setEdicao((old) => old ? { ...old, plan_name: event.target.value } : old)} placeholder="Digite o nome do plano personalizado" required minLength={2} maxLength={60} />
+                ) : null}
+                <p className="text-xs text-muted-foreground">Selecione um modelo de nome ou personalize. Preço, ciclo e limite continuam definidos pelo Master.</p>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -360,17 +433,43 @@ export function MasterPage() {
         <Card>
           <CardHeader>
             <CardTitle>Organizações cadastradas</CardTitle>
-            <p className="text-sm text-muted-foreground">Cada prefeitura cadastrada mantém seus usuários e registros isolados. A base-modelo fica separada e não é uma prefeitura operacional.</p>
+            <p className="text-sm text-muted-foreground">Gerencie clientes públicos e privados, planos, licenças e situação de cada contrato. Os dados operacionais permanecem isolados por organização.</p>
           </CardHeader>
           <CardContent>
+            <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-3">
+              <Input
+                value={buscaOrganizacao}
+                onChange={(event) => setBuscaOrganizacao(event.target.value)}
+                placeholder="Buscar por organização, cidade ou plano"
+                aria-label="Buscar organizações"
+              />
+              <Select
+                value={filtroTipo}
+                onValueChange={(value) => setFiltroTipo(value === 'public' || value === 'private' ? value : 'all')}
+                options={[
+                  { value: 'all', label: 'Todos os tipos' },
+                  ...TIPOS_ORGANIZACAO,
+                ]}
+              />
+              <Select
+                value={filtroSituacao}
+                onValueChange={(value) => setFiltroSituacao(value === 'active' || value === 'suspended' ? value : 'all')}
+                options={[
+                  { value: 'all', label: 'Todas as situações' },
+                  { value: 'active', label: 'Ativas' },
+                  { value: 'suspended', label: 'Suspensas' },
+                ]}
+              />
+            </div>
+            <p className="mb-3 text-xs text-muted-foreground">Exibindo {itensFiltrados.length} de {itens.length} organizações cadastradas.</p>
             {organizations.isLoading ? <ListaSkeleton linhas={5} /> : null}
             {organizations.isError ? (
               <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
                 {organizations.error instanceof Error ? organizations.error.message : 'Não foi possível carregar as organizações.'}
               </p>
             ) : null}
-            {!organizations.isLoading && !organizations.isError && itens.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma prefeitura cadastrada ainda. Use Nova organização para criar o município e seu primeiro administrador.</p>
+            {!organizations.isLoading && !organizations.isError && itensFiltrados.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma organização corresponde aos filtros. Ajuste a busca ou cadastre um novo cliente.</p>
             ) : null}
             {modelos.length > 0 ? (
               <div className="mb-3 rounded-xl border border-dashed border-border bg-muted/40 p-3">
@@ -389,7 +488,7 @@ export function MasterPage() {
             ) : null}
             {itens.length > 0 ? (
               <div className="divide-y divide-border">
-                {itens.map((item) => (
+                {itensFiltrados.map((item) => (
                   <div key={item.id} className="flex flex-wrap items-center gap-3 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{item.name}</p>
@@ -397,6 +496,9 @@ export function MasterPage() {
                       <p className="text-xs text-muted-foreground">Criada em {new Date(item.created_at).toLocaleDateString('pt-BR')}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{resumoOrganizacao(item.id)}</p>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <Badge className={item.organization_type === 'private' ? 'bg-violet-50 text-violet-800 ring-violet-200' : 'bg-sky-50 text-sky-800 ring-sky-200'}>
+                          {item.organization_type === 'private' ? 'Empresa privada' : 'Órgão público'}
+                        </Badge>
                         <Badge>Plano {item.plan_name ?? 'Padrão Municipal'}</Badge>
                         <span className="text-xs text-muted-foreground">
                           {item.billing_cycle === 'exempt'
@@ -450,6 +552,7 @@ export function MasterPage() {
                         onClick={() => setEdicao({
                           id: item.id,
                           name: item.name,
+                          organization_type: normalizarTipoOrganizacao(item.organization_type),
                           acronym: item.acronym ?? '',
                           city: item.city ?? '',
                           state: item.state ?? '',
@@ -490,13 +593,25 @@ export function MasterPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><Plus className="h-4 w-4" /> Nova organização</CardTitle>
-            <p className="text-sm text-muted-foreground">Cria a prefeitura e seu primeiro administrador na mesma operação. A base Terra Santa exibida como modelo é apenas referência e não é uma prefeitura de produção.</p>
+            <p className="text-sm text-muted-foreground">Cadastre uma organização pública ou privada e seu primeiro administrador. A base exibida como modelo serve apenas como referência e não é um cliente operacional.</p>
           </CardHeader>
           <CardContent>
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); setNotice(''); createMutation.mutate(form); }}>
               <div className="space-y-1">
-                <Label htmlFor="org-name">Nome institucional</Label>
-                <Input id="org-name" value={form.name} onChange={(e) => atualizar('name', e.target.value)} required minLength={3} maxLength={160} />
+                <Label>Tipo de organização</Label>
+                <Select
+                  value={form.organization_type}
+                  onValueChange={(value) => {
+                    const nextType = normalizarTipoOrganizacao(value);
+                    setForm((old) => ({ ...old, organization_type: nextType, plan_name: PLANOS_POR_TIPO[nextType][0]?.value ?? '' }));
+                  }}
+                  options={TIPOS_ORGANIZACAO}
+                />
+                <p className="text-xs text-muted-foreground">Escolha o perfil do cliente para carregar as opções de plano correspondentes.</p>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="org-name">{form.organization_type === 'public' ? 'Nome do órgão público / Prefeitura' : 'Razão social da empresa'}</Label>
+                <Input id="org-name" value={form.name} onChange={(e) => atualizar('name', e.target.value)} required minLength={3} maxLength={160} placeholder={form.organization_type === 'public' ? 'Ex.: Prefeitura Municipal de ...' : 'Ex.: Empresa Exemplo Ltda.'} />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="org-slug">Identificador</Label>
@@ -504,13 +619,24 @@ export function MasterPage() {
                 <p className="text-xs text-muted-foreground">Gerado automaticamente a partir do nome; deve ser único.</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label htmlFor="org-acronym">Sigla</Label><Input id="org-acronym" value={form.acronym} onChange={(e) => atualizar('acronym', e.target.value)} maxLength={24} /></div>
+                <div className="space-y-1"><Label htmlFor="org-acronym">{form.organization_type === 'public' ? 'Sigla' : 'Nome fantasia / sigla'}</Label><Input id="org-acronym" value={form.acronym} onChange={(e) => atualizar('acronym', e.target.value)} maxLength={24} /></div>
                 <div className="space-y-1"><Label htmlFor="org-state">UF</Label><Input id="org-state" value={form.state} onChange={(e) => atualizar('state', e.target.value.toUpperCase())} maxLength={2} minLength={2} required /></div>
               </div>
               <div className="space-y-1"><Label htmlFor="org-city">Município</Label><Input id="org-city" value={form.city} onChange={(e) => atualizar('city', e.target.value)} maxLength={120} /></div>
               <div className="border-t border-border pt-3">
                 <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Plano e condições comerciais</p>
-                <div className="space-y-1"><Label htmlFor="org-plan-name">Nome do plano</Label><Input id="org-plan-name" value={form.plan_name} onChange={(event) => atualizar('plan_name', event.target.value)} minLength={2} maxLength={60} required /></div>
+                <div className="space-y-1">
+                  <Label>Nome do plano</Label>
+                  <Select
+                    value={valorSelecaoPlano(form.organization_type, form.plan_name)}
+                    onValueChange={(value) => atualizar('plan_name', value === '__custom__' ? '' : value)}
+                    options={opcoesPlano(form.organization_type)}
+                  />
+                  {valorSelecaoPlano(form.organization_type, form.plan_name) === '__custom__' ? (
+                    <Input id="org-plan-name" value={form.plan_name} onChange={(event) => atualizar('plan_name', event.target.value)} minLength={2} maxLength={60} required placeholder="Digite o nome comercial do plano" />
+                  ) : null}
+                  <p className="text-xs text-muted-foreground">Os modelos são sugestões de nomenclatura. O Master define livremente o preço, ciclo e quantidade de licenças.</p>
+                </div>
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <div className="space-y-1"><Label htmlFor="org-monthly-fee">Valor contratado (R$)</Label><Input id="org-monthly-fee" type="number" inputMode="decimal" min={0} max={99999999.99} step="0.01" value={form.monthly_fee} onChange={(event) => atualizar('monthly_fee', Number(event.target.value) || 0)} disabled={form.billing_cycle === 'exempt'} /><p className="text-xs text-muted-foreground">{form.billing_cycle === 'annual' ? 'Valor da anuidade' : form.billing_cycle === 'exempt' ? 'Sem cobrança' : 'Valor mensal'}</p></div>
                   <div className="space-y-1"><Label htmlFor="org-billing-cycle">Ciclo de cobrança</Label><Select value={form.billing_cycle} onValueChange={(value) => setForm((old) => ({ ...old, billing_cycle: normalizarCiclo(value), monthly_fee: value === 'exempt' ? 0 : old.monthly_fee }))} options={CICLOS_COBRANCA} /></div>
@@ -520,7 +646,7 @@ export function MasterPage() {
                 <div className="mt-3 space-y-1"><Label htmlFor="org-contract-notes">Observações contratuais</Label><Textarea id="org-contract-notes" value={form.contract_notes} onChange={(event) => atualizar('contract_notes', event.target.value)} rows={3} maxLength={4000} /></div>
               </div>
               <div className="border-t border-border pt-3">
-                <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Primeiro administrador</p>
+                <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Primeiro administrador da organização</p>
                 <div className="space-y-1"><Label htmlFor="admin-name">Nome completo</Label><Input id="admin-name" value={form.admin_full_name} onChange={(e) => atualizar('admin_full_name', e.target.value)} required minLength={3} maxLength={160} /></div>
                 <div className="mt-3 space-y-1"><Label htmlFor="admin-email">E-mail de acesso</Label><Input id="admin-email" type="email" value={form.admin_email} onChange={(e) => atualizar('admin_email', e.target.value)} required /></div>
                 <div className="mt-3 space-y-1"><Label htmlFor="admin-password">Senha inicial</Label><Input id="admin-password" type="password" value={form.admin_password} onChange={(e) => atualizar('admin_password', e.target.value)} required minLength={12} autoComplete="new-password" /><p className="text-xs text-muted-foreground">Mínimo de 12 caracteres. A senha não é armazenada no cadastro da organização.</p></div>
