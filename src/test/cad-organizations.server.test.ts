@@ -101,6 +101,7 @@ describe('escritas administrativas de organizações', () => {
         acronym: null,
         city: 'Oriximiná',
         state: 'PA',
+        organization_type: 'public',
         plan_name: 'Padrão 20',
         monthly_fee: 850,
         billing_cycle: 'monthly',
