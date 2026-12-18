@@ -984,18 +984,16 @@ export async function getMyOrganizationLicenseSummary(): Promise<OrganizationLic
 
   const sb = exigirSupabase();
   const organizationId = await orgId();
-  const [{ data: organization, error: organizationError }, { count, error: usersError }] = await Promise.all([
-    sb.from('organizations')
-      .select('plan_name, max_users')
-      .eq('id', organizationId)
-      .single(),
+  const [{ data: commercial, error: commercialError }, { count, error: usersError }] = await Promise.all([
+    sb.rpc('fn_admin_current_org_commercial'),
     sb.from('profiles')
       .select('id', { count: 'exact', head: true })
       .eq('organization_id', organizationId)
       .eq('active', true),
   ]);
 
-  if (organizationError || !organization) {
+  const organization = commercial?.[0];
+  if (commercialError || !organization) {
     throw new Error('Não foi possível carregar o plano contratado da organização.');
   }
   if (usersError) {
@@ -1013,7 +1011,7 @@ export async function getOrganization(): Promise<Organization> {
   if (modoDemo) return demo.demoGetOrganization();
   const sb = exigirSupabase();
   const organizationId = await orgId();
-  const { data, error } = await sb.from('organizations').select('*').eq('id', organizationId).single();
+  const { data, error } = await sb.from('organizations').select('id, name, acronym, city, state, slug, status, is_template, created_at').eq('id', organizationId).single();
   if (error) throw new Error(error.message);
   return data as Organization;
 }
