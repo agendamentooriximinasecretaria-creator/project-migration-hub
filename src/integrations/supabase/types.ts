@@ -495,6 +495,7 @@ export type Database = {
       }
       organizations: {
         Row: {
+          organization_type: string
           billing_cycle: string
           contract_notes: string | null
           due_day: number | null
@@ -514,6 +515,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          organization_type?: string
           billing_cycle?: string
           contract_notes?: string | null
           due_day?: number | null
@@ -532,6 +534,7 @@ export type Database = {
           status?: string
         }
         Update: {
+          organization_type?: string
           billing_cycle?: string
           contract_notes?: string | null
           due_day?: number | null
