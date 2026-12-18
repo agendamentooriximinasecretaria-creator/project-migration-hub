@@ -15,6 +15,7 @@ export const cadOrganizationSchema = z.object({
   acronym: z.string().trim().max(24).optional(),
   city: z.string().trim().max(120).optional(),
   state: z.string().trim().length(2).transform((value) => value.toUpperCase()),
+  organization_type: z.enum(['public', 'private']).default('public'),
   plan_name: z.string().trim().min(2).max(60).default('Padrão'),
   monthly_fee: z.coerce.number().finite().min(0).max(99_999_999.99).default(0),
   billing_cycle: z.enum(['monthly', 'annual', 'exempt']).default('monthly'),
