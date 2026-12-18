@@ -29,6 +29,7 @@ import {
   useSaveOrganizationSettings,
   useSetLookupOptionActive,
   useUpdateLookup,
+  useUpdateOrganization,
   useUpdateReferenceYear,
 } from '@/cad/features/hooks';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
@@ -69,6 +70,19 @@ export function SettingsPage() {
   const [diasAtencao, setDiasAtencao] = useState('7');
   const [diasCritico, setDiasCritico] = useState('15');
   const [previaAberta, setPreviaAberta] = useState(false);
+  const [nomeOrganizacao, setNomeOrganizacao] = useState('');
+  const [siglaOrganizacao, setSiglaOrganizacao] = useState('');
+  const [municipioOrganizacao, setMunicipioOrganizacao] = useState('');
+  const [ufOrganizacao, setUfOrganizacao] = useState('');
+  const atualizarOrganizacao = useUpdateOrganization();
+
+  useEffect(() => {
+    if (!org) return;
+    setNomeOrganizacao(org.name ?? '');
+    setSiglaOrganizacao(org.acronym ?? '');
+    setMunicipioOrganizacao(org.city ?? '');
+    setUfOrganizacao(org.state ?? '');
+  }, [org?.id, org?.name, org?.acronym, org?.city, org?.state]);
 
   useEffect(() => {
     const salvo = configuracaoWhatsApp?.find((item) => item.label === 'modelo_padrao' && item.active)?.value;
@@ -277,43 +291,107 @@ export function SettingsPage() {
                 <ListaSkeleton linhas={4} />
               ) : org ? (
                 <>
-                  <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div className="rounded-lg border border-border p-3 sm:col-span-2">
-                      <dt className="text-xs text-muted-foreground">Nome do órgão / secretaria</dt>
-                      <dd className="font-medium">{org.name}</dd>
-                    </div>
-                    <div className="rounded-lg border border-border p-3">
-                      <dt className="text-xs text-muted-foreground">Sigla institucional</dt>
-                      <dd className="font-medium">{org.acronym || '—'}</dd>
-                    </div>
-                    <div className="rounded-lg border border-border p-3">
-                      <dt className="text-xs text-muted-foreground">Brasão / logotipo oficial</dt>
-                      {org.logo_url ? <img src={org.logo_url} alt="Brasão institucional" className="mt-2 h-16 w-16 rounded-lg border border-border bg-card object-contain p-1" loading="lazy" /> : <dd className="font-medium">Não informado</dd>}
-                    </div>
-                    <div className="rounded-lg border border-border p-3">
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                        <dt className="text-xs text-muted-foreground">Município / UF</dt>
-                        <Badge>Definido no cadastro do município</Badge>
+                  <form
+                    className="space-y-4"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (!isAdmin) return;
+                      atualizarOrganizacao.mutate({
+                        name: nomeOrganizacao.trim(),
+                        acronym: siglaOrganizacao.trim() || null,
+                        city: municipioOrganizacao.trim() || null,
+                        state: ufOrganizacao.trim().toUpperCase() || null,
+                      });
+                    }}
+                  >
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label htmlFor="organizacao-nome">Nome do órgão / secretaria</Label>
+                        <Input
+                          id="organizacao-nome"
+                          value={nomeOrganizacao}
+                          onChange={(event) => setNomeOrganizacao(event.target.value)}
+                          disabled={!isAdmin}
+                          required
+                        />
                       </div>
-                      <dd className="font-medium">{[org.city, org.state].filter(Boolean).join(' / ') || '—'}</dd>
-                    </div>
-                    <div className="rounded-lg border border-border p-3">
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                        <dt className="text-xs text-muted-foreground">Identificador (slug)</dt>
-                        <Badge>Definido no cadastro do município</Badge>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="organizacao-sigla">Sigla institucional</Label>
+                        <Input
+                          id="organizacao-sigla"
+                          value={siglaOrganizacao}
+                          onChange={(event) => setSiglaOrganizacao(event.target.value)}
+                          disabled={!isAdmin}
+                        />
                       </div>
-                      <dd className="font-medium">{org.slug || '—'}</dd>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="organizacao-brasao">Brasão / logotipo oficial</Label>
+                        <div id="organizacao-brasao" className="flex min-h-10 items-center gap-3 rounded-md border border-border px-3 py-2">
+                          {org.logo_url ? (
+                            <img src={org.logo_url} alt="Brasão institucional" className="h-12 w-12 rounded-md border border-border bg-card object-contain p-1" loading="lazy" />
+                          ) : (
+                            <span className="text-sm text-muted-foreground">Não informado</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="organizacao-municipio">Município</Label>
+                        <Input
+                          id="organizacao-municipio"
+                          value={municipioOrganizacao}
+                          onChange={(event) => setMunicipioOrganizacao(event.target.value)}
+                          disabled={!isAdmin}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="organizacao-uf">UF</Label>
+                        <Input
+                          id="organizacao-uf"
+                          value={ufOrganizacao}
+                          onChange={(event) => setUfOrganizacao(event.target.value.toUpperCase().slice(0, 2))}
+                          disabled={!isAdmin}
+                          maxLength={2}
+                          placeholder="PA"
+                        />
+                      </div>
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Label htmlFor="organizacao-slug">Identificador (slug)</Label>
+                          <Badge>Protegido</Badge>
+                        </div>
+                        <Input id="organizacao-slug" value={org.slug || ''} readOnly disabled />
+                      </div>
                     </div>
-                  </dl>
-                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
-                    <div className="mb-2 flex flex-wrap items-center gap-2">
-                      <Badge>Edição institucional bloqueada pela RLS atual</Badge>
-                    </div>
-                    {podeGerenciar
-                      ? 'O banco conectado autoriza UPDATE em organizations somente ao Master Global (fn_is_super_admin). O administrador municipal ainda não tem permissão para editar nem mesmo a própria organização. Para habilitar o formulário com segurança, é necessária uma alteração explícita da política RLS, limitada ao admin e ao id = fn_current_org().'
-                      : 'A identificação institucional é somente leitura. A edição, quando autorizada, é restrita à administração municipal e ao Master Global conforme as políticas de acesso.'}
-                    <p className="mt-2 text-xs">Nenhuma permissão foi ampliada automaticamente. Status e is_template também permanecem protegidos.</p>
-                  </div>
+                    {isAdmin ? (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                          type="submit"
+                          disabled={
+                            !nomeOrganizacao.trim() ||
+                            !/^[A-Za-z]{2}$/.test(ufOrganizacao.trim()) && Boolean(ufOrganizacao.trim()) ||
+                            atualizarOrganizacao.isPending ||
+                            (nomeOrganizacao.trim() === org.name &&
+                              (siglaOrganizacao.trim() || null) === org.acronym &&
+                              (municipioOrganizacao.trim() || null) === org.city &&
+                              (ufOrganizacao.trim().toUpperCase() || null) === org.state)
+                          }
+                          carregando={atualizarOrganizacao.isPending}
+                        >
+                          Salvar dados institucionais
+                        </Button>
+                        <p className="text-xs text-muted-foreground">
+                          O administrador municipal pode editar somente os dados da organização vinculada ao próprio acesso.
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Somente o administrador municipal pode editar os dados institucionais.
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      O identificador (slug), o status e a classificação de modelo permanecem protegidos.
+                    </p>
+                  </form>
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">Não foi possível carregar a identificação da organização.</p>
