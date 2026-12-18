@@ -18,7 +18,7 @@ import {
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
 import { AbrirMapaLink, AvisarAgendamentoLink } from '@/cad/components/QuickActions';
-import { VisitStatusBadge } from '@/cad/components/StatusBadges';
+import { TempoEsperaBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useCitizen360, useUpdateCitizen } from '@/cad/features/hooks';
 import { CASE_EVENT_LABEL, CASE_TYPE_LABEL, RESULT_LABEL } from '@/cad/lib/constants';
@@ -120,6 +120,15 @@ export function CitizenDetailPage() {
             <div className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm dark:bg-slate-800">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-700 dark:text-brand-300">Próximo atendimento</p>
               <p className="font-medium">{formatarData(proximo.appointment_date)} · {CASE_TYPE_LABEL[proximo.case_type]}</p>
+              <div className="mt-1">
+                <TempoEsperaBadge
+                  data={proximo.visit_status === 'reagendado' ? proximo.updated_at : proximo.created_at}
+                  visitStatus={proximo.visit_status}
+                  situation={proximo.situation}
+                  dataAgendamento={proximo.appointment_date ? proximo.appointment_date + 'T' + (proximo.appointment_time || '00:00') + ':00' : null}
+                  horarioAgendamento={proximo.appointment_time}
+                />
+              </div>
               <Link to={`/casos/${proximo.id}`} className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
                 Abrir caso {proximo.protocol}
               </Link>
@@ -164,9 +173,16 @@ export function CitizenDetailPage() {
                               </p>
                               <p className="mt-0.5 text-[11px] font-mono text-muted-foreground">{c.protocol}</p>
                             </div>
-                            <div className="flex flex-wrap gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <VisitStatusBadge status={c.visit_status} />
                               {c.deleted_at ? <Badge className="bg-rose-50 text-rose-700 ring-rose-200">Excluído</Badge> : null}
+                              <TempoEsperaBadge
+                                data={c.visit_status === 'reagendado' ? c.updated_at : c.created_at}
+                                visitStatus={c.visit_status}
+                                situation={c.situation}
+                                dataAgendamento={c.appointment_date ? c.appointment_date + 'T' + (c.appointment_time || '00:00') + ':00' : null}
+                                horarioAgendamento={c.appointment_time}
+                              />
                             </div>
                           </div>
                         </Link>
