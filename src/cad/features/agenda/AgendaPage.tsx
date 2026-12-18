@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@/lib/cad-navigation';
+import { toast } from 'sonner';
+import * as api from '@/cad/features/api';
 import {
   CalendarPlus,
   CalendarDays,
@@ -33,8 +35,11 @@ import { TempoEsperaBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import {
   useAppointments,
+  useAssignCase,
   useCases,
+  useCitizens,
   useCreateAppointment,
+  useCreateCase,
   useLookups,
   useNeighborhoods,
   useTeam,
@@ -42,7 +47,7 @@ import {
 } from '@/cad/features/hooks';
 import { APPOINTMENT_STATUS_LABEL, CASE_TYPES, CASE_TYPE_LABEL } from '@/cad/lib/constants';
 import { cn, formatarCpf, formatarData, formatarTelefone, hojeISO } from '@/cad/lib/utils';
-import type { Appointment, CaseType, ServiceCase } from '@/cad/lib/types';
+import type { Appointment, CaseType, Citizen, ServiceCase } from '@/cad/lib/types';
 
 const AMANHA = () => {
   const d = new Date();
@@ -52,7 +57,7 @@ const AMANHA = () => {
 };
 
 export function AgendaPage() {
-  const { canWrite } = useAuth();
+  const { canWrite, canManage } = useAuth();
   const { data: equipe } = useTeam();
   const { data: horarios } = useLookups('appointment_time');
   const { data: casos } = useCases({ page_size: 500, include_deleted: false, case_type: 'todos' });
@@ -64,6 +69,23 @@ export function AgendaPage() {
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [novoAberto, setNovoAberto] = useState(false);
   const [reagendar, setReagendar] = useState<Appointment | null>(null);
+  const [modoModalAgenda, setModoModalAgenda] = useState<'selecionar' | 'novo'>('selecionar');
+  const [buscaCidadaoNovo, setBuscaCidadaoNovo] = useState('');
+  const [cidadaoSelecionado, setCidadaoSelecionado] = useState<Citizen | null>(null);
+  const [novoTipoCaso, setNovoTipoCaso] = useState<CaseType>('inclusao');
+  const [dadosCidadaoNovo, setDadosCidadaoNovo] = useState({
+    full_name: '',
+    cpf: '',
+    nis: '',
+    birth_date: '',
+    mobile: '',
+    phone: '',
+    street_type: '',
+    street: '',
+    number: '',
+    complement: '',
+    neighborhood: '',
+  });
 
   useEffect(() => {
     const t = window.setTimeout(() => setBuscaAplicada(busca), 250);
@@ -77,7 +99,10 @@ export function AgendaPage() {
     neighborhood: bairro === 'todos' ? undefined : bairro,
   });
   const criar = useCreateAppointment();
+  const criarCaso = useCreateCase();
   const atualizar = useUpdateAppointment();
+  const atribuir = useAssignCase();
+  const { data: cidadaosEncontrados } = useCitizens(buscaCidadaoNovo, 1, 8);
 
   const [form, setForm] = useState({
     case_type: 'inclusao' as CaseType | 'todos',
@@ -160,6 +185,103 @@ export function AgendaPage() {
       assigned_to: '',
       notes: '',
     });
+  }
+
+  async function selecionarCidadaoParaNovoCaso(cidadao: Citizen) {
+    setCidadaoSelecionado(cidadao);
+    setBuscaCidadaoNovo('');
+    try {
+      const endereco = await api.getCitizenCurrentAddress(cidadao.id);
+      setDadosCidadaoNovo({
+        full_name: cidadao.full_name ?? '',
+        cpf: cidadao.cpf ?? '',
+        nis: cidadao.nis ?? '',
+        birth_date: cidadao.birth_date ?? '',
+        mobile: cidadao.mobile ?? '',
+        phone: cidadao.phone ?? '',
+        street_type: endereco?.street_type ?? '',
+        street: endereco?.street ?? '',
+        number: endereco?.number ?? '',
+        complement: endereco?.complement ?? '',
+        neighborhood: endereco?.neighborhood ?? '',
+      });
+    } catch {
+      toast.warning('Não foi possível carregar o endereço atual. Confira os dados antes de salvar.');
+      setDadosCidadaoNovo((atual) => ({
+        ...atual,
+        full_name: cidadao.full_name ?? '',
+        cpf: cidadao.cpf ?? '',
+        nis: cidadao.nis ?? '',
+        birth_date: cidadao.birth_date ?? '',
+        mobile: cidadao.mobile ?? '',
+        phone: cidadao.phone ?? '',
+      }));
+    }
+  }
+
+  function limparCidadaoSelecionado() {
+    setCidadaoSelecionado(null);
+    setBuscaCidadaoNovo('');
+    setDadosCidadaoNovo({
+      full_name: '',
+      cpf: '',
+      nis: '',
+      birth_date: '',
+      mobile: '',
+      phone: '',
+      street_type: '',
+      street: '',
+      number: '',
+      complement: '',
+      neighborhood: '',
+    });
+  }
+
+  async function criarNovoAtendimentoAgenda() {
+    if (!dadosCidadaoNovo.full_name.trim() || !form.scheduled_date) {
+      toast.warning('Informe o nome do cidadão e a data do atendimento.');
+      return;
+    }
+    try {
+      await criarCaso.mutateAsync({
+        ...(cidadaoSelecionado ? { citizen_id: cidadaoSelecionado.id } : {}),
+        case_type: novoTipoCaso,
+        full_name: dadosCidadaoNovo.full_name.trim(),
+        cpf: dadosCidadaoNovo.cpf,
+        nis: dadosCidadaoNovo.nis,
+        birth_date: dadosCidadaoNovo.birth_date,
+        mobile: dadosCidadaoNovo.mobile,
+        phone: dadosCidadaoNovo.phone,
+        street_type: dadosCidadaoNovo.street_type,
+        street: dadosCidadaoNovo.street,
+        number: dadosCidadaoNovo.number,
+        complement: dadosCidadaoNovo.complement,
+        neighborhood: dadosCidadaoNovo.neighborhood,
+        appointment_date: form.scheduled_date,
+        appointment_time: form.scheduled_time,
+        situation: '',
+        visit_status: 'agendado',
+        observation: form.notes,
+        result: '',
+        result_detail: '',
+        assigned_to: form.assigned_to,
+        reception_id: '',
+      });
+      setData(form.scheduled_date);
+      setNovoAberto(false);
+      setModoModalAgenda('selecionar');
+      setForm((atual) => ({
+        ...atual,
+        case_id: '',
+        buscaCaso: '',
+        scheduled_time: '',
+        assigned_to: '',
+        notes: '',
+      }));
+      limparCidadaoSelecionado();
+    } catch {
+      // A mutation apresenta a mensagem de erro.
+    }
   }
 
   async function confirmarReagendamento() {
@@ -288,9 +410,26 @@ export function AgendaPage() {
                               somenteVencidosOuReagendados
                             />
                           </div>
-                          <p className="text-xs text-muted-foreground">
-                            {a.case_item?.protocol} · {a.member?.full_name ?? 'Sem responsável — qualquer entrevistador pode registrar'}
-                          </p>
+                          {canManage ? (
+                            <div className="mt-1 flex max-w-sm flex-wrap items-center gap-2">
+                              <span className="text-xs text-muted-foreground">Entrevistador(a):</span>
+                              <div className="min-w-[190px] flex-1">
+                                <Select
+                                  value={a.assigned_to ?? ''}
+                                  onValueChange={(memberId) => atribuir.mutate({ id: a.case_id, memberId: memberId || null })}
+                                  disabled={atribuir.isPending || a.status === 'realizado' || a.status === 'cancelado'}
+                                  options={[
+                                    { value: '', label: 'Sem entrevistador' },
+                                    ...opcoesEntrevistadores,
+                                  ]}
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">
+                              {a.case_item?.protocol} · {a.member?.full_name ?? 'Sem responsável — qualquer entrevistador pode registrar'}
+                            </p>
+                          )}
                           {a.case_item?.address ? (
                             <div className="mt-1 text-xs text-muted-foreground">
                               <p className="flex items-center gap-1"><MapPin className="h-3 w-3" />
@@ -357,10 +496,39 @@ export function AgendaPage() {
         open={novoAberto}
         onOpenChange={setNovoAberto}
         title="Agendar visita (ordem de serviço)"
-        description="1) Escolha o tipo e o atendimento. 2) Defina data e horário. 3) O entrevistador pode ficar em aberto."
-        className="max-w-xl"
+        description="Selecione um atendimento existente ou cadastre um novo cidadão e atendimento na mesma etapa."
+        className="max-w-3xl"
+        onOpenChange={(aberto) => {
+          setNovoAberto(aberto);
+          if (!aberto) {
+            setModoModalAgenda('selecionar');
+            limparCidadaoSelecionado();
+            setBuscaCidadaoNovo('');
+          }
+        }}
       >
         <div className="space-y-4">
+          <div className="flex flex-wrap gap-2 rounded-xl bg-muted p-1">
+            <Button
+              type="button"
+              size="sm"
+              variant={modoModalAgenda === 'selecionar' ? 'default' : 'ghost'}
+              onClick={() => setModoModalAgenda('selecionar')}
+            >
+              Selecionar Atendimento Aberto
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={modoModalAgenda === 'novo' ? 'default' : 'ghost'}
+              onClick={() => setModoModalAgenda('novo')}
+            >
+              <CalendarPlus className="h-4 w-4" /> Criar Novo para esta Data
+            </Button>
+          </div>
+
+          {modoModalAgenda === 'selecionar' ? (
+          <>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Tipo de atendimento</Label>
@@ -423,6 +591,140 @@ export function AgendaPage() {
               </p>
             ) : null}
           </div>
+          </>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Tipo de atendimento *</Label>
+                  <Select
+                    value={novoTipoCaso}
+                    onValueChange={(valor) => setNovoTipoCaso(valor as CaseType)}
+                    options={CASE_TYPES.map((tipo) => ({ value: tipo.value, label: tipo.label }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Data do atendimento *</Label>
+                  <Input type="date" value={form.scheduled_date} onChange={(e) => setForm({ ...form, scheduled_date: e.target.value })} />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Buscar cidadão por nome ou CPF</Label>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={buscaCidadaoNovo}
+                    onChange={(e) => setBuscaCidadaoNovo(e.target.value)}
+                    placeholder="Digite o nome ou CPF para localizar o cadastro…"
+                    className="pl-9"
+                    aria-label="Buscar cidadão para novo atendimento"
+                  />
+                </div>
+                {buscaCidadaoNovo.trim().length >= 2 ? (
+                  <div className="max-h-40 overflow-y-auto rounded-lg border border-border bg-card">
+                    {(cidadaosEncontrados?.items ?? []).length === 0 ? (
+                      <p className="px-3 py-2 text-xs text-muted-foreground">Nenhum cidadão encontrado. Preencha os dados abaixo para cadastrar um novo.</p>
+                    ) : (
+                      <ul className="divide-y divide-border">
+                        {(cidadaosEncontrados?.items ?? []).map((cidadao) => (
+                          <li key={cidadao.id}>
+                            <button
+                              type="button"
+                              onClick={() => void selecionarCidadaoParaNovoCaso(cidadao)}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
+                            >
+                              <UserRound className="h-4 w-4 shrink-0 text-brand-600" />
+                              <span className="min-w-0 flex-1 truncate">
+                                <strong>{cidadao.full_name}</strong> · CPF {formatarCpf(cidadao.cpf)}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+
+              {cidadaoSelecionado ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900">
+                  <span><strong>{cidadaoSelecionado.full_name}</strong> · Cadastro existente selecionado</span>
+                  <Button type="button" size="sm" variant="ghost" onClick={limparCidadaoSelecionado}>Trocar cidadão</Button>
+                </div>
+              ) : null}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Nome completo *</Label>
+                  <Input
+                    value={dadosCidadaoNovo.full_name}
+                    readOnly={Boolean(cidadaoSelecionado)}
+                    onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, full_name: e.target.value })}
+                    placeholder="Nome completo do cidadão"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>CPF</Label>
+                  <Input
+                    value={dadosCidadaoNovo.cpf}
+                    readOnly={Boolean(cidadaoSelecionado)}
+                    onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, cpf: e.target.value })}
+                    placeholder="000.000.000-00"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>NIS</Label>
+                  <Input
+                    value={dadosCidadaoNovo.nis}
+                    readOnly={Boolean(cidadaoSelecionado)}
+                    onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, nis: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Data de nascimento</Label>
+                  <Input
+                    type="date"
+                    value={dadosCidadaoNovo.birth_date}
+                    readOnly={Boolean(cidadaoSelecionado)}
+                    onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, birth_date: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Celular / WhatsApp principal</Label>
+                  <Input
+                    value={dadosCidadaoNovo.mobile}
+                    readOnly={Boolean(cidadaoSelecionado)}
+                    onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, mobile: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Telefone de recado</Label>
+                  <Input
+                    value={dadosCidadaoNovo.phone}
+                    readOnly={Boolean(cidadaoSelecionado)}
+                    onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, phone: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Bairro / comunidade</Label>
+                  <Input value={dadosCidadaoNovo.neighborhood} readOnly={Boolean(cidadaoSelecionado)} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, neighborhood: e.target.value.toUpperCase() })} />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Endereço</Label>
+                  <Input value={dadosCidadaoNovo.street} readOnly={Boolean(cidadaoSelecionado)} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, street: e.target.value.toUpperCase() })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Número</Label>
+                  <Input value={dadosCidadaoNovo.number} readOnly={Boolean(cidadaoSelecionado)} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, number: e.target.value })} />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Complemento / ponto de referência</Label>
+                  <Input value={dadosCidadaoNovo.complement} readOnly={Boolean(cidadaoSelecionado)} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, complement: e.target.value })} />
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -447,9 +749,19 @@ export function AgendaPage() {
 
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setNovoAberto(false)}>Cancelar</Button>
-            <Button carregando={criar.isPending} disabled={!form.case_id || !form.scheduled_date} onClick={() => void criarAgendamento()}>
-              <CalendarPlus className="h-4 w-4" /> Agendar
-            </Button>
+            {modoModalAgenda === 'selecionar' ? (
+              <Button carregando={criar.isPending} disabled={!form.case_id || !form.scheduled_date} onClick={() => void criarAgendamento()}>
+                <CalendarPlus className="h-4 w-4" /> Agendar
+              </Button>
+            ) : (
+              <Button
+                carregando={criarCaso.isPending}
+                disabled={!dadosCidadaoNovo.full_name.trim() || !form.scheduled_date}
+                onClick={() => void criarNovoAtendimentoAgenda()}
+              >
+                <CalendarPlus className="h-4 w-4" /> Salvar atendimento e agendar
+              </Button>
+            )}
           </div>
         </div>
       </Modal>
