@@ -20,7 +20,7 @@ import {
 const ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001';
 
 function makeUpdateQuery(data: Record<string, unknown>) {
-  const query: Record<string, any> = {};
+  const query: any = {};
   query.update = vi.fn(() => query);
   query.eq = vi.fn(() => query);
   query.select = vi.fn(() => query);
@@ -107,7 +107,7 @@ describe('escritas administrativas de organizações', () => {
     };
 
     serviceAdmin.from.mockImplementation((table: string) => {
-      const query: Record<string, any> = {};
+      const query: any = {};
       query.select = vi.fn(() => query);
       query.eq = vi.fn(() => query);
       query.insert = vi.fn(() => query);
