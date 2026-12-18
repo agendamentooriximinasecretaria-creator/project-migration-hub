@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 const cadCommercialFields = {
+  organization_type: z.enum(['public', 'private']),
   plan_name: z.string().trim().min(2).max(60),
   monthly_fee: z.coerce.number().finite().min(0).max(99_999_999.99),
   billing_cycle: z.enum(['monthly', 'annual', 'exempt']),
