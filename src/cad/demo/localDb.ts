@@ -1069,9 +1069,16 @@ export function demoGetCitizenCurrentAddress(id: string): CitizenAddress | null 
 
 export function demoListNeighborhoods(): string[] {
   const banco = carregar();
-  const bairros = banco.citizenAddresses.filter((a) => a.is_current && Boolean(a.neighborhood?.trim()))
+  const encontrados = banco.citizenAddresses.filter((a) => a.is_current && Boolean(a.neighborhood?.trim()))
     .map((a) => (a.neighborhood ?? '').trim().toUpperCase());
-  return Array.from(new Set(bairros)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const catalogo = (banco.lookupOptions ?? []).filter((item) => item.category === 'neighborhood');
+  const statusPorNome = new Map(catalogo.map((item) => [item.label.trim().toUpperCase(), item.active]));
+  const ativosCatalogados = catalogo.filter((item) => item.active).map((item) => item.label.trim().toUpperCase());
+  const bairros = new Set([
+    ...encontrados.filter((nome) => statusPorNome.get(nome) !== false),
+    ...ativosCatalogados,
+  ].filter(Boolean));
+  return Array.from(bairros).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
 export function demoGetCitizen360(id: string) {
@@ -1537,6 +1544,57 @@ export function demoUpdateLookup(id: string, dados: Partial<Pick<LookupOption, '
   const item = banco.lookupOptions.find((l) => l.id === id);
   if (!item) throw new Error('Opção não encontrada.');
   Object.assign(item, dados);
+  salvar(banco);
+}
+
+export function demoSaveOrganizationSettings(
+  category: string,
+  settings: { key: string; value: string }[],
+): void {
+  const banco = carregar();
+  for (const setting of settings) {
+    const existente = banco.lookupOptions.find((item) => item.category === category && item.label === setting.key);
+    if (existente) {
+      existente.value = setting.value;
+      existente.active = true;
+    } else {
+      banco.lookupOptions.push({
+        id: uid(),
+        organization_id: ORG_PADRAO.id,
+        category,
+        label: setting.key,
+        value: setting.value,
+        sort_order: 0,
+        active: true,
+        color: null,
+        created_at: agora(),
+      });
+    }
+  }
+  salvar(banco);
+}
+
+export function demoSetLookupOptionActive(category: string, label: string, active: boolean): void {
+  const banco = carregar();
+  const nome = label.trim().toUpperCase();
+  const existente = banco.lookupOptions.find((item) =>
+    item.category === category && item.label.trim().toUpperCase() === nome
+  );
+  if (existente) {
+    existente.active = active;
+  } else {
+    banco.lookupOptions.push({
+      id: uid(),
+      organization_id: ORG_PADRAO.id,
+      category,
+      label: nome,
+      value: nome.replace(/\s+/g, '_'),
+      sort_order: 99,
+      active,
+      color: null,
+      created_at: agora(),
+    });
+  }
   salvar(banco);
 }
 
