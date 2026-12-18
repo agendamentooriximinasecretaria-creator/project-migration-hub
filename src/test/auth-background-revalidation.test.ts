@@ -4,7 +4,25 @@ import { deveMostrarValidacaoInicial } from '@/cad/components/offline-cache-stat
 
 describe('revalidação silenciosa da sessão', () => {
   it('resolve o boot inicial mesmo quando não existe sessão', () => {
-    expect(analisarEventoAuth('INITIAL_SESSION', null, null)).toEqual({
+    expect(analisarEventoAuth('INITIAL_SESSION', null, null, false)).toEqual({
+      limparCache: false,
+      mostrarCarregamento: true,
+      revalidarPerfil: true,
+      silencioso: false,
+    });
+  });
+
+  it('ignora INITIAL_SESSION tardio depois de resolver o boot', () => {
+    expect(analisarEventoAuth('INITIAL_SESSION', null, null, true)).toEqual({
+      limparCache: false,
+      mostrarCarregamento: false,
+      revalidarPerfil: false,
+      silencioso: true,
+    });
+  });
+
+  it('conclui o boot silenciosamente quando um evento chega antes de getSession', () => {
+    expect(analisarEventoAuth('TOKEN_REFRESHED', null, null, false)).toEqual({
       limparCache: false,
       mostrarCarregamento: true,
       revalidarPerfil: true,

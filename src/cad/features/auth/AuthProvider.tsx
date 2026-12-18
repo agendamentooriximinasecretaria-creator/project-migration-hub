@@ -56,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const perfilRef = useRef<UserWithRole | null>(perfil);
   const userIdRef = useRef<string | null>(null);
   const authEventRecebidoRef = useRef(false);
+  const bootResolvidoRef = useRef(false);
   const requisicaoPerfilRef = useRef(0);
   perfilRef.current = perfil;
 
@@ -172,16 +173,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         userIdRef.current = data.session?.user.id ?? null;
         setSessao(data.session);
         await carregarPerfil(data.session);
-        if (montado && userIdRef.current === (data.session?.user.id ?? null)) setCarregando(false);
+        if (montado && !authEventRecebidoRef.current && userIdRef.current === (data.session?.user.id ?? null)) {
+          bootResolvidoRef.current = true;
+          setCarregando(false);
+        }
       })
       .catch(() => {
-        if (montado && !authEventRecebidoRef.current) setCarregando(false);
+        if (montado && !authEventRecebidoRef.current) {
+          bootResolvidoRef.current = true;
+          setCarregando(false);
+        }
       });
 
     const { data: inscricao } = supabase.auth.onAuthStateChange((evento, novaSessao) => {
       authEventRecebidoRef.current = true;
       const novoUserId = novaSessao?.user.id ?? null;
-      const transicao = analisarEventoAuth(evento, userIdRef.current, novoUserId);
+      const transicao = analisarEventoAuth(evento, userIdRef.current, novoUserId, bootResolvidoRef.current);
       userIdRef.current = novoUserId;
       setSessao(novaSessao);
 
@@ -197,7 +204,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.setTimeout(() => {
         if (!montado) return;
         void carregarPerfil(novaSessao, transicao.silencioso).finally(() => {
-          if (montado && transicao.mostrarCarregamento) setCarregando(false);
+          if (!montado) return;
+          if (!bootResolvidoRef.current) bootResolvidoRef.current = true;
+          if (transicao.mostrarCarregamento) setCarregando(false);
         });
       }, 0);
     });
