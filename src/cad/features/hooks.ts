@@ -533,7 +533,7 @@ export function useCreateUser() {
   const createUser=useServerFn(createCadUser);
   const invalidar = useInvalidar();
   return useMutation({
-    mutationFn: (dados: { full_name: string; email: string; role: AppRole; password: string; phone?: string  | undefined}) =>
+    mutationFn: (dados: { full_name: string; email: string; role: Exclude<AppRole, 'super_admin'>; password: string; phone?: string  | undefined}) =>
       createUser({data:{...dados,...(dados.phone ? {phone:dados.phone} : {})}}),
     onSuccess: () => {
       toast.success('Usuário criado.');

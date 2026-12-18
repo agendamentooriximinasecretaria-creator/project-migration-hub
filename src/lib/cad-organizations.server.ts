@@ -74,7 +74,8 @@ export async function createAuthorizedCadOrganization(
       })
       .select('*').single();
     if (organizationError || !organization) throw organizationError ?? new Error('Organização não criada.');
-    organizationId = organization.id;
+    const newOrganizationId = organization.id;
+    organizationId = newOrganizationId;
 
     // New tenants receive copies of the non-personal reference catalog only.
     // The source organization remains untouched; generated IDs belong to the new tenant.
@@ -94,7 +95,7 @@ export async function createAuthorizedCadOrganization(
       .eq('organization_id', templateOrganizationId);
     if (yearsError || !referenceYears?.length) throw yearsError ?? new Error('Catálogo de exercícios padrão não encontrado.');
     const { error: copyYearsError } = await supabaseAdmin.from('reference_years').insert(
-      referenceYears.map((item) => ({ ...item, organization_id: organizationId })),
+      referenceYears.map((item) => ({ ...item, organization_id: newOrganizationId })),
     );
     if (copyYearsError) throw copyYearsError;
 
@@ -104,7 +105,7 @@ export async function createAuthorizedCadOrganization(
       .eq('organization_id', templateOrganizationId);
     if (lookupsError || !lookupOptions?.length) throw lookupsError ?? new Error('Catálogo de opções padrão não encontrado.');
     const { error: copyLookupsError } = await supabaseAdmin.from('lookup_options').insert(
-      lookupOptions.map((item) => ({ ...item, organization_id: organizationId })),
+      lookupOptions.map((item) => ({ ...item, organization_id: newOrganizationId })),
     );
     if (copyLookupsError) throw copyLookupsError;
 

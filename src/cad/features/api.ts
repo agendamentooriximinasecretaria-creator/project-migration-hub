@@ -975,7 +975,7 @@ export async function updateUserRole(userId: string, role: AppRole): Promise<voi
   }
 }
 
-export async function createUser(dados: { full_name: string; email: string; role: AppRole; password: string; phone?: string  | undefined}): Promise<void> {
+export async function createUser(dados: { full_name: string; email: string; role: Exclude<AppRole, 'super_admin'>; password: string; phone?: string  | undefined}): Promise<void> {
   if (modoDemo) {
     demo.demoCreateUser({ full_name: dados.full_name, email: dados.email, role: dados.role, phone: dados.phone });
     return;
