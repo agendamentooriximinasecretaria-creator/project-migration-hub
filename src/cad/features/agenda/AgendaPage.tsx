@@ -29,6 +29,7 @@ import {
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
 import { AbrirMapaLink, AvisarAgendamentoLink } from '@/cad/components/QuickActions';
+import { TempoEsperaBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import {
   useAppointments,
@@ -279,6 +280,13 @@ export function AgendaPage() {
                                 <UserRound className="mr-0.5 h-3 w-3" /> Em aberto
                               </Badge>
                             ) : null}
+                            <TempoEsperaBadge
+                              data={a.status === 'reagendado' ? a.updated_at : a.created_at}
+                              visitStatus={a.status}
+                              dataAgendamento={a.scheduled_date ? a.scheduled_date + 'T' + (a.scheduled_time || '00:00') + ':00' : null}
+                              horarioAgendamento={a.scheduled_time}
+                              somenteVencidosOuReagendados
+                            />
                           </div>
                           <p className="text-xs text-muted-foreground">
                             {a.case_item?.protocol} · {a.member?.full_name ?? 'Sem responsável — qualquer entrevistador pode registrar'}
