@@ -528,7 +528,7 @@ export function useOrganization() {
 export function useUpdateOrganization() {
   const cliente = useQueryClient();
   return useMutation({
-    mutationFn: (dados: Pick<Organization, 'name' | 'acronym' | 'city' | 'state'>) =>
+    mutationFn: (dados: Pick<Organization, 'name' | 'acronym'>) =>
       api.updateOrganization(dados),
     onSuccess: async () => {
       await cliente.invalidateQueries({ queryKey: ['organization'] });
