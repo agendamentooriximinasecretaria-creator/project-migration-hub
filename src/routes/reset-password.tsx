@@ -1,15 +1,195 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Loader2, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button, Input, Card, Label } from '@/cad/components/ui';
-export const Route = createFileRoute('/reset-password')({ ssr: false, head: () => ({ meta: [{title:'Definir senha · CAD Visita'},{name:'description',content:'Defina sua nova senha de acesso ao CAD Visita.'},{property:'og:title',content:'Definir senha · CAD Visita'},{property:'og:description',content:'Defina sua nova senha de acesso.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}] }), component: ResetPassword });
-function ResetPassword() {
- const [password,setPassword]=useState(''); const [valid,setValid]=useState(false); const [message,setMessage]=useState('');
- useEffect(() => {
-  const recovery = window.location.hash.includes('type=recovery') || window.location.hash.includes('type=signup');
-  const { data } = supabase.auth.onAuthStateChange((event,session) => { if ((event==='PASSWORD_RECOVERY' || event==='SIGNED_IN') && session) setValid(true); });
-  void supabase.auth.getSession().then(({data}) => { if (recovery && data.session) setValid(true); });
-  return () => data.subscription.unsubscribe();
- },[]);
- return <main className="flex min-h-dvh items-center justify-center px-4"><Card className="w-full max-w-md p-6"><h1 className="text-xl font-bold">Definir nova senha</h1><p className="mt-2 text-sm text-muted-foreground">Abra o link enviado ao seu e-mail para verificar sua identidade.</p><form className="mt-5 space-y-4" onSubmit={async e => { e.preventDefault(); const {error}=await supabase.auth.updateUser({password}); setMessage(error?'Não foi possível definir a senha. Solicite um novo link.':'Senha definida. Você já pode entrar com sua nova senha.'); if (!error) await supabase.auth.signOut(); }}><Label htmlFor="new-password">Nova senha</Label><Input id="new-password" type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={password} onChange={e=>setPassword(e.target.value)}/><p className="text-xs text-muted-foreground">Use pelo menos 12 caracteres. Não reutilize senhas de outros serviços.</p><Button disabled={!valid} type="submit">Salvar senha</Button></form>{message && <p role="status" className="mt-4 text-sm">{message}</p>}<a href="/login" className="mt-4 block text-sm text-brand-700 underline">Voltar para entrar</a></Card></main>;
+import {
+  getPasswordRecoveryIntent,
+  passwordUpdateErrorMessage,
+  validateNewPassword,
+} from '@/cad/features/auth/passwordRecovery';
+
+export const Route = createFileRoute('/reset-password')({
+  ssr: false,
+  head: () => ({
+    meta: [
+      { title: 'Definir senha · CAD Visita' },
+      { name: 'description', content: 'Defina sua nova senha de acesso ao CAD Visita.' },
+      { property: 'og:title', content: 'Definir senha · CAD Visita' },
+      { property: 'og:description', content: 'Defina sua nova senha de acesso.' },
+      { property: 'og:type', content: 'website' },
+      { name: 'twitter:card', content: 'summary_large_image' },
+    ],
+  }),
+  component: ResetPassword,
+});
+
+export function ResetPassword() {
+  const [status, setStatus] = useState<'checking' | 'ready' | 'invalid' | 'saved'>('checking');
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const intent = getPasswordRecoveryIntent(window.location.search, window.location.hash);
+
+    const markReady = () => {
+      if (!active) return;
+      setMessage('');
+      setStatus('ready');
+    };
+    const markInvalid = (text: string) => {
+      if (!active) return;
+      setMessage(text);
+      setStatus('invalid');
+    };
+
+    if (intent.hasAuthError) {
+      markInvalid('Este link expirou, já foi utilizado ou não pôde ser validado. Volte ao login e solicite um novo link.');
+      return () => { active = false; };
+    }
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!session) return;
+      if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && intent.flow)) {
+        markReady();
+      }
+    });
+
+    const validarSessao = async () => {
+      try {
+        if (intent.tokenHash && intent.flow) {
+          const { data, error } = await supabase.auth.verifyOtp({
+            token_hash: intent.tokenHash,
+            type: intent.flow,
+          });
+          if (error) throw error;
+          if (data.session) {
+            markReady();
+            return;
+          }
+        }
+
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (intent.flow && data.session) {
+          markReady();
+          return;
+        }
+        markInvalid('Não foi possível validar este link de recuperação. Abra o link mais recente recebido por e-mail ou solicite outro pelo login.');
+      } catch {
+        markInvalid('Este link expirou ou não pôde ser validado. Volte ao login e solicite um novo link.');
+      }
+    };
+
+    void validarSessao();
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  async function salvarNovaSenha(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const validationError = validateNewPassword(password, confirmation);
+    if (validationError) {
+      setMessage(validationError);
+      return;
+    }
+    if (status !== 'ready') return;
+
+    setSaving(true);
+    setMessage('');
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) {
+        setMessage(passwordUpdateErrorMessage(error.message));
+        return;
+      }
+
+      setStatus('saved');
+      setPassword('');
+      setConfirmation('');
+      setMessage('Senha alterada com sucesso. Agora você já pode entrar com a nova senha.');
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    } catch (error) {
+      setMessage(passwordUpdateErrorMessage(error instanceof Error ? error.message : String(error)));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-8">
+      <Card className="w-full max-w-md space-y-5 p-6 sm:p-7">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-white">
+            <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold">Definir nova senha</h1>
+            <p className="text-sm text-muted-foreground">Confirme sua identidade pelo link recebido no e-mail.</p>
+          </div>
+        </div>
+
+        {status === 'checking' ? (
+          <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status">
+            <Loader2 className="h-4 w-4 animate-spin" /> Validando o link de recuperação…
+          </div>
+        ) : null}
+
+        {status === 'ready' ? (
+          <form className="space-y-4" onSubmit={(event) => void salvarNovaSenha(event)}>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-password">Nova senha</Label>
+              <Input
+                id="new-password"
+                type="password"
+                minLength={12}
+                maxLength={128}
+                autoComplete="new-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">Use pelo menos 12 caracteres e não reutilize senhas de outros serviços.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="confirm-password">Confirmar nova senha</Label>
+              <Input
+                id="confirm-password"
+                type="password"
+                minLength={12}
+                maxLength={128}
+                autoComplete="new-password"
+                required
+                value={confirmation}
+                onChange={(event) => setConfirmation(event.target.value)}
+              />
+            </div>
+            {message ? <p role="alert" className="text-sm text-destructive">{message}</p> : null}
+            <Button className="w-full" disabled={saving} type="submit">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {saving ? 'Salvando…' : 'Salvar nova senha'}
+            </Button>
+          </form>
+        ) : null}
+
+        {status === 'invalid' ? (
+          <div className="space-y-3">
+            <p role="alert" className="text-sm text-destructive">{message}</p>
+            <p className="text-sm text-muted-foreground">Por segurança, a senha só pode ser alterada depois que o Supabase validar o link.</p>
+          </div>
+        ) : null}
+
+        {status === 'saved' ? <p role="status" className="text-sm text-emerald-700">{message}</p> : null}
+
+        <a href="/login" className="block text-sm text-brand-700 underline">
+          {status === 'saved' ? 'Ir para entrar' : 'Voltar para o login'}
+        </a>
+      </Card>
+    </main>
+  );
 }
