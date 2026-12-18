@@ -341,6 +341,7 @@ export async function updateAuthorizedCadOrganization(
     p_acronym: input.acronym?.trim() || null,
     p_city: input.city?.trim() || null,
     p_state: input.state?.trim().toUpperCase() || null,
+    p_organization_type: input.organization_type,
     p_plan_name: input.plan_name,
     p_monthly_fee: input.monthly_fee,
     p_billing_cycle: input.billing_cycle,
