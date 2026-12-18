@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Clock } from 'lucide-react';
 import { calcularTempoEspera, cn } from '@/cad/lib/utils';
+import { useLookups } from '@/cad/features/hooks';
 import {
   ROLE_LABEL,
   ROLE_TONE,
@@ -82,6 +83,13 @@ export function TempoEsperaBadge({ data, visitStatus, situation, dataAgendamento
   className?: string | undefined;
 }) {
   const [instanteAtual, setInstanteAtual] = useState(() => Date.now());
+  const { data: configuracaoPrazos } = useLookups('config_prazos', false);
+  const lerPrazo = (chave: string, padrao: number) => {
+    const valor = Number(configuracaoPrazos?.find((item) => item.label === chave && item.active)?.value);
+    return Number.isInteger(valor) && valor >= 1 && valor <= 365 ? valor : padrao;
+  };
+  const diasAtencao = lerPrazo('dias_atencao', 7);
+  const diasCritico = Math.max(lerPrazo('dias_critico', 15), diasAtencao + 1);
   useEffect(() => {
     const intervalo = window.setInterval(() => setInstanteAtual(Date.now()), 60000);
     return () => window.clearInterval(intervalo);
@@ -94,7 +102,7 @@ export function TempoEsperaBadge({ data, visitStatus, situation, dataAgendamento
   const dataCalculo = vencido && dataAgendamento && horarioAgendamento
     ? dataAgendamento.slice(0, 10) + 'T' + horarioAgendamento + ':00'
     : dataBase;
-  const info = calcularTempoEspera(dataCalculo, vencido ? 'atraso' : 'espera');
+  const info = calcularTempoEspera(dataCalculo, vencido ? 'atraso' : 'espera', diasAtencao, diasCritico);
   if (info.texto === 'Tempo indisponível' || info.texto === 'Data ainda não alcançada') return null;
   const tons = {
     recente: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:ring-emerald-900',
