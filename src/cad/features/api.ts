@@ -938,6 +938,38 @@ export async function updateReferenceYear(id: string, dados: Partial<Pick<Refere
   if (error) throw new Error(error.message);
 }
 
+/** Atualiza apenas os dados institucionais editáveis da organização do perfil autenticado. */
+export async function updateOrganization(
+  dados: Pick<Organization, 'name' | 'acronym' | 'city' | 'state'>,
+): Promise<void> {
+  const nome = dados.name.trim();
+  if (!nome) throw new Error('Informe o nome do órgão ou secretaria.');
+
+  const estado = dados.state?.trim().toUpperCase() || null;
+  if (estado && !/^[A-Z]{2}$/.test(estado)) {
+    throw new Error('Informe a UF com duas letras.');
+  }
+
+  const valores = {
+    name: nome,
+    acronym: dados.acronym?.trim() || null,
+    city: dados.city?.trim() || null,
+    state: estado,
+  };
+
+  if (modoDemo) {
+    demo.demoUpdateOrganization(valores);
+    return;
+  }
+
+  const organizationId = await orgId();
+  const { error } = await exigirSupabase()
+    .from('organizations')
+    .update(valores)
+    .eq('id', organizationId);
+  if (error) throw new Error(error.message);
+}
+
 export async function getOrganization(): Promise<Organization> {
   if (modoDemo) return demo.demoGetOrganization();
   const sb = exigirSupabase();
