@@ -1037,9 +1037,6 @@ export type Database = {
         }[]
       }
       fn_restaurar_caso: { Args: { p_id: string }; Returns: undefined }
-      show_limit: { Args: Record<PropertyKey, never>; Returns: number }
-      show_trgm: { Args: { "": string }; Returns: string[] }
-      unaccent: { Args: { "": string }; Returns: string }
     }
     Enums: {
       app_role:

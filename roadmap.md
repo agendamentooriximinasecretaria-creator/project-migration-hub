@@ -1,6 +1,6 @@
 # Migration tasks
 - [x] Preserve CAD Visita screens and source design on TanStack Start.
-- [x] Apply Cloud schema, protected roles, and organization isolation.
+- [x] Apply the complete schema to the connected external Supabase with protected roles and organization isolation.
 - [x] Verify screens, case create/edit/remove/restore, PDF/Excel downloads, and permissions; remove temporary records.
 - [x] Preserve user-management API as authenticated web endpoint; verify unauthorized rejection.
 - [ ] Existing application/user imports: waiting on source CSV/JSON exports with original IDs and emails.

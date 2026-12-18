@@ -9,7 +9,7 @@
   {
     "capability": "schema",
     "source": "16 tables, SQL functions and triggers",
-    "outcome": "17 Cloud tables including protected migration identity mapping; source RPCs and triggers applied.",
+    "outcome": "17 tables including protected migration identity mapping applied to the user-connected external Supabase; all have RLS, table grants verified, anonymous application RPC execution revoked.",
     "status": "verified",
     "next_action": "None"
   },
@@ -30,9 +30,9 @@
   {
     "capability": "authorization",
     "source": "Six roles and organization isolation",
-    "outcome": "Six roles; read-only writes and profile escalation rejected; separate organization inaccessible.",
-    "status": "verified",
-    "next_action": "None"
+    "outcome": "Six protected roles and organization-scoped policies applied to external Supabase; profile escalation guard retained; anonymous RPC access blocked. Prior live-user workflow checks were on the previous backend. Anonymous REST reads returned no data and dashboard RPC was rejected. Nine intentional current-user/organization-scoped SECURITY DEFINER functions retain reviewed linter warnings; two warnings belong to pre-existing platform rls_auto_enable.",
+    "status": "partial",
+    "next_action": "Verify signed-in owner workflows on external Supabase"
   },
   {
     "capability": "uploaded file bytes",
