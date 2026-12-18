@@ -179,6 +179,7 @@ export function SettingsPage() {
               {carregandoOrg ? (
                 <ListaSkeleton linhas={3} />
               ) : org ? (
+                <>
                 <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="rounded-lg border border-border p-3 sm:col-span-2">
                     <dt className="text-xs text-muted-foreground">Nome</dt>
@@ -219,6 +220,7 @@ export function SettingsPage() {
                   {atualizarLogo.isError ? <p role="alert" className="text-sm text-destructive">{atualizarLogo.error instanceof Error ? atualizarLogo.error.message : 'Não foi possível atualizar o brasão.'}</p> : null}
                   {modoDemo ? <p className="text-xs text-muted-foreground">A personalização institucional é habilitada quando a organização está conectada ao banco.</p> : null}
                 </form>
+                </>
               ) : (
                 <p className="text-sm text-muted-foreground">Não foi possível carregar a identificação da organização.</p>
               )}

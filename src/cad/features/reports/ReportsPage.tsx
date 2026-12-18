@@ -119,7 +119,7 @@ export function ReportsPage() {
               'landscape',
               organization?.logo_url ?? undefined,
             );
-          }
+          }}
           disabled={linhas.length === 0}
         >
           <FileText className="h-4 w-4" /> PDF
