@@ -415,11 +415,11 @@ export function AgendaPage() {
                               <span className="text-xs text-muted-foreground">Entrevistador(a):</span>
                               <div className="min-w-[190px] flex-1">
                                 <Select
-                                  value={a.assigned_to ?? ''}
-                                  onValueChange={(memberId) => atribuir.mutate({ id: a.case_id, memberId: memberId || null })}
+                                  value={a.assigned_to ?? '__sem_entrevistador__'}
+                                  onValueChange={(memberId) => atribuir.mutate({ id: a.case_id, memberId: memberId === '__sem_entrevistador__' ? null : memberId })}
                                   disabled={atribuir.isPending || a.status === 'realizado' || a.status === 'cancelado'}
                                   options={[
-                                    { value: '', label: 'Sem entrevistador' },
+                                    { value: '__sem_entrevistador__', label: 'Sem entrevistador' },
                                     ...opcoesEntrevistadores,
                                   ]}
                                 />
@@ -494,7 +494,6 @@ export function AgendaPage() {
 
       <Modal
         open={novoAberto}
-        onOpenChange={setNovoAberto}
         title="Agendar visita (ordem de serviço)"
         description="Selecione um atendimento existente ou cadastre um novo cidadão e atendimento na mesma etapa."
         className="max-w-3xl"
