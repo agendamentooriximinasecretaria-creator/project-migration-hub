@@ -39,7 +39,8 @@ export async function getAuthorizedCadMasterMetrics(caller: SupabaseClient<Datab
 
 export async function listAuthorizedCadOrganizations(caller: SupabaseClient<Database>) {
   await exigirSuperAdmin(caller);
-  const { data, error } = await cadUsersClient(caller)
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const { data, error } = await supabaseAdmin
     .from('organizations')
     .select('id, slug, name, acronym, city, state, status, is_template, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, created_at')
     .order('created_at', { ascending: false });
@@ -160,7 +161,7 @@ export async function createAuthorizedCadOrganization(
         max_users: data.max_users,
         contract_notes: data.contract_notes?.trim() || null,
       })
-      .select('*')
+      .select('id, name, slug, status')
       .single();
     if (organizationError || !organization) throw organizationError ?? new Error('Organização não criada.');
 
@@ -311,15 +312,19 @@ export async function updateAuthorizedCadOrganizationStatus(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
-  const { data, error } = await cadUsersClient(caller)
-    .from('organizations')
-    .update({ status })
-    .eq('id', id)
-    .select('id, slug, name, acronym, city, state, status, created_at')
-    .single();
-  if (error || !data) {
-    throw new Error('Não foi possível atualizar a situação da organização. Verifique o identificador e as permissões.');
+  const { data: updatedId, error: updateError } = await cadUsersClient(caller)
+    .rpc('fn_master_update_organization_status', { p_id: id, p_status: status });
+  if (updateError || updatedId !== id) {
+    throw new Error(updateError?.message || 'Não foi possível atualizar a situação da organização.');
   }
+
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const { data, error } = await supabaseAdmin
+    .from('organizations')
+    .select('id, slug, name, acronym, city, state, status, created_at')
+    .eq('id', id)
+    .single();
+  if (error || !data) throw new Error('A situação foi atualizada, mas não foi possível recarregar a organização.');
   return data;
 }
 
@@ -348,7 +353,8 @@ export async function updateAuthorizedCadOrganization(
     throw new Error(updateError?.message || 'Não foi possível atualizar os dados e condições comerciais da organização.');
   }
 
-  const { data, error } = await cadCaller
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const { data, error } = await supabaseAdmin
     .from('organizations')
     .select('id, slug, name, acronym, city, state, status, is_template, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, created_at')
     .eq('id', input.id)
