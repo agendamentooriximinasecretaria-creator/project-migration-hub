@@ -160,8 +160,6 @@ export function CaseFormPage() {
   const vinculacaoAtual = useRef(0);
   const { data: bairros = [] } = useNeighborhoods();
   const [bairroNovoConfirmado, setBairroNovoConfirmado] = useState<string | null>(null);
-  const bairroDigitado = (watch('neighborhood') ?? '').trim().toLocaleUpperCase('pt-BR');
-  const bairroJaCadastrado = bairros.some((bairro) => bairro.trim().toLocaleUpperCase('pt-BR') === bairroDigitado);
 
   /* busca de cidadão já cadastrado */
   const [buscaCidadao, setBuscaCidadao] = useState('');
@@ -209,6 +207,9 @@ export function CaseFormPage() {
       reception_id: '',
     },
   });
+
+  const bairroDigitado = (watch('neighborhood') ?? '').trim().toLocaleUpperCase('pt-BR');
+  const bairroJaCadastrado = bairros.some((bairro) => bairro.trim().toLocaleUpperCase('pt-BR') === bairroDigitado);
 
   useEffect(() => {
     if (existente) {
