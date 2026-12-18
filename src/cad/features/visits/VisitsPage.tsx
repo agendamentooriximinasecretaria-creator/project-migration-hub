@@ -4,12 +4,15 @@ import {
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
+  FileSpreadsheet,
   MapPin,
   Pencil,
+  Printer,
   Search,
   UserRound,
   XCircle,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   Badge,
   Button,
@@ -30,21 +33,40 @@ import { useAuth } from '@/cad/features/auth/AuthProvider';
 import {
   useAssignCase,
   useLookups,
+  useOrganization,
   useRegisterVisitResult,
   useTeam,
   useUpdateVisit,
   useVisits,
 } from '@/cad/features/hooks';
-import { RESULTS, RESULT_LABEL, VISIT_STATUSES } from '@/cad/lib/constants';
+import { RESULTS, RESULT_LABEL, VISIT_STATUS_LABEL, VISIT_STATUSES } from '@/cad/lib/constants';
+import { exportarOrdemVisitaPdf, exportarRoteiroVisitasExcel, exportarRoteiroVisitasPdf } from '@/cad/lib/export';
 import { cn, formatarCpf, formatarData, formatarDataHora, formatarTelefone, idade, hojeISO } from '@/cad/lib/utils';
 import type { Visit, VisitStatus } from '@/cad/lib/types';
 
+function deslocarDataISO(data: string, dias: number): string {
+  const valor = new Date(data + 'T12:00:00');
+  valor.setDate(valor.getDate() + dias);
+  return `${valor.getFullYear()}-${String(valor.getMonth() + 1).padStart(2, '0')}-${String(valor.getDate()).padStart(2, '0')}`;
+}
+
+function visitaAtrasadaHa48Horas(visita: Visit, agora = Date.now()): boolean {
+  if (!visita.scheduled_date || !['agendado', 'pendente', 'reagendado'].includes(visita.status)) return false;
+  const horario = visita.scheduled_time?.slice(0, 8) || '23:59:59';
+  const agendamento = new Date(visita.scheduled_date + 'T' + horario).getTime();
+  return Number.isFinite(agendamento) && agendamento <= agora - 48 * 60 * 60 * 1000;
+}
+
 export function VisitsPage() {
-  const { canWrite } = useAuth();
+  const { canWrite, sessao, perfil } = useAuth();
   const { data: equipe } = useTeam();
   const { data: resultados } = useLookups('result');
+  const { data: organizacao } = useOrganization();
   const [status, setStatus] = useState<VisitStatus | 'todos'>('todos');
   const [entrevistador, setEntrevistador] = useState('todos');
+  const [bairro, setBairro] = useState('todos');
+  const [dataInicio, setDataInicio] = useState('');
+  const [dataFim, setDataFim] = useState('');
   const [busca, setBusca] = useState('');
   const [resultadoAberto, setResultadoAberto] = useState<Visit | null>(null);
   const [atribuirAberto, setAtribuirAberto] = useState<Visit | null>(null);
@@ -54,38 +76,145 @@ export function VisitsPage() {
   const [pagina, setPagina] = useState(1);
   const POR_PAGINA = 30;
 
-  const { data: visitas, isLoading, isError, error } = useVisits({ status, interviewer_id: entrevistador, search: busca });
+  const { data: visitas, isLoading, isError, error } = useVisits({
+    status,
+    interviewer_id: entrevistador,
+    search: busca,
+    date_from: dataInicio || undefined,
+    date_to: dataFim || undefined,
+  });
   const atualizar = useUpdateVisit();
   const registrar = useRegisterVisitResult();
   const atribuir = useAssignCase();
 
   useEffect(() => {
     setPagina(1);
-  }, [status, entrevistador, busca]);
+  }, [status, entrevistador, busca, bairro, dataInicio, dataFim]);
 
   const opResultados = useMemo(
     () => (resultados?.length ? resultados.map((r) => ({ value: r.value, label: r.label })) : RESULTS.map((r) => ({ value: r.value, label: r.label }))),
     [resultados],
   );
 
-  const todas = visitas ?? [];
   const hoje = hojeISO();
-  const totalPaginas = Math.max(1, Math.ceil(todas.length / POR_PAGINA));
-  const visiveis = todas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
+  const todas = visitas ?? [];
+  const meuEntrevistador = useMemo(
+    () => (equipe ?? []).find((m) => m.profile_id === sessao?.user.id) ?? null,
+    [equipe, sessao?.user.id],
+  );
+  const bairros = useMemo(
+    () => Array.from(new Set(todas.map((v) => v.case_item?.address?.neighborhood?.trim()).filter((item): item is string => Boolean(item))))
+      .sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [todas],
+  );
+  const visitasFiltradas = useMemo(
+    () => bairro === 'todos'
+      ? todas
+      : todas.filter((v) => (v.case_item?.address?.neighborhood ?? '').trim().toLocaleLowerCase('pt-BR') === bairro.toLocaleLowerCase('pt-BR')),
+    [todas, bairro],
+  );
+  const totalPaginas = Math.max(1, Math.ceil(visitasFiltradas.length / POR_PAGINA));
+  const visiveis = visitasFiltradas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
 
   const contagens = useMemo(() => {
     const mapa = new Map<string, number>();
-    todas.forEach((v) => mapa.set(v.status, (mapa.get(v.status) ?? 0) + 1));
+    visitasFiltradas.forEach((v) => mapa.set(v.status, (mapa.get(v.status) ?? 0) + 1));
     return mapa;
-  }, [todas]);
+  }, [visitasFiltradas]);
 
-  const abertas = todas.filter((v) => v.status !== 'realizado' && v.status !== 'cancelado').length;
+  const abertas = visitasFiltradas.filter((v) => v.status !== 'realizado' && v.status !== 'cancelado').length;
+  const resumoResponsaveis = useMemo(() => {
+    const mapa = new Map<string, number>();
+    visitasFiltradas.forEach((v) => {
+      const nome = v.member?.full_name ?? 'Sem entrevistador';
+      mapa.set(nome, (mapa.get(nome) ?? 0) + 1);
+    });
+    return Array.from(mapa.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
+  }, [visitasFiltradas]);
+  const periodoExportacao = dataInicio && dataFim
+    ? dataInicio === dataFim ? formatarData(dataInicio) : `${formatarData(dataInicio)} a ${formatarData(dataFim)}`
+    : dataInicio ? `A partir de ${formatarData(dataInicio)}`
+    : dataFim ? `Até ${formatarData(dataFim)}`
+    : 'Todas as datas';
+  const contextoExportacao = {
+    organizacao: organizacao ?? perfil?.organization ?? null,
+    entrevistador: entrevistador === 'todos' ? 'Todos os responsáveis' : equipe?.find((m) => m.id === entrevistador)?.full_name ?? 'Entrevistador selecionado',
+    periodo: periodoExportacao,
+    bairro: bairro === 'todos' ? 'Todos os bairros' : bairro,
+    status: status === 'todos' ? 'Todos os status' : VISIT_STATUS_LABEL[status],
+    busca: busca.trim(),
+  };
+
+  const aplicarPeriodoRapido = (atalho: 'todos' | 'hoje' | 'amanha' | 'semana') => {
+    if (atalho === 'todos') {
+      setDataInicio('');
+      setDataFim('');
+      return;
+    }
+    if (atalho === 'hoje') {
+      setDataInicio(hoje);
+      setDataFim(hoje);
+      return;
+    }
+    if (atalho === 'amanha') {
+      const amanha = deslocarDataISO(hoje, 1);
+      setDataInicio(amanha);
+      setDataFim(amanha);
+      return;
+    }
+    const diaDaSemana = new Date(hoje + 'T12:00:00').getDay();
+    const inicioSemana = deslocarDataISO(hoje, -((diaDaSemana + 6) % 7));
+    setDataInicio(inicioSemana);
+    setDataFim(deslocarDataISO(inicioSemana, 6));
+  };
+
+  const aplicarMinhasVisitas = (hojeApenas = false) => {
+    if (!meuEntrevistador) {
+      toast.error('Seu usuário ainda não está vinculado a um entrevistador na equipe.');
+      return;
+    }
+    setEntrevistador(meuEntrevistador.id);
+    if (hojeApenas) {
+      setDataInicio(hoje);
+      setDataFim(hoje);
+    }
+  };
 
   return (
     <>
       <PageHeader
         titulo="Visitas domiciliares"
-        descricao="Lista única de visitas (ordens de serviço). Filtre o que interessa e registre o resultado em dois cliques."
+        descricao="Organize os roteiros de campo, localize endereços e registre o resultado das visitas."
+        acoes={
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={visitasFiltradas.length === 0}
+              onClick={() => void exportarRoteiroVisitasPdf(
+                `roteiro-visitas-${hoje}.pdf`,
+                visitasFiltradas,
+                contextoExportacao,
+              ).catch(() => toast.error('Não foi possível gerar o PDF do roteiro.'))}
+            >
+              <Printer className="h-4 w-4" /> PDF - Roteiro de Campo (Horizontal)
+            </Button>
+            <Button
+              size="sm"
+              disabled={visitasFiltradas.length === 0}
+              onClick={() => {
+                try {
+                  exportarRoteiroVisitasExcel(`roteiro-visitas-${hoje}.xlsx`, visitasFiltradas, contextoExportacao);
+                  toast.success('Planilha de visitas gerada.');
+                } catch {
+                  toast.error('Não foi possível gerar a planilha Excel.');
+                }
+              }}
+            >
+              <FileSpreadsheet className="h-4 w-4" /> Excel (.xlsx)
+            </Button>
+          </>
+        }
       />
 
       {/* O que precisa da sua atenção agora */}
@@ -96,7 +225,7 @@ export function VisitsPage() {
           onClick={() => setStatus('todos')}
         >
           <span className="text-xs font-medium opacity-80">Todas</span>
-          <span className="text-xl font-bold tabular-nums">{todas.length}</span>
+          <span className="text-xl font-bold tabular-nums">{visitasFiltradas.length}</span>
         </Button>
         <Button
           variant={status === 'agendado' || status === 'pendente' || status === 'reagendado' ? 'default' : 'outline'}
@@ -127,7 +256,7 @@ export function VisitsPage() {
       </div>
 
       <Card className="mb-4">
-        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cidadão ou protocolo…" className="pl-9" aria-label="Buscar visitas" />
@@ -147,6 +276,43 @@ export function VisitsPage() {
               ...(equipe ?? []).map((m) => ({ value: m.id, label: m.full_name })),
             ]}
           />
+          <Select
+            aria-label="Filtrar por bairro"
+            value={bairro}
+            onValueChange={setBairro}
+            options={[
+              { value: 'todos', label: 'Todos os bairros' },
+              ...bairros.map((item) => ({ value: item, label: item })),
+            ]}
+          />
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-4">
+            <span className="text-xs font-medium text-muted-foreground">Período rápido:</span>
+            <Button size="sm" variant={!dataInicio && !dataFim ? 'default' : 'outline'} onClick={() => aplicarPeriodoRapido('todos')}>Todas</Button>
+            <Button size="sm" variant={dataInicio === hoje && dataFim === hoje ? 'default' : 'outline'} onClick={() => aplicarPeriodoRapido('hoje')}>Hoje</Button>
+            <Button size="sm" variant={dataInicio === deslocarDataISO(hoje, 1) && dataFim === deslocarDataISO(hoje, 1) ? 'default' : 'outline'} onClick={() => aplicarPeriodoRapido('amanha')}>Amanhã</Button>
+            <Button size="sm" variant="outline" onClick={() => aplicarPeriodoRapido('semana')}>Esta semana</Button>
+            <Button size="sm" variant="secondary" disabled={!meuEntrevistador} onClick={() => aplicarMinhasVisitas(false)}>Minhas visitas</Button>
+            <Button size="sm" variant="secondary" disabled={!meuEntrevistador} onClick={() => aplicarMinhasVisitas(true)}>Minhas visitas de hoje</Button>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="visitas-data-inicio">Data inicial</Label>
+            <Input id="visitas-data-inicio" type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} aria-label="Data inicial das visitas" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="visitas-data-fim">Data final</Label>
+            <Input id="visitas-data-fim" type="date" min={dataInicio || undefined} value={dataFim} onChange={(e) => setDataFim(e.target.value)} aria-label="Data final das visitas" />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="mb-4">
+        <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm font-semibold">{visitasFiltradas.length} visita(s) no filtro atual</p>
+          <div className="flex flex-wrap gap-2">
+            {resumoResponsaveis.length
+              ? resumoResponsaveis.map(([nome, total]) => <Badge key={nome} className="text-xs">{nome}: {total}</Badge>)
+              : <span className="text-xs text-muted-foreground">Sem visitas por responsável neste filtro.</span>}
+          </div>
         </CardContent>
       </Card>
 
@@ -155,7 +321,7 @@ export function VisitsPage() {
           <p className="p-6 text-sm text-rose-700">{(error as Error).message}</p>
         ) : isLoading ? (
           <ListaSkeleton linhas={7} />
-        ) : todas.length === 0 ? (
+        ) : visitasFiltradas.length === 0 ? (
           <EmptyState
             icone={<ClipboardCheck className="h-5 w-5" />}
             titulo="Nenhuma visita encontrada"
@@ -166,8 +332,7 @@ export function VisitsPage() {
             <div className="divide-y divide-border">
               {visiveis.map((v) => {
                 const semResponsavel = !v.interviewer_id;
-                const atrasada = Boolean(v.scheduled_date && v.scheduled_date < hoje)
-                  && (v.status === 'pendente' || v.status === 'reagendado');
+                const atrasada = visitaAtrasadaHa48Horas(v);
                 const endereco = v.case_item?.address;
                 const cidadao = v.case_item?.citizen;
                 return (
@@ -179,7 +344,7 @@ export function VisitsPage() {
                             {cidadao?.full_name ?? 'Cidadão'}
                           </Link>
                           <VisitStatusBadge status={v.status} />
-                          {atrasada ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
+                          {atrasada ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Atrasada há mais de 48h</Badge> : null}
                           {semResponsavel && v.status !== 'realizado' ? (
                             <Badge className="bg-amber-50 text-amber-700 ring-amber-200">
                               <UserRound className="mr-0.5 h-3 w-3" /> Sem entrevistador
@@ -193,13 +358,13 @@ export function VisitsPage() {
                         <p className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
                             <UserRound className="h-3 w-3" />
-                            {formatarCpf(cidadao?.cpf)} · {formatarTelefone(cidadao?.mobile)}
+                            {formatarCpf(cidadao?.cpf)} · {formatarTelefone(cidadao?.mobile || cidadao?.phone)}
                             {idade(cidadao?.birth_date) ? ` · ${idade(cidadao?.birth_date)} anos` : ''}
                           </span>
                           {endereco ? (
                             <span className="inline-flex items-center gap-1">
                               <MapPin className="h-3 w-3" />
-                              {[endereco.street_type, endereco.street, endereco.number, endereco.neighborhood].filter(Boolean).join(', ') || 'Sem endereço'}
+                              {[endereco.street_type, endereco.street, endereco.number ? 'Nº ' + endereco.number : '', endereco.neighborhood, endereco.complement].filter(Boolean).join(', ') || 'Sem endereço'}
                             </span>
                           ) : null}
                         </p>
@@ -213,8 +378,18 @@ export function VisitsPage() {
                           </p>
                         ) : null}
                       </div>
-                      {canWrite ? (
-                        <div className="flex flex-wrap gap-2 sm:justify-end">
+                      <div className="flex flex-wrap gap-2 sm:justify-end">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void exportarOrdemVisitaPdf(v, {
+                            ...contextoExportacao,
+                            entrevistador: v.member?.full_name ?? 'Não atribuído',
+                          }).catch(() => toast.error('Não foi possível gerar a ordem de visita.'))}
+                        >
+                          <Printer className="h-3.5 w-3.5" /> Ordem de visita
+                        </Button>
+                        {canWrite ? <>
                           {v.status !== 'realizado' && v.status !== 'cancelado' ? (
                             <>
                               <Button size="sm" onClick={() => {
@@ -254,14 +429,14 @@ export function VisitsPage() {
                               <ClipboardList className="h-3.5 w-3.5" /> Ver / corrigir resultado
                             </Button>
                           )}
-                        </div>
-                      ) : null}
+                        </> : null}
+                      </div>
                     </div>
                   </div>
                 );
               })}
             </div>
-            <Paginacao pagina={pagina} totalPaginas={totalPaginas} total={todas.length} aoMudar={setPagina} />
+            <Paginacao pagina={pagina} totalPaginas={totalPaginas} total={visitasFiltradas.length} aoMudar={setPagina} />
           </>
         )}
       </Card>
@@ -276,7 +451,7 @@ export function VisitsPage() {
           <div className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
             {resultadoAberto?.case_item?.protocol} · Agendada para {formatarData(resultadoAberto?.scheduled_date ?? null)}
             {resultadoAberto?.scheduled_time ? ` às ${resultadoAberto.scheduled_time}` : ''}
-            {resultadoAberto?.case_item?.address ? ` · ${[resultadoAberto.case_item.address.street, resultadoAberto.case_item.address.neighborhood].filter(Boolean).join(', ')}` : ''}
+            {resultadoAberto?.case_item?.address ? ` · ${[resultadoAberto.case_item.address.street_type, resultadoAberto.case_item.address.street, resultadoAberto.case_item.address.number, resultadoAberto.case_item.address.neighborhood, resultadoAberto.case_item.address.complement].filter(Boolean).join(', ')}` : ''}
           </div>
           <div className="space-y-1.5">
             <Label>Resultado *</Label>
