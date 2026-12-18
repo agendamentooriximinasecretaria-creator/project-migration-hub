@@ -1,6 +1,6 @@
 # CADvisita.app — contrato de schema SaaS multi-organização
 
-> **Estado:** especificação para aplicação pelo fluxo de banco gerenciado do projeto. Nenhuma migration foi criada ou executada neste trabalho. O `AGENTS.md` reserva alterações em `supabase/migrations/` e `drizzle/` ao Lovable.
+> **Estado em 18/12/2026:** esquema SaaS aplicado ao Supabase externo. As 18 migrations `cadvisita_saas_01` a `cadvisita_saas_18` foram recuperadas do campo `statements` do histórico remoto e restauradas em `supabase/migrations/` com as versões originais. As duas migrations iniciais e a migration `20261218141513_cadvisita_master_mfa_and_audited_user_provisioning.sql` também estão versionadas. Confira `docs/REMOTE_MIGRATION_HISTORY.md`. Não reaplique migrations ao projeto já existente; compare a lista remota antes de qualquer `db push`.
 
 ## 1. Compatibilidade e preservação
 

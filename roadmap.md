@@ -12,11 +12,11 @@
 
 ## Pendências adicionais para liberação (18/12/2026)
 
-- [ ] Reconciliar as 20 entradas de migrations do banco remoto com os arquivos SQL versionados no repositório.
-- [ ] Corrigir a atribuição do ator nos logs de auditoria do provisionamento feito por credencial de serviço, mediante procedimento seguro no banco e aprovação específica.
+- [x] Recuperar as 18 migrations SaaS originais do histórico remoto, preservando versões e conteúdo SQL; validar o conjunto com as duas migrations iniciais e a migration MFA atual.
+- [x] Provisionar usuários e primeiros administradores por RPC validada sob a sessão autenticada para preservar `auth.uid()` no log de auditoria.
 - [ ] Configurar e validar SMTP próprio, convite e recuperação de senha.
 - [ ] Confirmar Site URL e Redirect URLs do Auth para o domínio de produção.
-- [ ] Habilitar e exigir MFA para o Super Admin.
+- [x] Exigir AAL2 no banco para autorizar o Super Admin e implementar inscrição/verificação TOTP no Painel Master. Falta o titular concluir o primeiro acesso e cadastrar/verificar seu fator.
 - [ ] Definir backup externo, retenção e teste de restauração.
 - [ ] Homologar isolamento A/B, suspensão, sincronização offline, PDF e Excel com usuários reais de teste.
 - [ ] Publicar em domínio final e validar instalação e uso offline no dispositivo-alvo.
@@ -25,3 +25,15 @@
 - [ ] Formalizar retenção e acesso aos dados pessoais mantidos em cache offline e auditoria.
 
 Consulte `docs/RELEASE_READINESS.md` para evidências e critérios de conclusão.
+
+
+## Estado de segurança atualizado (18/12/2026)
+
+- [x] A autorização global do Master exige JWT AAL2.
+- [x] O Painel Master cadastra/verifica TOTP antes de liberar a área.
+- [x] O provisionamento de usuários valida identidade Auth, papel e tenant na RPC protegida e registra a ação sob a sessão autenticada.
+- [x] O cache de consultas é apagado no logout e quando a conta/organização deixa de estar ativa; a sessão é revalidada ao retomar/reconectar e a cada minuto.
+- [ ] Fila offline não sincronizada permanece local para evitar perda; definir retenção e descarte para dispositivos compartilhados.
+- [ ] Titular do Master confirmar o convite, concluir primeiro login e cadastrar/verificar TOTP.
+
+Consulte `docs/REMOTE_MIGRATION_HISTORY.md` e `docs/RELEASE_READINESS.md`.
