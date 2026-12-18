@@ -27,6 +27,12 @@ export type OrganizationRow = {
   state: string | null;
   status: 'active' | 'suspended';
   is_template: boolean;
+  plan_name: string;
+  monthly_fee: number;
+  billing_cycle: 'monthly' | 'annual' | 'exempt';
+  due_day: number | null;
+  max_users: number;
+  contract_notes: string | null;
   created_at: string;
 };
 
