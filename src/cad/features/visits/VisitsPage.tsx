@@ -64,7 +64,9 @@ export function VisitsPage() {
   const { canWrite, canManage, sessao, perfil } = useAuth();
   const { data: equipe } = useTeam();
   const { data: resultados } = useLookups('result');
+  const { data: modeloWhatsAppConfig } = useLookups('config_whatsapp', false);
   const { data: organizacao } = useOrganization();
+  const modeloWhatsApp = modeloWhatsAppConfig?.find((item) => item.label === 'modelo_padrao' && item.active)?.value;
   const { data: bairrosCadastrados = [] } = useNeighborhoods();
   const [status, setStatus] = useState<VisitStatus | 'todos'>('todos');
   const [entrevistador, setEntrevistador] = useState('todos');
@@ -408,7 +410,16 @@ export function VisitsPage() {
                         ) : null}
                       </div>
                       <div className="flex flex-wrap gap-2 sm:justify-end">
-                        <AvisarAgendamentoLink nome={cidadao?.full_name} celular={cidadao?.mobile} data={v.scheduled_date} horario={v.scheduled_time} status={v.status} />
+                        <AvisarAgendamentoLink
+                          nome={cidadao?.full_name}
+                          celular={cidadao?.mobile}
+                          data={v.scheduled_date}
+                          horario={v.scheduled_time}
+                          status={v.status}
+                          modelo={modeloWhatsApp}
+                          protocolo={v.case_item?.protocol}
+                          orgao={organizacao?.name ?? perfil?.organization?.name}
+                        />
                         <Button
                           variant="outline"
                           size="sm"
