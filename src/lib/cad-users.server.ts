@@ -19,17 +19,15 @@ export async function createAuthorizedCadUser(data: CadUserInput, caller: Supaba
 
   // Early check prevents unnecessary Auth users. The database also enforces the
   // cap transactionally during provisioning to close concurrent-request races.
-  const [{ count, error: countError }, { data: organization, error: planError }] = await Promise.all([
+  const [{ count, error: countError }, { data: commercial, error: planError }] = await Promise.all([
     cadCaller.from('profiles')
       .select('id', { count: 'exact', head: true })
       .eq('organization_id', organizationId)
       .eq('active', true),
-    cadCaller.from('organizations')
-      .select('max_users, plan_name')
-      .eq('id', organizationId)
-      .single(),
+    cadCaller.rpc('fn_admin_current_org_commercial'),
   ]);
 
+  const organization = commercial?.[0];
   if (countError) throw new Error('Não foi possível conferir o consumo de licenças desta prefeitura.');
   if (planError || !organization) throw new Error('Não foi possível carregar o limite contratado para esta prefeitura.');
 
