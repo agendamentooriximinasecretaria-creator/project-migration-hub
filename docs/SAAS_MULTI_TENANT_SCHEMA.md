@@ -179,11 +179,11 @@ O painel mostra os indicadores globais e o resumo de usuários, cidadãos, casos
 
 18. `cadvisita_saas_18_harden_profile_notification_and_legacy_scope` — reforça o trigger de proteção de perfis para impedir alteração do UUID e mudanças administrativas de acesso pelo próprio usuário; restringe privilégios de UPDATE por coluna em `profiles` e `user_roles`; limita UPDATE de notificações ao campo `read_at`, preservando a leitura própria e a gestão da própria organização; e altera a unicidade do identificador legado de casos para ser composta por organização + tipo de caso + identificador legado.
 
-A migration foi aplicada com sucesso no projeto Supabase VISITA. A verificação posterior deve confirmar as permissões efetivas e a policy `notifications_update`. O teste de isolamento A/B com usuários reais ainda depende do provisionamento dos usuários de homologação; não foi criado nenhum município nem usuário de produção nesta etapa.
+A migration foi aplicada com sucesso no projeto Supabase VISITA. A verificação confirmou que `profiles.id` e `profiles.organization_id` não aceitam UPDATE por authenticated; `user_roles.user_id` não aceita UPDATE; notificações permitem atualizar `read_at`, mas não seu conteúdo. A policy `notifications_update` preserva apenas o escopo da própria organização. O teste A/B foi executado com duas organizações e dois usuários temporários dentro de uma transação revertida: o usuário A visualizou somente o próprio cidadão, perfil e notificações, e não visualizou os registros do tenant B. Nenhum dado de teste permaneceu no banco.
 
 ## 15. Bootstrap inicial do Master Global
 
-O primeiro Super Admin permanece uma operação administrativa controlada. Não existe rota pública, formulário de autoelevação ou parâmetro de cliente que atribua esse papel. Antes de liberar o painel:
+O bootstrap inicial agora está registrado no banco: existe exatamente uma conta Super Admin, com perfil ativo, sem organização e vinculada a uma conta Auth. A função `fn_is_super_admin()` reconheceu essa sessão simulada de forma positiva, e `fn_current_org()` retornou NULL para ela. Isso valida o estado do banco e a regra de autorização, mas não substitui o teste de login com as credenciais do titular. Não existe rota pública, formulário de autoelevação ou parâmetro de cliente que atribua esse papel. Para validar o acesso:
 1. Criar/confirmar a conta de Auth da pessoa autorizada.
 2. Conferir o UUID diretamente em `auth.users`.
 3. Confirmar que o perfil está inativo, sem organização e sem papel.
