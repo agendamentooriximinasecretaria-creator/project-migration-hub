@@ -291,11 +291,11 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                         {canManage ? (
                           <div className="min-w-[180px]">
                             <Select
-                              value={c.assigned_to ?? ''}
-                              onValueChange={(memberId) => atribuirMut.mutate({ id: c.id, memberId: memberId || null })}
+                              value={c.assigned_to ?? '__sem_entrevistador__'}
+                              onValueChange={(memberId) => atribuirMut.mutate({ id: c.id, memberId: memberId === '__sem_entrevistador__' ? null : memberId })}
                               disabled={atribuirMut.isPending || Boolean(c.deleted_at)}
                               options={[
-                                { value: '', label: 'Sem entrevistador' },
+                                { value: '__sem_entrevistador__', label: 'Sem entrevistador' },
                                 ...(equipe ?? []).filter((m) => m.active).map((m) => ({ value: m.id, label: m.full_name })),
                               ]}
                             />
@@ -370,11 +370,11 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                   {canManage && !c.deleted_at ? (
                     <div className="mt-2 max-w-xs">
                       <Select
-                        value={c.assigned_to ?? ''}
-                        onValueChange={(memberId) => atribuirMut.mutate({ id: c.id, memberId: memberId || null })}
+                        value={c.assigned_to ?? '__sem_entrevistador__'}
+                        onValueChange={(memberId) => atribuirMut.mutate({ id: c.id, memberId: memberId === '__sem_entrevistador__' ? null : memberId })}
                         disabled={atribuirMut.isPending}
                         options={[
-                          { value: '', label: 'Sem entrevistador' },
+                          { value: '__sem_entrevistador__', label: 'Sem entrevistador' },
                           ...(equipe ?? []).filter((m) => m.active).map((m) => ({ value: m.id, label: m.full_name })),
                         ]}
                       />
