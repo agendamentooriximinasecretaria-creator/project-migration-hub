@@ -193,3 +193,8 @@ Próximas verificações do titular da conta:
 5. Guardar as credenciais fora do repositório e habilitar MFA no provedor de identidade quando disponível.
 
 Não inserir senha, token, service-role key, UUID inventado ou dado pessoal de administrador em commit, log ou arquivo de configuração versionado.
+
+
+## 16. Validação automatizada do repositório
+
+A execução do CI em 18/12/2026 confirmou que o TypeScript compila e os 20 testes unitários existentes passam após corrigir o mock de sessão/organização do teste de edição de cidadão. O lint global do repositório permanece com milhares de avisos de formatação Prettier preexistentes, distribuídos em arquivos fora do escopo desta etapa; por isso, ele não é usado como gate desta preparação para evitar uma reformatação ampla e arriscada. O CI mantém TypeScript, testes unitários e build de produção como verificações obrigatórias. O resultado do build da última execução ainda deve ser confirmado.
