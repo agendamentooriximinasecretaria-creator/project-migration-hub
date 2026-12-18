@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate, useParams, useSearchParams } from '@/lib/cad-navigation';
@@ -24,9 +25,11 @@ import {
   Textarea,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
+import * as api from '@/cad/features/api';
 import {
   useCase,
   useCitizens,
+  useNeighborhoods,
   useCreateCase,
   useFindDuplicates,
   useLookups,
@@ -152,6 +155,9 @@ export function CaseFormPage() {
   const duplicidade = useFindDuplicates();
   const [duplicatas, setDuplicatas] = useState<DuplicateMatch[]>([]);
   const [analisou, setAnalisou] = useState(false);
+  const [enderecoCarregado, setEnderecoCarregado] = useState(false);
+  const vinculacaoAtual = useRef(0);
+  const { data: bairros = [] } = useNeighborhoods();
 
   /* busca de cidadão já cadastrado */
   const [buscaCidadao, setBuscaCidadao] = useState('');
@@ -204,6 +210,7 @@ export function CaseFormPage() {
     if (existente) {
       reset(paraInput(paraFormValues(existente, tipoQuery)));
       setCidadaoVinculado(existente.citizen ?? null);
+      setEnderecoCarregado(Boolean(existente.address));
     }
   }, [existente, reset, tipoQuery]);
 
@@ -225,8 +232,10 @@ export function CaseFormPage() {
     ? lookupHorario.map((l) => ({ value: l.value, label: l.label }))
     : ['08:00', '09:00', '10:00', '14:00', '15:00'].map((h) => ({ value: h, label: h }));
 
-  function vincularCidadao(cidad: Citizen) {
+  async function vincularCidadao(cidad: Citizen) {
+    const token = ++vinculacaoAtual.current;
     setCidadaoVinculado(cidad);
+    setEnderecoCarregado(false);
     setBuscaCidadao('');
     setBuscaCidadaoAplicada('');
     setValue('full_name', cidad.full_name, { shouldValidate: true });
@@ -234,19 +243,43 @@ export function CaseFormPage() {
     setValue('nis', cidad.nis ?? '');
     setValue('birth_date', cidad.birth_date ?? '');
     setValue('mobile', cidad.mobile ? mascaraTelefone(cidad.mobile) : '');
-    setValue('phone', cidad.phone ?? '');
+    setValue('phone', cidad.phone ? mascaraTelefone(cidad.phone) : '');
+    setValue('street_type', '');
+    setValue('street', '');
+    setValue('number', '');
+    setValue('complement', '');
+    setValue('neighborhood', '');
     setDuplicatas([]);
     setAnalisou(false);
+    try {
+      const endereco = await api.getCitizenCurrentAddress(cidad.id);
+      if (token !== vinculacaoAtual.current || !endereco) return;
+      setValue('street_type', endereco.street_type ?? '');
+      setValue('street', endereco.street ?? '');
+      setValue('number', endereco.number ?? '');
+      setValue('complement', endereco.complement ?? '');
+      setValue('neighborhood', endereco.neighborhood ?? '');
+      setEnderecoCarregado(true);
+    } catch {
+      if (token === vinculacaoAtual.current) toast.warning('Não foi possível carregar o endereço automaticamente. Confira o endereço antes de salvar.');
+    }
   }
 
   function iniciarNovoCidadao() {
+    vinculacaoAtual.current += 1;
     setCidadaoVinculado(null);
+    setEnderecoCarregado(false);
     setValue('full_name', '');
     setValue('cpf', '');
     setValue('nis', '');
     setValue('birth_date', '');
     setValue('mobile', '');
     setValue('phone', '');
+    setValue('street_type', '');
+    setValue('street', '');
+    setValue('number', '');
+    setValue('complement', '');
+    setValue('neighborhood', '');
   }
 
   async function verificarDuplicidade() {
@@ -453,18 +486,19 @@ export function CaseFormPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="mobile">Celular</Label>
+                <Label htmlFor="mobile">Celular / WhatsApp principal</Label>
                 <Input
                   id="mobile"
                   inputMode="tel"
-                  placeholder="(93) 90000-0000"
+                  placeholder="(99) 99999-9999"
                   {...register('mobile')}
                   onChange={(e) => setValue('mobile', mascaraTelefone(e.target.value))}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="phone">Telefone</Label>
-                <Input id="phone" {...register('phone')} />
+                <Label htmlFor="phone">Telefone de recado / Parente / Vizinho</Label>
+                <Input id="phone" inputMode="tel" placeholder="(99) 99999-9999" {...register('phone')} onChange={(e) => setValue('phone', mascaraTelefone(e.target.value))} />
+                <p className="text-xs text-muted-foreground">Importante para localização caso o celular principal esteja desligado.</p>
               </div>
             </div>
 
@@ -499,8 +533,10 @@ export function CaseFormPage() {
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
-              <Label htmlFor="neighborhood">Bairro</Label>
-              <Input id="neighborhood" {...register('neighborhood')} onChange={(e) => setValue('neighborhood', e.target.value.toUpperCase())} />
+              <Label htmlFor="neighborhood">Bairro / comunidade / ramal</Label>
+               <Input id="neighborhood" list="lista-bairros" {...register('neighborhood')} onChange={(e) => setValue('neighborhood', e.target.value.toUpperCase())} />
+               <datalist id="lista-bairros">{bairros.map((bairro) => <option key={bairro} value={bairro} />)}</datalist>
+               <p className="text-xs text-muted-foreground">Selecione uma sugestão ou digite um novo bairro ou ramal. O novo nome ficará disponível para a equipe deste município após salvar.</p>
             </div>
             <div className="space-y-1.5">
               <Label>Tipo de logradouro</Label>
@@ -521,8 +557,10 @@ export function CaseFormPage() {
               <Input id="number" {...register('number')} placeholder="Nº ou S/N" />
             </div>
             <div className="space-y-1.5 lg:col-span-3">
-              <Label htmlFor="complement">Complemento</Label>
-              <Input id="complement" {...register('complement')} placeholder="Ex.: casa de alvenaria amarela, ao lado do mercadinho" />
+              <Label htmlFor="complement">Complemento / Ponto de referência</Label>
+               <Input id="complement" {...register('complement')} placeholder="Ex.: Casa amarela ao lado da igreja, Ramal do km 5, S/N" />
+               <p className="text-xs text-muted-foreground">Informe uma referência que ajude o entrevistador a localizar a residência.</p>
+               {enderecoCarregado ? <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200 sm:col-span-2 lg:col-span-4">Endereço anterior carregado automaticamente. Altere apenas se a família tiver mudado de casa.</p> : null}
             </div>
           </CardContent>
         </Card>

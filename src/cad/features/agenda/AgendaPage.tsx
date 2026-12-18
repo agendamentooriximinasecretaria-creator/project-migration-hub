@@ -28,17 +28,19 @@ import {
   Textarea,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
+import { AbrirMapaLink, AvisarAgendamentoLink } from '@/cad/components/QuickActions';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import {
   useAppointments,
   useCases,
   useCreateAppointment,
   useLookups,
+  useNeighborhoods,
   useTeam,
   useUpdateAppointment,
 } from '@/cad/features/hooks';
 import { APPOINTMENT_STATUS_LABEL, CASE_TYPES, CASE_TYPE_LABEL } from '@/cad/lib/constants';
-import { cn, formatarCpf, formatarData, hojeISO } from '@/cad/lib/utils';
+import { cn, formatarCpf, formatarData, formatarTelefone, hojeISO } from '@/cad/lib/utils';
 import type { Appointment, CaseType, ServiceCase } from '@/cad/lib/types';
 
 const AMANHA = () => {
@@ -53,8 +55,10 @@ export function AgendaPage() {
   const { data: equipe } = useTeam();
   const { data: horarios } = useLookups('appointment_time');
   const { data: casos } = useCases({ page_size: 500, include_deleted: false, case_type: 'todos' });
+  const { data: bairros = [] } = useNeighborhoods();
   const [data, setData] = useState<string>(hojeISO());
   const [entrevistador, setEntrevistador] = useState('todos');
+  const [bairro, setBairro] = useState('todos');
   const [busca, setBusca] = useState('');
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [novoAberto, setNovoAberto] = useState(false);
@@ -69,6 +73,7 @@ export function AgendaPage() {
     date: data || undefined,
     interviewer_id: entrevistador,
     search: buscaAplicada,
+    neighborhood: bairro === 'todos' ? undefined : bairro,
   });
   const criar = useCreateAppointment();
   const atualizar = useUpdateAppointment();
@@ -185,7 +190,7 @@ export function AgendaPage() {
       />
 
       <Card className="mb-4">
-        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cidadão ou protocolo…" className="pl-9" aria-label="Buscar agendamentos" />
@@ -200,6 +205,12 @@ export function AgendaPage() {
               { value: 'abertos', label: 'Apenas em aberto (sem responsável)' },
               ...opcoesEntrevistadores,
             ]}
+          />
+          <Select
+            aria-label="Filtrar por bairro"
+            value={bairro}
+            onValueChange={setBairro}
+            options={[{ value: 'todos', label: 'Todos os bairros' }, ...bairros.map((item) => ({ value: item, label: item }))]}
           />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => setData(hojeISO())}>Hoje</Button>
@@ -273,14 +284,20 @@ export function AgendaPage() {
                             {a.case_item?.protocol} · {a.member?.full_name ?? 'Sem responsável — qualquer entrevistador pode registrar'}
                           </p>
                           {a.case_item?.address ? (
-                            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                              <MapPin className="h-3 w-3" />
-                              {[a.case_item.address.street_type, a.case_item.address.street, a.case_item.address.number, a.case_item.address.neighborhood].filter(Boolean).join(', ')}
-                            </p>
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              <p className="flex items-center gap-1"><MapPin className="h-3 w-3" />
+                                {[a.case_item.address.street_type, a.case_item.address.street, a.case_item.address.number, a.case_item.address.neighborhood].filter(Boolean).join(', ')}
+                              </p>
+                              {a.case_item.address.complement ? <p className="mt-0.5 font-semibold text-amber-700 dark:text-amber-300">Ponto de referência: {a.case_item.address.complement}</p> : null}
+                              <AbrirMapaLink endereco={a.case_item.address} />
+                            </div>
                           ) : null}
+                          {a.case_item?.citizen?.mobile ? <p className="mt-0.5 text-xs text-muted-foreground">Celular / WhatsApp principal: {formatarTelefone(a.case_item.citizen.mobile)}</p> : null}
+                          {a.case_item?.citizen?.phone ? <p className="text-xs text-muted-foreground">Telefone de recado: {formatarTelefone(a.case_item.citizen.phone)}</p> : null}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                        <AvisarAgendamentoLink nome={a.case_item?.citizen?.full_name} celular={a.case_item?.citizen?.mobile} data={a.scheduled_date} horario={a.scheduled_time} status={a.status} />
                         <Badge
                           className={cn(
                             a.status === 'realizado' && 'bg-emerald-50 text-emerald-700 ring-emerald-200',

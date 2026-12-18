@@ -545,9 +545,15 @@ export async function updateTeamMember(id: string, dados: Partial<Pick<TeamMembe
 /* ------------------------------------------------------------ agendamentos - */
 
 const JOIN_APPT =
-  '*, case_item:service_cases!appointments_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, mobile), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name)), member:team_members!appointments_assigned_to_fkey(id, full_name)';
+  '*, case_item:service_cases!appointments_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, mobile, phone), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name)), member:team_members!appointments_assigned_to_fkey(id, full_name)';
 
-export async function listAppointments(filters: { date?: string | undefined; interviewer_id?: string | undefined; search?: string | undefined; abertos?: boolean  | undefined} = {}): Promise<Appointment[]> {
+export async function listAppointments(filters: {
+  date?: string | undefined;
+  interviewer_id?: string | undefined;
+  search?: string | undefined;
+  abertos?: boolean | undefined;
+  neighborhood?: string | undefined;
+} = {}): Promise<Appointment[]> {
   if (modoDemo) return demo.demoListAppointments(filters);
   const sb = exigirSupabase();
   let consulta = sb.from('appointments').select(JOIN_APPT);
@@ -555,15 +561,21 @@ export async function listAppointments(filters: { date?: string | undefined; int
   if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('assigned_to', filters.interviewer_id);
   const { data, error } = await consulta.order('scheduled_date').order('scheduled_time');
   if (error) throw new Error(error.message);
-  let itens = (data ?? []) as unknown as Appointment[];
-  if (filters.abertos) {
-    itens = itens.filter((a) => a.status === 'agendado' || a.status === 'reagendado');
+  const registros = (data ?? []) as unknown as Appointment[];
+  const idsCidadaos = Array.from(new Set(registros.flatMap((item) => item.case_item?.citizen_id ? [item.case_item.citizen_id] : [])));
+  const enderecos = await enderecosAtuaisPorCidadaos(idsCidadaos);
+  let itens = registros.map((item) => ({
+    ...item,
+    case_item: item.case_item ? { ...item.case_item, address: enderecos.get(item.case_item.citizen_id) ?? null } : null,
+  })) as Appointment[];
+  if (filters.abertos) itens = itens.filter((a) => a.status === 'agendado' || a.status === 'reagendado');
+  if (filters.neighborhood?.trim()) {
+    const bairro = filters.neighborhood.trim().toLocaleLowerCase('pt-BR');
+    itens = itens.filter((a) => (a.case_item?.address?.neighborhood ?? '').trim().toLocaleLowerCase('pt-BR') === bairro);
   }
   if (filters.search?.trim()) {
-    const termo = filters.search.trim().toLowerCase();
-    itens = itens.filter((a) =>
-      `${a.case_item?.citizen?.full_name ?? ''} ${a.case_item?.protocol ?? ''}`.toLowerCase().includes(termo),
-    );
+    const termo = filters.search.trim().toLocaleLowerCase('pt-BR');
+    itens = itens.filter((a) => `${a.case_item?.citizen?.full_name ?? ''} ${a.case_item?.protocol ?? ''}`.toLocaleLowerCase('pt-BR').includes(termo));
   }
   return itens;
 }

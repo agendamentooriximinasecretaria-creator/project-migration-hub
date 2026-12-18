@@ -17,7 +17,7 @@ import {
 import { PageHeader } from '@/cad/components/PageHeader';
 import { SituationBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
-import { useCases, useDeleteCase, useReferenceYears, useRestoreCase, useTeam } from '@/cad/features/hooks';
+import { useCases, useDeleteCase, useNeighborhoods, useReferenceYears, useRestoreCase, useTeam } from '@/cad/features/hooks';
 import { CASE_TYPE_LABEL, RESULT_LABEL, SITUATIONS, VISIT_STATUSES } from '@/cad/lib/constants';
 import { cn, formatarCpf, formatarData, formatarTelefone, hojeISO } from '@/cad/lib/utils';
 import { exportarCsv, exportarExcel } from '@/cad/lib/export';
@@ -30,12 +30,14 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
   const navegar = useNavigate();
   const { data: equipe } = useTeam();
   const { data: anos } = useReferenceYears();
+  const { data: bairros = [] } = useNeighborhoods();
 
   const [busca, setBusca] = useState('');
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [status, setStatus] = useState<VisitStatus | 'todos'>('todos');
   const [situacao, setSituacao] = useState<Situation | 'todos'>('todos');
   const [entrevistador, setEntrevistador] = useState('todos');
+  const [bairro, setBairro] = useState('todos');
   const [ano, setAno] = useState<string>('todos');
   const [mes, setMes] = useState<string>('todos');
   const [incluirExcluidos, setIncluirExcluidos] = useState(false);
@@ -61,13 +63,14 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
       visit_status: status,
       situation: situacao,
       interviewer_id: entrevistador,
+      neighborhood: bairro,
       year: ano === 'todos' ? 'todos' : Number(ano),
       month: mes === 'todos' ? 'todos' : Number(mes),
       include_deleted: incluirExcluidos,
       page: pagina,
       page_size: 20,
     }),
-    [buscaAplicada, tipo, status, situacao, entrevistador, ano, mes, incluirExcluidos, pagina],
+    [buscaAplicada, tipo, status, situacao, entrevistador, bairro, ano, mes, incluirExcluidos, pagina],
   );
 
   const { data, isLoading, isError, error, isFetching } = useCases(filtros);
@@ -86,6 +89,7 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
     setStatus('todos');
     setSituacao('todos');
     setEntrevistador('todos');
+    setBairro('todos');
     setAno('todos');
     setMes('todos');
     setIncluirExcluidos(false);
@@ -99,9 +103,11 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
       Cidadão: c.citizen?.full_name ?? '',
       CPF: formatarCpf(c.citizen?.cpf),
       NIS: c.citizen?.nis ?? '',
-      Celular: formatarTelefone(c.citizen?.mobile),
+      'Celular / WhatsApp principal': formatarTelefone(c.citizen?.mobile),
+      'Telefone de recado': formatarTelefone(c.citizen?.phone),
       Bairro: c.address?.neighborhood ?? '',
-      Endereço: [c.address?.street_type, c.address?.street, c.address?.number, c.address?.complement].filter(Boolean).join(' '),
+      Endereço: [c.address?.street_type, c.address?.street, c.address?.number].filter(Boolean).join(' '),
+      'Ponto de referência': c.address?.complement ? `Ponto de referência: ${c.address.complement}` : '',
       Agendamento: formatarData(c.appointment_date),
       Horário: c.appointment_time ?? '',
       Situação: c.situation ?? '',
@@ -177,6 +183,12 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                 setPagina(1);
               }}
               options={[{ value: 'todos', label: 'Todos os entrevistadores' }, ...(equipe ?? []).map((m) => ({ value: m.id, label: m.full_name }))]}
+            />
+            <Select
+              aria-label="Bairro"
+              value={bairro}
+              onValueChange={(v) => { setBairro(v); setPagina(1); }}
+              options={[{ value: 'todos', label: 'Todos os bairros' }, ...bairros.map((item) => ({ value: item, label: item }))]}
             />
             <Select
               aria-label="Ano"

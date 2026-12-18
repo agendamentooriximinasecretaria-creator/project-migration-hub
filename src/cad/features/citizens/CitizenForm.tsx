@@ -6,6 +6,7 @@ import { Button, Input, Label, Select, Textarea } from '@/cad/components/ui';
 import { citizenFormSchema, type CitizenFormInput } from '@/cad/lib/schemas';
 import { STREET_TYPES } from '@/cad/lib/constants';
 import { mascaraCpf, mascaraTelefone } from '@/cad/lib/utils';
+import { useNeighborhoods } from '@/cad/features/hooks';
 import type { Citizen, CitizenAddress, CitizenFormValues } from '@/cad/lib/types';
 
 export function CitizenForm({
@@ -21,6 +22,7 @@ export function CitizenForm({
   onCancel?: () => void;
   carregando?: boolean | undefined;
 }) {
+  const { data: bairros = [] } = useNeighborhoods();
   const {
     register,
     handleSubmit,
@@ -109,21 +111,25 @@ export function CitizenForm({
           <Input id="cid_nasc" type="date" {...register('birth_date')} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="cid_mobile">Celular</Label>
+          <Label htmlFor="cid_mobile">Celular / WhatsApp principal</Label>
           <Input
             id="cid_mobile"
             inputMode="tel"
+            placeholder="(99) 99999-9999"
             {...register('mobile')}
             onChange={(e) => setValue('mobile', mascaraTelefone(e.target.value))}
           />
         </div>
         <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="cid_phone">Telefone</Label>
-          <Input id="cid_phone" {...register('phone')} />
+          <Label htmlFor="cid_phone">Telefone de recado / Parente / Vizinho</Label>
+          <Input id="cid_phone" inputMode="tel" placeholder="(99) 99999-9999" {...register('phone')} onChange={(e) => setValue('phone', mascaraTelefone(e.target.value))} />
+          <p className="text-xs text-muted-foreground">Importante para localização caso o celular principal esteja desligado.</p>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="cid_bairro">Bairro</Label>
-          <Input id="cid_bairro" {...register('neighborhood')} onChange={(e) => setValue('neighborhood', e.target.value.toUpperCase())} />
+          <Label htmlFor="cid_bairro">Bairro / comunidade / ramal</Label>
+          <Input id="cid_bairro" list="lista-bairros" {...register('neighborhood')} onChange={(e) => setValue('neighborhood', e.target.value.toUpperCase())} />
+          <datalist id="lista-bairros">{bairros.map((bairro) => <option key={bairro} value={bairro} />)}</datalist>
+          <p className="text-xs text-muted-foreground">Digite um bairro, comunidade ou ramal novo, ou selecione uma sugestão.</p>
         </div>
         <div className="space-y-1.5">
           <Label>Tipo de logradouro</Label>
@@ -149,8 +155,8 @@ export function CitizenForm({
           <Input id="cid_num" {...register('number')} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="cid_comp">Complemento</Label>
-          <Input id="cid_comp" {...register('complement')} />
+          <Label htmlFor="cid_comp">Complemento / Ponto de referência</Label>
+          <Input id="cid_comp" {...register('complement')} placeholder="Ex.: Casa amarela ao lado da igreja, Ramal do km 5, S/N" />
         </div>
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="cid_obs">Observações</Label>
