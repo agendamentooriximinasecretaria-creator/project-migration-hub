@@ -170,8 +170,8 @@ export interface Appointment {
   created_at: string;
   updated_at: string;
   case_item?: Pick<ServiceCase, 'id' | 'protocol' | 'case_type' | 'citizen_id' | 'result' | 'visit_status'> & {
-    citizen?: Pick<Citizen, 'id' | 'full_name' | 'cpf' | 'mobile' | 'birth_date'> | null;
-    address?: Pick<CitizenAddress, 'neighborhood' | 'street' | 'number' | 'street_type'> | null;
+    citizen?: Pick<Citizen, 'id' | 'full_name' | 'cpf' | 'mobile' | 'phone' | 'birth_date'> | null;
+    address?: Pick<CitizenAddress, 'neighborhood' | 'street' | 'number' | 'street_type' | 'complement' | 'city' | 'state'> | null;
   } | null;
   member?: Pick<TeamMember, 'id' | 'full_name'> | null;
 }
@@ -192,7 +192,7 @@ export interface Visit {
   updated_at: string;
   case_item?: Pick<ServiceCase, 'id' | 'protocol' | 'case_type' | 'citizen_id' | 'result' | 'visit_status'> & {
     citizen?: Pick<Citizen, 'id' | 'full_name' | 'cpf' | 'phone' | 'mobile' | 'birth_date'> | null;
-    address?: Pick<CitizenAddress, 'neighborhood' | 'street' | 'number' | 'street_type' | 'complement'> | null;
+    address?: Pick<CitizenAddress, 'neighborhood' | 'street' | 'number' | 'street_type' | 'complement' | 'city' | 'state'> | null;
   } | null;
   member?: Pick<TeamMember, 'id' | 'full_name'> | null;
   result_item?: VisitResult | null | undefined;

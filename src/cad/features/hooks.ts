@@ -31,7 +31,7 @@ function useInvalidar() {
     const chaves = [
       'dashboard', 'cases', 'case', 'case-events', 'citizens', 'citizen', 'team',
       'appointments', 'visits', 'pending', 'history', 'audit', 'search',
-      'lookups', 'years', 'organization', 'import-batches', 'users', 'notifications', 'relatorio',
+      'lookups', 'years', 'organization', 'import-batches', 'users', 'notifications', 'relatorio', 'neighborhoods',
       ...extra,
     ];
     chaves.forEach((chave) => void cliente.invalidateQueries({ queryKey: [chave] }));
@@ -182,6 +182,10 @@ export function useCitizens(search: string, page: number, pageSize = 20) {
   });
 }
 
+export function useNeighborhoods() {
+  return useQuery({ queryKey: ['neighborhoods'], queryFn: api.listNeighborhoods, staleTime: 60_000 });
+}
+
 export function useCitizen(id: string | undefined) {
   return useQuery({ queryKey: ['citizen', id], queryFn: () => api.getCitizen(id as string), enabled: Boolean(id) });
 }
@@ -266,7 +270,7 @@ export function useUpdateTeamMember() {
 
 /* ------------------------------------------------------------ agendamentos - */
 
-export function useAppointments(filters: { date?: string | undefined; interviewer_id?: string | undefined; search?: string  | undefined}) {
+export function useAppointments(filters: { date?: string | undefined; interviewer_id?: string | undefined; search?: string | undefined; neighborhood?: string | undefined }) {
   return useQuery({
     queryKey: ['appointments', filters],
     queryFn: () => api.listAppointments(filters),

@@ -1062,6 +1062,18 @@ export function demoGetCitizen(id: string): Citizen {
   return c;
 }
 
+export function demoGetCitizenCurrentAddress(id: string): CitizenAddress | null {
+  const banco = carregar();
+  return enderecoAtual(banco, id);
+}
+
+export function demoListNeighborhoods(): string[] {
+  const banco = carregar();
+  const bairros = banco.citizenAddresses.filter((a) => a.is_current && Boolean(a.neighborhood?.trim()))
+    .map((a) => (a.neighborhood ?? '').trim().toUpperCase());
+  return Array.from(new Set(bairros)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
 export function demoGetCitizen360(id: string) {
   const banco = carregar();
   const citizen = demoGetCitizen(id);
@@ -1160,7 +1172,7 @@ export function demoUpdateTeamMember(id: string, dados: Partial<Pick<TeamMember,
 
 /* ------------------------------------------------------------ agendamentos - */
 
-export function demoListAppointments(filters: { date?: string | undefined; interviewer_id?: string | undefined; search?: string | undefined; abertos?: boolean  | undefined} = {}): Appointment[] {
+export function demoListAppointments(filters: { date?: string | undefined; interviewer_id?: string | undefined; search?: string | undefined; abertos?: boolean | undefined; neighborhood?: string | undefined} = {}): Appointment[] {
   const banco = carregar();
   const termo = normalizar(filters.search ?? '');
   return banco.appointments
@@ -1189,6 +1201,10 @@ export function demoListAppointments(filters: { date?: string | undefined; inter
       if (filters.date && a.scheduled_date !== filters.date) return false;
       if (filters.interviewer_id && filters.interviewer_id !== 'todos' && a.assigned_to !== filters.interviewer_id) return false;
       if (filters.abertos && a.status !== 'agendado' && a.status !== 'reagendado') return false;
+      if (filters.neighborhood?.trim()) {
+        const bairro = a.case_item?.address?.neighborhood ?? '';
+        if (bairro.toLocaleLowerCase('pt-BR') !== filters.neighborhood.trim().toLocaleLowerCase('pt-BR')) return false;
+      }
       if (termo) {
         const texto = normalizar(`${a.case_item?.citizen?.full_name ?? ''} ${a.case_item?.protocol ?? ''}`);
         if (!texto.includes(termo)) return false;

@@ -23,6 +23,40 @@ export function formatarTelefone(valor: string | null | undefined): string {
   return valor?.trim() || '—';
 }
 
+export interface EnderecoParaMapa {
+  street_type?: string | null; street?: string | null; number?: string | null;
+  neighborhood?: string | null; city?: string | null; state?: string | null;
+}
+
+export function urlGoogleMapsEndereco(endereco: EnderecoParaMapa | null | undefined): string | null {
+  if (!endereco) return null;
+  const consulta = [
+    [endereco.street_type, endereco.street].filter(Boolean).join(' '),
+    endereco.number ? `Nº ${endereco.number}` : '',
+    endereco.neighborhood, endereco.city, endereco.state,
+  ].filter(Boolean).join(', ');
+  return consulta ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(consulta)}` : null;
+}
+
+export function urlWhatsApp(numero: string | null | undefined, mensagem: string): string | null {
+  const digitos = somenteDigitos(numero);
+  const local = digitos.startsWith('55') && (digitos.length === 12 || digitos.length === 13) ? digitos.slice(2) : digitos;
+  if (local.length !== 10 && local.length !== 11) return null;
+  return `https://wa.me/55${local}?text=${encodeURIComponent(mensagem)}`;
+}
+
+export function urlWhatsAppAgendamento(nome: string | null | undefined, celular: string | null | undefined, data: string | null | undefined, horario: string | null | undefined): string | null {
+  if (!data) return null;
+  const primeiroNome = nome?.trim().split(/\s+/)[0] || 'família';
+  const mensagem = [
+    `Olá, ${primeiroNome}! Falamos da equipe do Cadastro Único / CRAS.`,
+    `Sua visita domiciliar está agendada para ${formatarData(data)} às ${horario || 'horário a confirmar'}.`,
+    'Por favor, separe os documentos de todos os moradores da casa (RG, CPF, Certidão de Nascimento e conta de energia).',
+    'Em caso de dúvidas, nos responda por aqui!',
+  ].join('\n');
+  return urlWhatsApp(celular, mensagem);
+}
+
 export function formatarData(valor: string | null | undefined): string {
   if (!valor) return '—';
   const iso = valor.slice(0, 10);

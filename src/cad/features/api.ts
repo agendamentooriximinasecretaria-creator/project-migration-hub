@@ -37,22 +37,36 @@ const JOIN_CASE =
 async function orgId(): Promise<string> {
   const sb = exigirSupabase();
   const { data: organizationId, error } = await sb.rpc('fn_current_org');
-  if (error || !organizationId) {
-    throw new Error('Perfil sem organização ativa ou sessão sem permissão operacional.');
-  }
+  if (error || !organizationId) throw new Error('Perfil sem organização ativa ou sessão sem permissão operacional.');
   return organizationId;
+}
+
+export async function listNeighborhoods(): Promise<string[]> {
+  if (modoDemo) return demo.demoListNeighborhoods();
+  const organizationId = await orgId();
+  const { data, error } = await exigirSupabase().from('citizen_addresses')
+    .select('neighborhood, citizen:citizens!inner(organization_id)')
+    .eq('citizen.organization_id', organizationId)
+    .eq('is_current', true).not('neighborhood', 'is', null);
+  if (error) throw new Error(error.message);
+  const bairros = (data ?? []).map((item) =>
+    (item as unknown as { neighborhood: string | null }).neighborhood?.trim().toUpperCase()
+  ).filter((item): item is string => Boolean(item));
+  return Array.from(new Set(bairros)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
 async function enderecosAtuaisPorCidadaos(idsCidadaos: string[]): Promise<Map<string, CitizenAddress>> {
   if (idsCidadaos.length === 0) return new Map();
-  const sb = exigirSupabase();
-  const { data, error } = await sb
-    .from('citizen_addresses')
-    .select('*')
-    .in('citizen_id', idsCidadaos)
-    .eq('is_current', true);
+  const { data, error } = await exigirSupabase().from('citizen_addresses')
+    .select('*').in('citizen_id', idsCidadaos).eq('is_current', true)
+    .order('created_at', { ascending: false });
   if (error) return new Map();
-  return new Map((data ?? []).map((endereco) => [endereco.citizen_id as string, endereco as CitizenAddress]));
+  const enderecos = new Map<string, CitizenAddress>();
+  for (const endereco of data ?? []) {
+    const cidadaoId = endereco.citizen_id as string;
+    if (!enderecos.has(cidadaoId)) enderecos.set(cidadaoId, endereco as CitizenAddress);
+  }
+  return enderecos;
 }
 
 async function anexarEnderecos(casos: ServiceCase[]): Promise<ServiceCase[]> {
@@ -75,12 +89,12 @@ async function cidadaosPorBusca(termo: string): Promise<string[]> {
 
 async function cidadaosPorBairro(bairro: string): Promise<string[]> {
   const sb = exigirSupabase();
-  const { data } = await sb
-    .from('citizen_addresses')
-    .select('citizen_id')
-    .eq('is_current', true)
-    .ilike('neighborhood', bairro)
-    .limit(1000);
+  const organizationId = await orgId();
+  const { data, error } = await sb.from('citizen_addresses')
+    .select('citizen_id, citizen:citizens!inner(organization_id)')
+    .eq('citizen.organization_id', organizationId)
+    .eq('is_current', true).ilike('neighborhood', bairro).limit(1000);
+  if (error) throw new Error(error.message);
   return Array.from(new Set((data ?? []).map((a) => a.citizen_id as string)));
 }
 
@@ -230,12 +244,11 @@ async function salvarCidadaoEpidEndereco(
     number: values.number?.trim() || null,
     complement: values.complement?.trim() || null,
   };
-  const { data: atual } = await sb
-    .from('citizen_addresses')
-    .select('*')
-    .eq('citizen_id', citizenId)
-    .eq('is_current', true)
-    .maybeSingle();
+  const { data: enderecosAtuais, error: erroEnderecosAtuais } = await sb
+    .from('citizen_addresses').select('id, neighborhood, street_type, street, number, complement')
+    .eq('citizen_id', citizenId).eq('is_current', true).order('created_at', { ascending: false });
+  if (erroEnderecosAtuais) throw new Error(erroEnderecosAtuais.message);
+  const atual = enderecosAtuais?.[0];
   const same =
     atual &&
     (atual.neighborhood ?? '') === (nova.neighborhood ?? '') &&
@@ -253,14 +266,16 @@ async function salvarCidadaoEpidEndereco(
       throw new Error('Não foi possível identificar o município para salvar o endereço.');
     }
 
-    const { error: addressError } = await sb.from('citizen_addresses').insert({
-      citizen_id: citizenId,
-      ...nova,
-      city: organization.city,
-      state: organization.state,
-      is_current: true,
-    });
+    const { data: novoEndereco, error: addressError } = await sb.from('citizen_addresses').insert({
+      citizen_id: citizenId, ...nova, city: organization.city, state: organization.state, is_current: true,
+    }).select('id').single();
     if (addressError) throw new Error(addressError.message);
+    const idsAnteriores = (enderecosAtuais ?? []).map((endereco) => endereco.id as string);
+    if (idsAnteriores.length > 0) {
+      const { error: archiveError } = await sb.from('citizen_addresses').update({ is_current: false })
+        .in('id', idsAnteriores).neq('id', novoEndereco.id);
+      if (archiveError) throw new Error(archiveError.message);
+    }
   }
   return citizenId;
 }
@@ -447,6 +462,17 @@ export async function getCitizen(id: string): Promise<Citizen> {
   const { data, error } = await exigirSupabase().from('citizens').select('*').eq('id', id).single();
   if (error) throw new Error(error.message);
   return data as Citizen;
+}
+
+export async function getCitizenCurrentAddress(id: string): Promise<CitizenAddress | null> {
+  if (modoDemo) return demo.demoGetCitizenCurrentAddress(id);
+  const organizationId = await orgId();
+  const { data, error } = await exigirSupabase().from('citizen_addresses')
+    .select('*, citizen:citizens!inner(organization_id)')
+    .eq('citizen_id', id).eq('citizen.organization_id', organizationId)
+    .eq('is_current', true).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as CitizenAddress | null) ?? null;
 }
 
 export async function getCitizen360(id: string) {
