@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Plus,
   RefreshCw,
   Search,
   Settings,
@@ -61,7 +62,7 @@ const ITENS_GESTAO = [
 ] as const;
 
 export function AppShell({ children }: { children?: React.ReactNode  | undefined}) {
-  const { perfil, sair, canManage, ehMaster } = useAuth();
+  const { perfil, sair, canWrite, canManage, ehMaster } = useAuth();
   const [menuAberto, setMenuAberto] = useState(false);
   const [tema, setTema] = useState<Tema>(obterTema());
   const local = useLocation();
@@ -208,7 +209,17 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
             </Button>
           ) : null}
 
-{!ehMaster ? (
+{!ehMaster && canWrite ? (
+          <Button size="sm" asChild className="shrink-0 px-2.5 sm:px-3">
+            <Link to="/casos/novo?tipo=inclusao" title="Novo atendimento">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Novo Atendimento</span>
+              <span className="sm:hidden">Novo</span>
+            </Link>
+          </Button>
+          ) : null}
+
+          {!ehMaster ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" aria-label={`Alertas críticos (${alertasCriticos})`} className="relative">
