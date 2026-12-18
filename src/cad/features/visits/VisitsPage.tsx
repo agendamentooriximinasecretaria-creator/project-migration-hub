@@ -359,8 +359,26 @@ export function VisitsPage() {
                         </div>
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {v.case_item?.protocol} · Agendada: <strong>{formatarData(v.scheduled_date)}</strong>
-                          {v.scheduled_time ? ` às ${v.scheduled_time}` : ''} · Entrevistador(a): {v.member?.full_name ?? 'em aberto'}
+                          {v.scheduled_time ? ` às ${v.scheduled_time}` : ''}
                         </p>
+                        {canManage ? (
+                          <div className="mt-1 flex max-w-sm flex-wrap items-center gap-2">
+                            <span className="text-xs text-muted-foreground">Entrevistador(a):</span>
+                            <div className="min-w-[190px] flex-1">
+                              <Select
+                                value={v.interviewer_id ?? ''}
+                                onValueChange={(memberId) => atribuir.mutate({ id: v.case_id, memberId: memberId || null })}
+                                disabled={atribuir.isPending}
+                                options={[
+                                  { value: '', label: 'Sem entrevistador' },
+                                  ...(equipe ?? []).filter((m) => m.active).map((m) => ({ value: m.id, label: m.full_name })),
+                                ]}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="mt-0.5 text-xs text-muted-foreground">Entrevistador(a): {v.member?.full_name ?? 'em aberto'}</p>
+                        )}
                         <p className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
                             <UserRound className="h-3 w-3" />
