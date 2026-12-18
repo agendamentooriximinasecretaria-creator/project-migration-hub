@@ -619,7 +619,7 @@ export function MasterPage() {
                 <p className="text-xs text-muted-foreground">Gerado automaticamente a partir do nome; deve ser único.</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label htmlFor="org-acronym">{form.organization_type === 'public' ? 'Sigla' : 'Nome fantasia / sigla'}</Label><Input id="org-acronym" value={form.acronym} onChange={(e) => atualizar('acronym', e.target.value)} maxLength={24} /></div>
+                <div className="space-y-1"><Label htmlFor="org-acronym">'Sigla ou identificação curta'</Label><Input id="org-acronym" value={form.acronym} onChange={(e) => atualizar('acronym', e.target.value)} maxLength={24} /></div>
                 <div className="space-y-1"><Label htmlFor="org-state">UF</Label><Input id="org-state" value={form.state} onChange={(e) => atualizar('state', e.target.value.toUpperCase())} maxLength={2} minLength={2} required /></div>
               </div>
               <div className="space-y-1"><Label htmlFor="org-city">Município</Label><Input id="org-city" value={form.city} onChange={(e) => atualizar('city', e.target.value)} maxLength={120} /></div>
