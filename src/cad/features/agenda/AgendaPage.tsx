@@ -45,7 +45,7 @@ import {
   useTeam,
   useUpdateAppointment,
 } from '@/cad/features/hooks';
-import { APPOINTMENT_STATUS_LABEL, CASE_TYPES, CASE_TYPE_LABEL } from '@/cad/lib/constants';
+import { APPOINTMENT_STATUS_LABEL, CASE_TYPES, CASE_TYPE_LABEL, STREET_TYPES } from '@/cad/lib/constants';
 import { cn, formatarCpf, formatarData, formatarTelefone, hojeISO } from '@/cad/lib/utils';
 import type { Appointment, CaseType, Citizen, ServiceCase } from '@/cad/lib/types';
 
@@ -305,7 +305,21 @@ export function AgendaPage() {
         descricao="Crie compromissos de visita (ordens de serviço). O entrevistador pode ficar em aberto e ser atribuído depois."
         acoes={
           canWrite ? (
-            <Button onClick={() => setNovoAberto(true)}>
+            <Button onClick={() => {
+              setModoModalAgenda('selecionar');
+              limparCidadaoSelecionado();
+              setBuscaCidadaoNovo('');
+              setForm((atual) => ({
+                ...atual,
+                case_id: '',
+                buscaCaso: '',
+                scheduled_date: data || hojeISO(),
+                scheduled_time: '',
+                assigned_to: '',
+                notes: '',
+              }));
+              setNovoAberto(true);
+            }}>
               <CalendarPlus className="h-4 w-4" /> Agendar visita
             </Button>
           ) : null
@@ -706,20 +720,29 @@ export function AgendaPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
+                  <Label>Tipo de logradouro</Label>
+                  <Select
+                    value={dadosCidadaoNovo.street_type}
+                    onValueChange={(valor) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, street_type: valor })}
+                    options={STREET_TYPES.map((tipo) => ({ value: tipo, label: tipo }))}
+                    placeholder="Selecione…"
+                  />
+                </div>
+                <div className="space-y-1.5">
                   <Label>Bairro / comunidade</Label>
-                  <Input value={dadosCidadaoNovo.neighborhood} readOnly={Boolean(cidadaoSelecionado)} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, neighborhood: e.target.value.toUpperCase() })} />
+                  <Input value={dadosCidadaoNovo.neighborhood} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, neighborhood: e.target.value.toUpperCase() })} />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label>Endereço</Label>
-                  <Input value={dadosCidadaoNovo.street} readOnly={Boolean(cidadaoSelecionado)} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, street: e.target.value.toUpperCase() })} />
+                  <Input value={dadosCidadaoNovo.street} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, street: e.target.value.toUpperCase() })} />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Número</Label>
-                  <Input value={dadosCidadaoNovo.number} readOnly={Boolean(cidadaoSelecionado)} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, number: e.target.value })} />
+                  <Input value={dadosCidadaoNovo.number} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, number: e.target.value })} />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label>Complemento / ponto de referência</Label>
-                  <Input value={dadosCidadaoNovo.complement} readOnly={Boolean(cidadaoSelecionado)} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, complement: e.target.value })} />
+                  <Input value={dadosCidadaoNovo.complement} onChange={(e) => setDadosCidadaoNovo({ ...dadosCidadaoNovo, complement: e.target.value })} />
                 </div>
               </div>
             </div>
