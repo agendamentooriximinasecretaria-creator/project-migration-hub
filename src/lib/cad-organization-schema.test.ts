@@ -8,6 +8,7 @@ const baseOrganization = {
   name: 'Secretaria Municipal de Assistência Social',
   slug: 'secretaria-municipal-de-assistencia-social',
   state: 'pa',
+  organization_type: 'public',
   admin_full_name: 'Administrador Municipal',
   admin_email: 'admin@prefeitura.gov.br',
   admin_password: 'Senha-Segura-2026!',
@@ -20,6 +21,7 @@ describe('cadOrganizationSchema — plano e licenças', () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw parsed.error;
 
+    expect(parsed.data.organization_type).toBe('public');
     expect(parsed.data.plan_name).toBe('Padrão');
     expect(parsed.data.monthly_fee).toBe(0);
     expect(parsed.data.billing_cycle).toBe('monthly');
@@ -30,6 +32,7 @@ describe('cadOrganizationSchema — plano e licenças', () => {
   it('converte valor monetário e limite para números e aceita contrato anual', () => {
     const parsed = cadOrganizationSchema.safeParse({
       ...baseOrganization,
+      organization_type: 'private',
       plan_name: 'Padrão 15 usuários',
       monthly_fee: '1200.50',
       billing_cycle: 'annual',
@@ -41,11 +44,21 @@ describe('cadOrganizationSchema — plano e licenças', () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw parsed.error;
 
+    expect(parsed.data.organization_type).toBe('private');
     expect(parsed.data.monthly_fee).toBe(1200.5);
     expect(parsed.data.billing_cycle).toBe('annual');
     expect(parsed.data.due_day).toBe(15);
     expect(parsed.data.max_users).toBe(15);
     expect(parsed.data.contract_notes).toBe('Anuidade conforme contrato.');
+  });
+
+  it('rejeita tipo de organização fora das opções públicas e privadas', () => {
+    const parsed = cadOrganizationSchema.safeParse({
+      ...baseOrganization,
+      organization_type: 'nonprofit',
+    });
+
+    expect(parsed.success).toBe(false);
   });
 
   it('rejeita valor negativo, ciclo desconhecido e limite não inteiro', () => {
@@ -92,6 +105,7 @@ describe('cadOrganizationUpdateSchema — edição comercial', () => {
       acronym: 'SMAS',
       city: 'Terra Santa',
       state: 'pa',
+      organization_type: 'public',
       plan_name: 'Básico 20 usuários',
       monthly_fee: 850,
       billing_cycle: 'monthly',
@@ -103,6 +117,7 @@ describe('cadOrganizationUpdateSchema — edição comercial', () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw parsed.error;
     expect(parsed.data.state).toBe('PA');
+    expect(parsed.data.organization_type).toBe('public');
     expect(parsed.data.max_users).toBe(20);
     expect(parsed.data.contract_notes).toBe('Revisão anual do contrato.');
   });
@@ -114,6 +129,7 @@ describe('cadOrganizationUpdateSchema — edição comercial', () => {
       acronym: null,
       city: null,
       state: null,
+      organization_type: 'public',
       plan_name: 'Básico',
       monthly_fee: 100,
       billing_cycle: 'monthly',
