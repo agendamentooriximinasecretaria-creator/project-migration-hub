@@ -377,8 +377,8 @@ export async function exportarOrdemVisitaPdf(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.text('CPF: ' + formatarCpf(cidadao?.cpf), 15, 122);
-  doc.text('Celular / WhatsApp principal: ' + formatarTelefone(cidadao?.mobile), 15, 122);
-  doc.text('Telefone de recado: ' + formatarTelefone(cidadao?.phone), 110, 122);
+  doc.text('Celular / WhatsApp principal: ' + formatarTelefone(cidadao?.mobile), 15, 129);
+  doc.text('Telefone de recado: ' + formatarTelefone(cidadao?.phone), 110, 129);
 
   faixa('ENDEREÇO COMPLETO PARA A VISITA', 138);
   textoLongo(enderecoTexto, 152, 178, 3);
