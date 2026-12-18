@@ -33,7 +33,7 @@ export default defineConfig({
             },
             {
               urlPattern: ({ url }) =>
-                url.origin === self.location.origin && /\\/assets\\/.+-[\\w-]+\\.(js|css)$/.test(url.pathname),
+                url.origin === self.location.origin && url.pathname.startsWith("/assets/") && (url.pathname.endsWith(".js") || url.pathname.endsWith(".css")),
               handler: "CacheFirst",
             },
           ],
