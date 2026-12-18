@@ -19,19 +19,14 @@ import {
 
 const ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001';
 
-function makeUpdateQuery(data: Record<string, unknown>) {
-  const query: any = {};
-  query.update = vi.fn(() => query);
-  query.eq = vi.fn(() => query);
-  query.select = vi.fn(() => query);
-  query.single = vi.fn(async () => ({ data, error: null }));
-  return query;
-}
-
 function makeCaller(allowed: boolean) {
   return {
     rpc: vi.fn(async (name: string) => ({
-      data: name === 'fn_is_super_admin' && allowed,
+      data: name === 'fn_is_super_admin'
+        ? allowed
+        : name === 'fn_master_update_organization' || name === 'fn_master_update_organization_status'
+          ? ORGANIZATION_ID
+          : null,
       error: null,
     })),
     from: vi.fn(),
