@@ -60,7 +60,10 @@ export function MasterPage() {
     onSuccess: async (result) => {
       setNotice(`Organização "${result.organization.name}" criada e primeiro administrador liberado.`);
       setForm(FORM_INICIAL);
-      await queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] }),
+        queryClient.invalidateQueries({ queryKey: ['master', 'metrics'] }),
+      ]);
     },
   });
 
@@ -103,11 +106,6 @@ export function MasterPage() {
     if (!item) return 'Sem métricas disponíveis';
     return `${numero(Number(item.users))} usuários · ${numero(Number(item.citizens))} cidadãos · ${numero(Number(item.service_cases))} casos · ${numero(Number(item.visits_done))} visitas realizadas`;
   };
-  const indicadores = metrics.data ?? [];
-  const totalizar = (campo: 'users' | 'active_users' | 'citizens' | 'service_cases' | 'visits_done') =>
-    indicadores.reduce((total, item) => total + Number(item[campo] ?? 0), 0);
-  const numero = (valor: number) => new Intl.NumberFormat('pt-BR').format(valor);
-
   function atualizar<K extends keyof OrganizationForm>(campo: K, valor: OrganizationForm[K]) {
     setForm((atual) => ({ ...atual, [campo]: valor }));
   }
