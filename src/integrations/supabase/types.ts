@@ -1049,6 +1049,17 @@ export type Database = {
           visits_done: number
         }[]
       }
+      fn_provision_cad_user: {
+        Args: {
+          p_email: string
+          p_full_name: string
+          p_organization_id?: string
+          p_phone: string
+          p_role: Database["public"]["Enums"]["app_role"]
+          p_user_id: string
+        }
+        Returns: string
+      }
       fn_relatorio_mensal: {
         Args: {
           p_case_type: Database["public"]["Enums"]["case_type"]
