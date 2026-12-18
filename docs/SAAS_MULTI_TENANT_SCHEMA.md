@@ -183,12 +183,13 @@ A migration foi aplicada com sucesso no projeto Supabase VISITA. A verificação
 
 ## 15. Bootstrap inicial do Master Global
 
-O bootstrap inicial agora está registrado no banco: existe exatamente uma conta Super Admin, com perfil ativo, sem organização e vinculada a uma conta Auth. A função `fn_is_super_admin()` reconheceu essa sessão simulada de forma positiva, e `fn_current_org()` retornou NULL para ela. Isso valida o estado do banco e a regra de autorização, mas não substitui o teste de login com as credenciais do titular. Não existe rota pública, formulário de autoelevação ou parâmetro de cliente que atribua esse papel. Para validar o acesso:
-1. Criar/confirmar a conta de Auth da pessoa autorizada.
-2. Conferir o UUID diretamente em `auth.users`.
-3. Confirmar que o perfil está inativo, sem organização e sem papel.
-4. Executar o procedimento SQL de bootstrap da seção 8 com esse UUID verificado.
-5. Testar login, acesso ao painel `/admin`, listagem de organizações e bloqueio de rotas municipais.
-6. Guardar as credenciais fora do repositório e habilitar MFA no provedor de identidade quando disponível.
+O bootstrap inicial está registrado no banco: existe exatamente uma conta Super Admin, com perfil ativo, sem organização e vinculada a uma conta Auth. A função `fn_is_super_admin()` reconheceu essa sessão simulada de forma positiva, e `fn_current_org()` retornou NULL para ela. Isso valida o estado do banco e a regra de autorização, mas não substitui o teste de login com as credenciais do titular. Não repetir o procedimento SQL da seção 8 enquanto esse registro existir.
+
+Próximas verificações do titular da conta:
+1. Entrar pela tela normal de login com as credenciais já provisionadas.
+2. Confirmar que o redirecionamento abre `/admin`.
+3. Confirmar que a listagem de organizações e os indicadores carregam.
+4. Confirmar que as rotas operacionais municipais redirecionam para fora do Master.
+5. Guardar as credenciais fora do repositório e habilitar MFA no provedor de identidade quando disponível.
 
 Não inserir senha, token, service-role key, UUID inventado ou dado pessoal de administrador em commit, log ou arquivo de configuração versionado.
