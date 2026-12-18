@@ -8,6 +8,7 @@ import {
   Check,
   ClipboardList,
   MapPin,
+  Plus,
   RefreshCw,
   UserRound,
   UserSearch,
@@ -158,6 +159,9 @@ export function CaseFormPage() {
   const [enderecoCarregado, setEnderecoCarregado] = useState(false);
   const vinculacaoAtual = useRef(0);
   const { data: bairros = [] } = useNeighborhoods();
+  const [bairroNovoConfirmado, setBairroNovoConfirmado] = useState<string | null>(null);
+  const bairroDigitado = (watch('neighborhood') ?? '').trim().toLocaleUpperCase('pt-BR');
+  const bairroJaCadastrado = bairros.some((bairro) => bairro.trim().toLocaleUpperCase('pt-BR') === bairroDigitado);
 
   /* busca de cidadão já cadastrado */
   const [buscaCidadao, setBuscaCidadao] = useState('');
@@ -534,9 +538,37 @@ export function CaseFormPage() {
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
               <Label htmlFor="neighborhood">Bairro / comunidade / ramal</Label>
-               <Input id="neighborhood" list="lista-bairros" {...register('neighborhood')} onChange={(e) => setValue('neighborhood', e.target.value.toUpperCase())} />
-               <datalist id="lista-bairros">{bairros.map((bairro) => <option key={bairro} value={bairro} />)}</datalist>
-               <p className="text-xs text-muted-foreground">Selecione uma sugestão ou digite um novo bairro ou ramal. O novo nome ficará disponível para a equipe deste município após salvar.</p>
+              <Input
+                id="neighborhood"
+                list="lista-bairros"
+                {...register('neighborhood')}
+                onChange={(e) => {
+                  setValue('neighborhood', e.target.value.toLocaleUpperCase('pt-BR'), { shouldDirty: true });
+                  setBairroNovoConfirmado(null);
+                }}
+              />
+              <datalist id="lista-bairros">{bairros.map((bairro) => <option key={bairro} value={bairro} />)}</datalist>
+              {bairroDigitado && !bairroJaCadastrado ? (
+                <div className="flex flex-col gap-2 rounded-lg border border-dashed border-brand-300 bg-brand-50/60 p-2 dark:border-brand-800 dark:bg-brand-950/20 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 text-xs">
+                    <p className="font-medium text-foreground">Novo bairro ou comunidade: {bairroDigitado}</p>
+                    <p className="text-muted-foreground">Será compartilhado com a equipe deste município após salvar o endereço.</p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={bairroNovoConfirmado === bairroDigitado ? 'secondary' : 'outline'}
+                    className="w-full shrink-0 sm:w-auto"
+                    onClick={() => {
+                      setValue('neighborhood', bairroDigitado, { shouldDirty: true, shouldValidate: true });
+                      setBairroNovoConfirmado(bairroDigitado);
+                    }}
+                  >
+                    {bairroNovoConfirmado === bairroDigitado ? <><Check className="h-3.5 w-3.5" /> Bairro confirmado</> : <><Plus className="h-3.5 w-3.5" /> Adicionar “{bairroDigitado}”</>}
+                  </Button>
+                </div>
+              ) : null}
+              <p className="text-xs text-muted-foreground">Selecione uma sugestão existente ou digite um novo bairro, comunidade ou ramal.</p>
             </div>
             <div className="space-y-1.5">
               <Label>Tipo de logradouro</Label>
