@@ -1,4 +1,4 @@
--- CADvisita.app: MFA obrigatório para operações globais e provisionamento com ator auditável.
+
 CREATE OR REPLACE FUNCTION public.fn_is_super_admin()
 RETURNS boolean
 LANGUAGE sql
