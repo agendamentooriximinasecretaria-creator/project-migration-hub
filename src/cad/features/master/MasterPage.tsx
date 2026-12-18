@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck } from 'lucide-react';
+import { Building2, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { PageHeader } from '@/cad/components/PageHeader';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal } from '@/cad/components/ui';
-import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, updateCadOrganization, updateCadOrganizationStatus } from '@/lib/cad-organizations.functions';
+import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus } from '@/lib/cad-organizations.functions';
 
 type OrganizationEditForm = { id: string; name: string; acronym: string; city: string; state: string };
+
+type OrganizationAdminForm = { organization_id: string; organization_name: string; admin_full_name: string; admin_email: string; admin_password: string };
 
 type OrganizationForm = {
   name: string;
@@ -36,12 +38,14 @@ export function MasterPage() {
   const carregarIndicadores = useServerFn(getCadMasterMetrics);
   const listar = useServerFn(listCadOrganizations);
   const criar = useServerFn(createCadOrganization);
+  const criarAdmin = useServerFn(createCadOrganizationAdmin);
   const atualizarSituacao = useServerFn(updateCadOrganizationStatus);
   const atualizarOrganizacao = useServerFn(updateCadOrganization);
   const [form, setForm] = useState<OrganizationForm>(FORM_INICIAL);
   const [notice, setNotice] = useState('');
   const [confirmacao, setConfirmacao] = useState<{ id: string; name: string; nextStatus: 'active' | 'suspended' } | null>(null);
   const [edicao, setEdicao] = useState<OrganizationEditForm | null>(null);
+  const [cadastroAdmin, setCadastroAdmin] = useState<OrganizationAdminForm | null>(null);
 
   const organizations = useQuery({
     queryKey: ['master', 'organizations'],
@@ -60,6 +64,25 @@ export function MasterPage() {
     onSuccess: async (result) => {
       setNotice(`Organização "${result.organization.name}" criada e primeiro administrador liberado.`);
       setForm(FORM_INICIAL);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] }),
+        queryClient.invalidateQueries({ queryKey: ['master', 'metrics'] }),
+      ]);
+    },
+  });
+
+  const adminMutation = useMutation({
+    mutationFn: (values: OrganizationAdminForm) => criarAdmin({
+      data: {
+        organization_id: values.organization_id,
+        admin_full_name: values.admin_full_name,
+        admin_email: values.admin_email,
+        admin_password: values.admin_password,
+      },
+    }),
+    onSuccess: async (result) => {
+      setNotice(`Administrador cadastrado em "${result.organization.name}".`);
+      setCadastroAdmin(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] }),
         queryClient.invalidateQueries({ queryKey: ['master', 'metrics'] }),
@@ -91,7 +114,9 @@ export function MasterPage() {
     },
   });
 
-  const itens = organizations.data ?? [];
+  const todosRegistros = organizations.data ?? [];
+  const modelos = todosRegistros.filter((item) => item.is_template);
+  const itens = todosRegistros.filter((item) => !item.is_template);
   const ativas = itens.filter((item) => item.status === 'active').length;
   const suspensas = itens.filter((item) => item.status === 'suspended').length;
   const slugAtual = gerarSlug(form.name);
@@ -178,6 +203,54 @@ export function MasterPage() {
       </Modal>
 
       <Modal
+        open={cadastroAdmin !== null}
+        onOpenChange={(open) => { if (!open) { setCadastroAdmin(null); adminMutation.reset(); } }}
+        title={cadastroAdmin ? `Cadastrar administrador` : 'Cadastrar administrador'}
+        description={cadastroAdmin ? `Novo usuário com papel de administrador para ${cadastroAdmin.organization_name}.` : ''}
+      >
+        {cadastroAdmin ? (
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              adminMutation.mutate(cadastroAdmin);
+            }}
+          >
+            <div className="space-y-1">
+              <Label htmlFor="existing-admin-name">Nome completo</Label>
+              <Input id="existing-admin-name" value={cadastroAdmin.admin_full_name}
+                onChange={(event) => setCadastroAdmin((old) => old ? { ...old, admin_full_name: event.target.value } : old)}
+                required minLength={3} maxLength={160} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="existing-admin-email">E-mail de acesso</Label>
+              <Input id="existing-admin-email" type="email" value={cadastroAdmin.admin_email}
+                onChange={(event) => setCadastroAdmin((old) => old ? { ...old, admin_email: event.target.value } : old)}
+                required />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="existing-admin-password">Senha inicial</Label>
+              <Input id="existing-admin-password" type="password" value={cadastroAdmin.admin_password}
+                onChange={(event) => setCadastroAdmin((old) => old ? { ...old, admin_password: event.target.value } : old)}
+                required minLength={12} maxLength={128} autoComplete="new-password" />
+              <p className="text-xs text-muted-foreground">Mínimo de 12 caracteres. A senha não é armazenada no cadastro da organização.</p>
+            </div>
+            {adminMutation.isError ? (
+              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {adminMutation.error instanceof Error ? adminMutation.error.message : 'Não foi possível cadastrar o administrador.'}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => { setCadastroAdmin(null); adminMutation.reset(); }}>Cancelar</Button>
+              <Button type="submit" disabled={adminMutation.isPending || cadastroAdmin.admin_full_name.trim().length < 3 || cadastroAdmin.admin_password.length < 12}>
+                {adminMutation.isPending ? 'Cadastrando…' : 'Cadastrar administrador'}
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
+
+      <Modal
         open={confirmacao !== null}
         onOpenChange={(open) => { if (!open) setConfirmacao(null); }}
         title={confirmacao?.nextStatus === 'suspended' ? 'Suspender organização?' : 'Reativar organização?'}
@@ -207,7 +280,7 @@ export function MasterPage() {
         <Card>
           <CardHeader>
             <CardTitle>Organizações cadastradas</CardTitle>
-            <p className="text-sm text-muted-foreground">Cada organização mantém seus usuários e registros isolados.</p>
+            <p className="text-sm text-muted-foreground">Cada prefeitura cadastrada mantém seus usuários e registros isolados. A base-modelo fica separada e não é uma prefeitura operacional.</p>
           </CardHeader>
           <CardContent>
             {organizations.isLoading ? <ListaSkeleton linhas={5} /> : null}
@@ -217,7 +290,22 @@ export function MasterPage() {
               </p>
             ) : null}
             {!organizations.isLoading && !organizations.isError && itens.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma organização cadastrada.</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma prefeitura cadastrada ainda. Use Nova organização para criar o município e seu primeiro administrador.</p>
+            ) : null}
+            {modelos.length > 0 ? (
+              <div className="mb-3 rounded-xl border border-dashed border-border bg-muted/40 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge className="bg-sky-50 text-sky-800 ring-sky-200">Modelo de referência</Badge>
+                  <span className="text-sm font-medium">Base de catálogos do CADvisita</span>
+                </div>
+                {modelos.map((modelo) => (
+                  <div key={modelo.id} className="mt-2 text-xs text-muted-foreground">
+                    <p className="font-medium text-foreground">{modelo.name}</p>
+                    <p>{modelo.acronym || 'Sem sigla'} · {modelo.city || 'Município não informado'}{modelo.state ? ` / ${modelo.state}` : ''} · ${modelo.slug}</p>
+                    <p>Esta base serve para copiar catálogos ao criar novas prefeituras. Ela não recebe administradores, cidadãos ou atendimentos operacionais.</p>
+                  </div>
+                ))}
+              </div>
             ) : null}
             {itens.length > 0 ? (
               <div className="divide-y divide-border">
@@ -233,6 +321,25 @@ export function MasterPage() {
                       <Badge className={item.status === 'active' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}>
                         {item.status === 'active' ? 'Ativa' : 'Suspensa'}
                       </Badge>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={item.status !== 'active' || adminMutation.isPending}
+                        onClick={() => {
+                          setCadastroAdmin({
+                            organization_id: item.id,
+                            organization_name: item.name,
+                            admin_full_name: '',
+                            admin_email: '',
+                            admin_password: '',
+                          });
+                          adminMutation.reset();
+                        }}
+                        aria-label={`Cadastrar administrador em ${item.name}`}
+                      >
+                        <UserPlus className="mr-1 h-4 w-4" /> Administrador
+                      </Button>
                       <Button
                         type="button"
                         size="sm"
@@ -274,7 +381,7 @@ export function MasterPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><Plus className="h-4 w-4" /> Nova organização</CardTitle>
-            <p className="text-sm text-muted-foreground">Cria a organização e o primeiro usuário com papel de administrador municipal.</p>
+            <p className="text-sm text-muted-foreground">Cria a prefeitura e seu primeiro administrador na mesma operação. A base Terra Santa exibida como modelo é apenas referência e não é uma prefeitura de produção.</p>
           </CardHeader>
           <CardContent>
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); setNotice(''); createMutation.mutate(form); }}>

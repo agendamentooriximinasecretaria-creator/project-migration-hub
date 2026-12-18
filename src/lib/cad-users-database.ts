@@ -57,7 +57,7 @@ export type CadUsersDatabase = Omit<Database, 'public'> & {
       fn_is_super_admin: { Args: Record<never, never>; Returns: boolean };
       fn_current_org: { Args: Record<never, never>; Returns: string | null };
       fn_is_admin: { Args: Record<never, never>; Returns: boolean };
-      fn_provision_cad_user: { Args: { p_user_id: string; p_full_name: string; p_email: string; p_phone: string | null; p_role: AppRole; p_organization_id: string | null }; Returns: string };
+      fn_provision_cad_user: { Args: { p_user_id: string; p_full_name: string; p_email: string; p_phone: string; p_role: AppRole; p_organization_id: string | null }; Returns: string };
     };
     Enums: Omit<ExistingPublic['Enums'], 'app_role'> & {
       app_role: ExistingPublic['Enums']['app_role'] | 'super_admin';

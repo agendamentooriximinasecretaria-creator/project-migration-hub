@@ -29,3 +29,12 @@ export const cadOrganizationUpdateSchema = z.object({
 });
 
 export type CadOrganizationUpdateInput = z.infer<typeof cadOrganizationUpdateSchema>;
+
+export const cadOrganizationAdminSchema = z.object({
+  organization_id: z.uuid(),
+  admin_full_name: z.string().trim().min(3).max(160),
+  admin_email: z.email().trim().toLowerCase(),
+  admin_password: z.string().min(12).max(128),
+});
+
+export type CadOrganizationAdminInput = z.infer<typeof cadOrganizationAdminSchema>;

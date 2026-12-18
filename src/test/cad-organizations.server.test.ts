@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { serviceAdmin } = vi.hoisted(() => ({
-  serviceAdmin: { from: vi.fn() },
+  serviceAdmin: { from: vi.fn(), auth: { admin: { listUsers: vi.fn(), createUser: vi.fn(), deleteUser: vi.fn() } } },
 }));
 
 vi.mock('@/lib/cad-users-database', () => ({
@@ -41,6 +41,8 @@ function makeCaller(allowed: boolean) {
 describe('escritas administrativas de organizações', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    serviceAdmin.auth.admin.listUsers.mockResolvedValue({ data: { users: [] }, error: null });
+    serviceAdmin.auth.admin.deleteUser.mockResolvedValue({ data: {}, error: null });
   });
 
   it('bloqueia a escrita antes de acessar a credencial administrativa quando não é Super Admin', async () => {
@@ -99,35 +101,20 @@ describe('escritas administrativas de organizações', () => {
     });
   });
 
-  it('cria a linha inicial do município pela credencial de servidor e mantém a validação Super Admin', async () => {
+  it('valida a credencial administrativa e a base-modelo antes de criar registros', async () => {
     const caller = makeCaller(true);
     let lookupCount = 0;
-    const insertedOrganization = {
-      id: ORGANIZATION_ID,
-      name: 'Município de Teste',
-      slug: 'municipio-de-teste',
-      status: 'active',
-    };
-
-    const insertQuery: any = {};
-    insertQuery.insert = vi.fn(() => insertQuery);
-    insertQuery.select = vi.fn(() => insertQuery);
-    insertQuery.single = vi.fn(async () => ({ data: insertedOrganization, error: null }));
-    caller.from.mockReturnValue(insertQuery);
 
     serviceAdmin.from.mockImplementation(() => {
       const query: any = {};
       query.select = vi.fn(() => query);
       query.eq = vi.fn(() => query);
-      query.delete = vi.fn(() => query);
       query.maybeSingle = vi.fn(async () => {
         lookupCount += 1;
         return lookupCount === 1
           ? { data: null, error: null }
           : { data: null, error: new Error('template missing') };
       });
-      query.then = (resolve: (value: { error: null }) => unknown) =>
-        Promise.resolve({ error: null }).then(resolve);
       return query;
     });
 
@@ -143,19 +130,36 @@ describe('escritas administrativas de organizações', () => {
         },
         caller as never,
       ),
-    ).rejects.toThrow('Não foi possível concluir o cadastro');
+    ).rejects.toThrow('organização-modelo ativa não foi encontrada');
 
-    expect(caller.rpc).toHaveBeenCalledWith('fn_is_super_admin');
-    expect(caller.from).toHaveBeenCalledWith('organizations');
-    expect(insertQuery.insert).toHaveBeenCalledWith({
-      name: 'Município de Teste',
-      slug: 'municipio-de-teste',
-      acronym: null,
-      city: null,
-      state: 'PA',
-      status: 'active',
-    });
-    expect(serviceAdmin.from).toHaveBeenCalledWith('organizations');
+    expect(serviceAdmin.auth.admin.listUsers).toHaveBeenCalledWith({ page: 1, perPage: 1 });
     expect(lookupCount).toBe(2);
+    expect(caller.from).not.toHaveBeenCalled();
+    expect(serviceAdmin.auth.admin.createUser).not.toHaveBeenCalled();
   });
+
+  it('informa quando a chave administrativa está ausente antes de iniciar o cadastro', async () => {
+    const caller = makeCaller(true);
+    serviceAdmin.auth.admin.listUsers.mockRejectedValue(
+      new Error('Missing Supabase environment variable(s): SUPABASE_SERVICE_ROLE_KEY'),
+    );
+
+    await expect(
+      createAuthorizedCadOrganization(
+        {
+          name: 'Município de Teste',
+          slug: 'municipio-de-teste',
+          state: 'PA',
+          admin_full_name: 'Administrador de Teste',
+          admin_email: 'admin@example.test',
+          admin_password: 'SenhaForte123',
+        },
+        caller as never,
+      ),
+    ).rejects.toThrow('SUPABASE_SERVICE_ROLE_KEY');
+
+    expect(serviceAdmin.from).not.toHaveBeenCalled();
+    expect(caller.from).not.toHaveBeenCalled();
+  });
+
 });

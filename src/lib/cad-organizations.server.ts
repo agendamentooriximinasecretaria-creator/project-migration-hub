@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import type { CadOrganizationInput, CadOrganizationUpdateInput } from './cad-organization-schema';
+import type { CadOrganizationAdminInput, CadOrganizationInput, CadOrganizationUpdateInput } from './cad-organization-schema';
 import { cadUsersClient } from './cad-users-database';
 
 async function exigirSuperAdmin(caller: SupabaseClient<Database>) {
@@ -41,12 +41,62 @@ export async function listAuthorizedCadOrganizations(caller: SupabaseClient<Data
   await exigirSuperAdmin(caller);
   const { data, error } = await cadUsersClient(caller)
     .from('organizations')
-    .select('id, slug, name, acronym, city, state, status, created_at')
+    .select('id, slug, name, acronym, city, state, status, is_template, created_at')
     .order('created_at', { ascending: false });
   if (error) {
     throw new Error('Não foi possível listar as organizações. Verifique se a etapa de schema SaaS foi aplicada.');
   }
   return data ?? [];
+}
+
+type AdminRuntime = {
+  supabaseAdmin: typeof import('@/integrations/supabase/client.server').supabaseAdmin;
+  cadAdmin: ReturnType<typeof cadUsersClient>;
+};
+
+function textoErro(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    return String((error as { message: unknown }).message);
+  }
+  return String(error ?? 'Erro desconhecido.');
+}
+
+function explicarFalhaCadastro(error: unknown): string {
+  const message = textoErro(error);
+  const lower = message.toLowerCase();
+
+  if (lower.includes('supabase_service_role_key') || lower.includes('missing supabase environment variable')) {
+    return 'Configuração incompleta: cadastre SUPABASE_SERVICE_ROLE_KEY nos Secrets privados do ambiente CADvisita. Não coloque essa chave no código nem no navegador.';
+  }
+  if (lower.includes('invalid api key') || lower.includes('invalid jwt') || lower.includes('service role')) {
+    return 'A credencial administrativa do Supabase está ausente ou inválida. Confira SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nos Secrets privados do ambiente.';
+  }
+  if (lower.includes('user already registered') || lower.includes('already been registered') || lower.includes('email address is already')) {
+    return 'Este e-mail já está cadastrado no Supabase Auth. Informe outro e-mail ou regularize o usuário existente antes de tentar novamente.';
+  }
+  if (lower.includes('duplicate key') || lower.includes('organizations_slug_key') || lower.includes('identificador')) {
+    return 'Já existe uma organização com esse identificador. Altere o nome institucional para gerar outro identificador.';
+  }
+  if (lower.includes('fn_provision_cad_user') || lower.includes('perfil não está no estado pendente')) {
+    return 'O Supabase recusou a associação do administrador à organização. Verifique se o perfil Auth foi criado corretamente e se a migration de provisionamento está aplicada.';
+  }
+  if (lower.includes('acesso negado') || lower.includes('somente o super administrador') || lower.includes('sessão autenticada obrigatória')) {
+    return 'A sessão atual não foi reconhecida como Super Administrador. Saia do sistema, entre novamente com a conta Master e tente outra vez.';
+  }
+  return 'Não foi possível concluir o cadastro. Detalhe técnico: ' + message.slice(0, 260);
+}
+
+async function obterAdminRuntime(): Promise<AdminRuntime> {
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  try {
+    // Test the private admin credential before creating any organization or Auth user.
+    const { error } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1 });
+    if (error) throw error;
+  } catch (error) {
+    throw new Error(explicarFalhaCadastro(error));
+  }
+  return { supabaseAdmin, cadAdmin: cadUsersClient(supabaseAdmin) };
 }
 
 export async function createAuthorizedCadOrganization(
@@ -55,59 +105,68 @@ export async function createAuthorizedCadOrganization(
 ) {
   await exigirSuperAdmin(caller);
   const cadCaller = cadUsersClient(caller);
-  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const cadAdmin = cadUsersClient(supabaseAdmin);
+  const { supabaseAdmin, cadAdmin } = await obterAdminRuntime();
 
   const { data: duplicate, error: lookupError } = await cadAdmin
     .from('organizations').select('id').eq('slug', data.slug).maybeSingle();
-  if (lookupError) throw new Error('A base ainda não está preparada para organizações SaaS (slug/status).');
-  if (duplicate) throw new Error('Já existe uma organização com esse identificador.');
+  if (lookupError) throw new Error('Não foi possível verificar o identificador da organização. Confira as permissões e a conexão com o Supabase.');
+  if (duplicate) throw new Error('Já existe uma organização com esse identificador. Informe outro nome institucional.');
+
+  // Validate the model and both reference catalogs before writing anything.
+  const { data: templateOrganization, error: templateError } = await cadAdmin
+    .from('organizations')
+    .select('id')
+    .eq('is_template', true)
+    .eq('status', 'active')
+    .maybeSingle();
+  if (templateError || !templateOrganization) {
+    throw new Error('A organização-modelo ativa não foi encontrada. O cadastro foi interrompido antes de criar qualquer prefeitura.');
+  }
+  const templateOrganizationId = templateOrganization.id;
+
+  const { data: referenceYears, error: yearsError } = await supabaseAdmin
+    .from('reference_years')
+    .select('year, label, active')
+    .eq('organization_id', templateOrganizationId);
+  if (yearsError || !referenceYears?.length) {
+    throw new Error('O catálogo de exercícios da organização-modelo está vazio ou indisponível. O cadastro não foi iniciado.');
+  }
+
+  const { data: lookupOptions, error: lookupsError } = await supabaseAdmin
+    .from('lookup_options')
+    .select('category, label, value, sort_order, active, color')
+    .eq('organization_id', templateOrganizationId);
+  if (lookupsError || !lookupOptions?.length) {
+    throw new Error('O catálogo de opções da organização-modelo está vazio ou indisponível. O cadastro não foi iniciado.');
+  }
 
   let organizationId: string | null = null;
   let authUserId: string | null = null;
   try {
-    // The authenticated Super Admin can write only the explicitly granted
-    // organization columns; keep auth.uid() available to the audit trigger.
+    // Keep the organization INSERT under the authenticated Master JWT so audit.actor_id is preserved.
     const { data: organization, error: organizationError } = await cadCaller
       .from('organizations')
       .insert({
-        name: data.name, slug: data.slug, acronym: data.acronym?.trim() || null,
-        city: data.city?.trim() || null, state: data.state, status: 'active',
+        name: data.name,
+        slug: data.slug,
+        acronym: data.acronym?.trim() || null,
+        city: data.city?.trim() || null,
+        state: data.state,
+        status: 'active',
       })
-      .select('*').single();
+      .select('*')
+      .single();
     if (organizationError || !organization) throw organizationError ?? new Error('Organização não criada.');
-    const newOrganizationId = organization.id;
-    organizationId = newOrganizationId;
 
-    // New tenants receive copies of the non-personal reference catalog only.
-    // The source organization remains untouched; generated IDs belong to the new tenant.
-    const { data: templateOrganization, error: templateError } = await cadAdmin
-      .from('organizations')
-      .select('id')
-      .eq('is_template', true)
-      .eq('status', 'active')
-      .maybeSingle();
-    if (templateError || !templateOrganization) {
-      throw templateError ?? new Error('Organização-modelo ativa não foi configurada.');
-    }
-    const templateOrganizationId = templateOrganization.id;
-    const { data: referenceYears, error: yearsError } = await supabaseAdmin
-      .from('reference_years')
-      .select('year, label, active')
-      .eq('organization_id', templateOrganizationId);
-    if (yearsError || !referenceYears?.length) throw yearsError ?? new Error('Catálogo de exercícios padrão não encontrado.');
+    organizationId = organization.id;
+
     const { error: copyYearsError } = await supabaseAdmin.from('reference_years').insert(
-      referenceYears.map((item) => ({ ...item, organization_id: newOrganizationId })),
+      referenceYears.map((item) => ({ ...item, organization_id: organization.id })),
     );
     if (copyYearsError) throw copyYearsError;
 
-    const { data: lookupOptions, error: lookupsError } = await supabaseAdmin
-      .from('lookup_options')
-      .select('category, label, value, sort_order, active, color')
-      .eq('organization_id', templateOrganizationId);
-    if (lookupsError || !lookupOptions?.length) throw lookupsError ?? new Error('Catálogo de opções padrão não encontrado.');
     const { error: copyLookupsError } = await supabaseAdmin.from('lookup_options').insert(
-      lookupOptions.map((item) => ({ ...item, organization_id: newOrganizationId })),
+      lookupOptions.map((item) => ({ ...item, organization_id: organization.id })),
     );
     if (copyLookupsError) throw copyLookupsError;
 
@@ -120,43 +179,124 @@ export async function createAuthorizedCadOrganization(
     if (creationError || !created.user) throw creationError ?? new Error('Administrador não criado.');
     authUserId = created.user.id;
 
-    const createdAdminId = created.user.id;
     const { error: provisionError } = await cadCaller.rpc('fn_provision_cad_user', {
-      p_user_id: createdAdminId,
+      p_user_id: created.user.id,
       p_full_name: data.admin_full_name,
       p_email: created.user.email ?? data.admin_email,
       p_phone: '',
       p_role: 'admin',
-      p_organization_id: organizationId,
+      p_organization_id: organization.id,
     });
     if (provisionError) throw provisionError;
-    authUserId = createdAdminId;
 
     return {
       ok: true,
       organization: { id: organization.id, name: organization.name, slug: organization.slug, status: organization.status },
-      admin: { id: authUserId, email: created.user.email ?? data.admin_email, role: 'admin' as const },
+      admin: { id: created.user.id, email: created.user.email ?? data.admin_email, role: 'admin' as const },
     };
-  } catch {
-    // Auth user deletion cascades to profiles and user_roles; deleting the tenant
-    // cascades to its copied reference years and lookup catalog.
+  } catch (error) {
     let rollbackComplete = true;
     if (authUserId) {
-      const { error: authRollbackError } = await supabaseAdmin.auth.admin.deleteUser(authUserId);
-      if (authRollbackError) rollbackComplete = false;
+      try {
+        const { error: authRollbackError } = await supabaseAdmin.auth.admin.deleteUser(authUserId);
+        if (authRollbackError) rollbackComplete = false;
+      } catch {
+        rollbackComplete = false;
+      }
     }
     if (organizationId) {
-      const { error: organizationRollbackError } = await cadAdmin
-        .from('organizations')
-        .delete()
-        .eq('id', organizationId);
-      if (organizationRollbackError) rollbackComplete = false;
+      try {
+        const { error: organizationRollbackError } = await cadAdmin
+          .from('organizations').delete().eq('id', organizationId);
+        if (organizationRollbackError) rollbackComplete = false;
+      } catch {
+        rollbackComplete = false;
+      }
     }
+
+    const detail = explicarFalhaCadastro(error);
+    console.error('[CADvisita] Falha ao criar organização e administrador.', {
+      reason: textoErro(error).slice(0, 260),
+      rollbackComplete,
+      organizationId,
+      authUserCreated: Boolean(authUserId),
+    });
     if (!rollbackComplete) {
-      throw new Error('A criação falhou e a reversão automática ficou incompleta. Não repita o cadastro antes de conferir usuários, perfis e organização no painel administrativo do Supabase.');
+      throw new Error(detail + ' A reversão automática não pôde ser confirmada. Não repita o cadastro antes de conferir a organização e o usuário no Supabase.');
     }
-    throw new Error('Não foi possível concluir o cadastro. Os recursos parciais criados nesta tentativa foram revertidos.');
+    throw new Error(detail);
   }
+}
+
+/** Adiciona um administrador a uma organização municipal existente. Modelos não recebem usuários. */
+export async function createAuthorizedCadOrganizationAdmin(
+  input: CadOrganizationAdminInput,
+  caller: SupabaseClient<Database>,
+) {
+  await exigirSuperAdmin(caller);
+  const cadCaller = cadUsersClient(caller);
+  const { supabaseAdmin, cadAdmin } = await obterAdminRuntime();
+
+  const { data: organization, error: organizationError } = await cadAdmin
+    .from('organizations')
+    .select('id, name, status, is_template')
+    .eq('id', input.organization_id)
+    .maybeSingle();
+
+  if (organizationError || !organization) throw new Error('A organização selecionada não foi encontrada.');
+  if (organization.is_template) {
+    throw new Error('Esta organização é apenas um modelo de referência. Cadastre uma prefeitura real em Nova organização para criar seu administrador.');
+  }
+  if (organization.status !== 'active') {
+    throw new Error('A organização está suspensa. Reative-a antes de cadastrar administradores.');
+  }
+
+  const { data: created, error: creationError } = await supabaseAdmin.auth.admin.createUser({
+    email: input.admin_email,
+    password: input.admin_password,
+    email_confirm: true,
+    user_metadata: { full_name: input.admin_full_name },
+  });
+  if (creationError || !created.user) {
+    throw new Error(explicarFalhaCadastro(creationError ?? new Error('Administrador não criado.')));
+  }
+
+  try {
+    const { error: provisionError } = await cadCaller.rpc('fn_provision_cad_user', {
+      p_user_id: created.user.id,
+      p_full_name: input.admin_full_name,
+      p_email: created.user.email ?? input.admin_email,
+      p_phone: '',
+      p_role: 'admin',
+      p_organization_id: organization.id,
+    });
+    if (provisionError) throw provisionError;
+  } catch (error) {
+    let rollbackComplete = true;
+    try {
+      const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(created.user.id);
+      if (deleteError) rollbackComplete = false;
+    } catch {
+      rollbackComplete = false;
+    }
+
+    console.error('[CADvisita] Falha ao provisionar administrador em organização existente.', {
+      reason: textoErro(error).slice(0, 260),
+      organizationId: organization.id,
+      rollbackComplete,
+    });
+    const detail = explicarFalhaCadastro(error);
+    if (!rollbackComplete) {
+      throw new Error(detail + ' Não foi possível confirmar a remoção do usuário parcial. Confira o Supabase antes de tentar novamente.');
+    }
+    throw new Error(detail);
+  }
+
+  return {
+    ok: true,
+    organization: { id: organization.id, name: organization.name },
+    admin: { id: created.user.id, email: created.user.email ?? input.admin_email, role: 'admin' as const },
+  };
 }
 
 export async function updateAuthorizedCadOrganizationStatus(

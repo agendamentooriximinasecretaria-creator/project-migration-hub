@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { cadOrganizationSchema, cadOrganizationStatusSchema, cadOrganizationUpdateSchema } from './cad-organization-schema';
+import { cadOrganizationAdminSchema, cadOrganizationSchema, cadOrganizationStatusSchema, cadOrganizationUpdateSchema } from './cad-organization-schema';
 
 export const getCadMasterMetrics = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
@@ -38,4 +38,12 @@ export const updateCadOrganization = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const { updateAuthorizedCadOrganization } = await import('./cad-organizations.server');
     return updateAuthorizedCadOrganization(data, context.supabase);
+  });
+
+export const createCadOrganizationAdmin = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(cadOrganizationAdminSchema)
+  .handler(async ({ data, context }) => {
+    const { createAuthorizedCadOrganizationAdmin } = await import('./cad-organizations.server');
+    return createAuthorizedCadOrganizationAdmin(data, context.supabase);
   });
