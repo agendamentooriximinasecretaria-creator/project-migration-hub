@@ -463,6 +463,34 @@ export function useUpdateLookup() {
   });
 }
 
+export function useSaveOrganizationSettings() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ category, settings }: {
+      category: string;
+      settings: { key: string; value: string }[];
+    }) => api.saveOrganizationSettings(category, settings),
+    onSuccess: () => {
+      toast.success('Configuração salva com sucesso.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
+export function useSetLookupOptionActive() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ category, label, active }: { category: string; label: string; active: boolean }) =>
+      api.setLookupOptionActive(category, label, active),
+    onSuccess: () => {
+      toast.success('Bairro atualizado no catálogo.');
+      invalidar();
+    },
+    onError: erroToast,
+  });
+}
+
 export function useReferenceYears() {
   return useQuery({ queryKey: ['years'], queryFn: api.listReferenceYears, staleTime: 60_000 });
 }
