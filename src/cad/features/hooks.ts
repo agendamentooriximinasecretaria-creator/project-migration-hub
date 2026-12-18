@@ -10,6 +10,7 @@ import type {
   CitizenFormValues,
   DashboardFilters,
   LookupOption,
+  Organization,
   VisitStatus,
 } from '@/cad/lib/types';
 import * as api from './api';
