@@ -1,13 +1,15 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { idbStorage } from '@/cad/lib/queryPersistence';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
+import { deveMostrarValidacaoInicial } from '@/cad/components/offline-cache-state';
 
 export function OfflineQueryCache({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const { sessao, perfil, carregando } = useAuth();
+  const [carregamentoInicialResolvido, setCarregamentoInicialResolvido] = useState(false);
   const persister = useMemo(
     () => createAsyncStoragePersister({
       storage: idbStorage,
@@ -17,9 +19,12 @@ export function OfflineQueryCache({ children }: { children: ReactNode }) {
     [],
   );
 
-  // Hydrate only after the authenticated user and tenant are resolved.
-  // A suspended tenant or a changed role/tenant receives a different cache buster.
-  if (carregando) {
+  useEffect(() => {
+    if (!carregando) setCarregamentoInicialResolvido(true);
+  }, [carregando]);
+
+  // Exibe o bloqueio somente no boot frio. Revalidações posteriores nunca desmontam a tela.
+  if (deveMostrarValidacaoInicial(carregando, carregamentoInicialResolvido)) {
     return <div className="flex min-h-dvh items-center justify-center text-muted-foreground">Validando acesso…</div>;
   }
 

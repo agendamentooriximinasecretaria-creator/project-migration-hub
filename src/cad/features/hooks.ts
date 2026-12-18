@@ -579,7 +579,6 @@ export function useNotifications(enabled = true) {
     queryFn: api.listNotifications,
     enabled,
     refetchInterval: 30_000,
-    refetchOnWindowFocus: true,
   });
 }
 

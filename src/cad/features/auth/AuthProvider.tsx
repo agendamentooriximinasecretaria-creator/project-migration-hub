@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -16,6 +17,7 @@ import { USUARIO_DEMO } from '@/cad/demo/localDb';
 import { definirContextoOffline, estaOnline } from '@/cad/features/offline';
 import { idbStorage } from '@/cad/lib/queryPersistence';
 import type { AppRole, Organization, UserWithRole } from '@/cad/lib/types';
+import { analisarEventoAuth } from '@/cad/features/auth/authTransition';
 
 const SESSAO_DEMO = {
   access_token: 'demo',
@@ -51,12 +53,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [perfil, setPerfil] = useState<UserWithRole | null>(modoDemo ? USUARIO_DEMO : null);
   const [carregando, setCarregando] = useState(!modoDemo);
   const [erroPerfil, setErroPerfil] = useState<string | null>(null);
+  const perfilRef = useRef<UserWithRole | null>(perfil);
+  const userIdRef = useRef<string | null>(null);
+  const authEventRecebidoRef = useRef(false);
+  const requisicaoPerfilRef = useRef(0);
+  perfilRef.current = perfil;
 
-  const carregarPerfil = useCallback(async (sessaoAtual: Session | null) => {
+  const carregarPerfil = useCallback(async (sessaoAtual: Session | null, silencioso = false) => {
+    const requisicaoAtual = ++requisicaoPerfilRef.current;
+    const userIdAtual = sessaoAtual?.user.id ?? null;
     if (modoDemo) return;
     if (!supabase) return;
     if (!sessaoAtual?.user) {
       definirContextoOffline(null, null);
+      perfilRef.current = null;
       setPerfil(null);
       setErroPerfil(null);
       return;
@@ -76,7 +86,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error = falha;
     }
 
+    if (requisicaoAtual !== requisicaoPerfilRef.current || userIdRef.current !== userIdAtual) return;
     if (error || !data) {
+      if (error && silencioso && perfilRef.current?.id === userIdAtual) return;
       definirContextoOffline(null, null);
       if (error) {
         setErroPerfil(
@@ -85,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         setErroPerfil('Seu usuário ainda não tem perfil. Peça ao administrador para liberar o acesso.');
       }
+      perfilRef.current = null;
       setPerfil(null);
       return;
     }
@@ -93,13 +106,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const papel = roles[0]?.role ?? 'consulta';
     let organizacao: Organization | null = null;
     if (perfilData.organization_id && papel !== 'super_admin') {
-      const respostaOrganizacao = await supabase
-        .from('organizations')
-        .select('*')
-        .eq('id', perfilData.organization_id)
-        .maybeSingle();
-      if (!respostaOrganizacao.error && respostaOrganizacao.data) {
-        organizacao = respostaOrganizacao.data as unknown as Organization;
+      let respostaOrganizacao: { data: unknown; error: unknown };
+      try {
+        const resposta = await supabase
+          .from('organizations')
+          .select('*')
+          .eq('id', perfilData.organization_id)
+          .maybeSingle();
+        respostaOrganizacao = { data: resposta.data, error: resposta.error };
+      } catch (falha) {
+        respostaOrganizacao = { data: null, error: falha };
+      }
+      if (requisicaoAtual !== requisicaoPerfilRef.current || userIdRef.current !== userIdAtual) return;
+      if (respostaOrganizacao.error) {
+        if (silencioso && perfilRef.current?.id === userIdAtual) return;
+        definirContextoOffline(null, null);
+        setErroPerfil('Não foi possível validar sua organização. Verifique sua conexão e tente novamente.');
+        perfilRef.current = null;
+        setPerfil(null);
+        return;
+      }
+      if (respostaOrganizacao.data) {
+        organizacao = respostaOrganizacao.data as Organization;
       }
     }
     const organizacaoAtiva =
@@ -113,7 +141,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!perfilData.active || !organizacaoAtiva) {
       definirContextoOffline(null, null);
-      queryClient.clear();
       void idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
     } else {
       definirContextoOffline(sessaoAtual.user.id, organizationId);
@@ -126,9 +153,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       organization: organizacao,
     };
     setErroPerfil(null);
+    perfilRef.current = perfilAtual;
     setPerfil(perfilAtual);
 
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     if (modoDemo) return;
@@ -140,26 +168,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth
       .getSession()
       .then(async ({ data }) => {
-        if (!montado) return;
+        if (!montado || authEventRecebidoRef.current) return;
+        userIdRef.current = data.session?.user.id ?? null;
         setSessao(data.session);
         await carregarPerfil(data.session);
-        if (montado) setCarregando(false);
+        if (montado && userIdRef.current === (data.session?.user.id ?? null)) setCarregando(false);
       })
       .catch(() => {
-        if (montado) setCarregando(false);
+        if (montado && !authEventRecebidoRef.current) setCarregando(false);
       });
 
-    const { data: inscricao } = supabase.auth.onAuthStateChange((_evento, novaSessao) => {
+    const { data: inscricao } = supabase.auth.onAuthStateChange((evento, novaSessao) => {
+      authEventRecebidoRef.current = true;
+      const novoUserId = novaSessao?.user.id ?? null;
+      const transicao = analisarEventoAuth(evento, userIdRef.current, novoUserId);
+      userIdRef.current = novoUserId;
       setSessao(novaSessao);
-      if (['SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED'].includes(_evento)) {
-        // Resolve the new identity/profile before mounting the tenant-aware offline cache.
-        setCarregando(true);
-        // Drop in-memory tenant data before another identity/profile is rendered.
+
+      if (transicao.limparCache) {
+        definirContextoOffline(null, null);
         queryClient.clear();
+        void idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
         void router.invalidate();
       }
-      setTimeout(() => {
-        void carregarPerfil(novaSessao).finally(() => setCarregando(false));
+      if (transicao.mostrarCarregamento) setCarregando(true);
+      if (!transicao.revalidarPerfil) return;
+
+      window.setTimeout(() => {
+        if (!montado) return;
+        void carregarPerfil(novaSessao, transicao.silencioso).finally(() => {
+          if (montado && transicao.mostrarCarregamento) setCarregando(false);
+        });
       }, 0);
     });
     return () => {
@@ -182,8 +221,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!ativo || revogando) return;
       revogando = true;
       definirContextoOffline(null, null);
-      queryClient.clear();
       setPerfil(null);
+      perfilRef.current = null;
       setErroPerfil('Seu acesso foi suspenso ou a organização está indisponível. Entre em contato com o administrador.');
       await idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
       try {
@@ -233,7 +272,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    const aoRetomar = () => { void verificarAcesso(); };
+    const aoRetomar = () => {
+      if (document.visibilityState === 'visible') void verificarAcesso();
+    };
     window.addEventListener('focus', aoRetomar);
     window.addEventListener('online', aoRetomar);
     document.addEventListener('visibilitychange', aoRetomar);
@@ -263,18 +304,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sair = useCallback(async () => {
     if (modoDemo) {
       setSessao(null);
+      perfilRef.current = null;
       setPerfil(null);
       return;
     }
     if (!supabase) return;
+    setCarregando(true);
     definirContextoOffline(null, null);
     await queryClient.cancelQueries();
     queryClient.clear();
     await idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
     await supabase.auth.signOut({ scope: 'local' });
+    perfilRef.current = null;
     setPerfil(null);
     await router.navigate({ to: '/login', replace: true });
-  }, []);
+  }, [queryClient, router]);
 
   const recarregarPerfil = useCallback(async () => {
     if (modoDemo) {
@@ -283,6 +327,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
+    userIdRef.current = data.session?.user.id ?? null;
+    setSessao(data.session);
     await carregarPerfil(data.session);
   }, [carregarPerfil]);
 
