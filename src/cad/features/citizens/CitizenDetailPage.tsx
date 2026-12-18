@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from '@/lib/cad-navigation';
-import { CalendarDays, Download, Edit3, FileText, History, MapPin, Phone, UserRound } from 'lucide-react';
+import { CalendarDays, Download, Edit3, FileText, History, MapPin, Phone, Plus, UserRound } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -86,6 +86,13 @@ export function CitizenDetailPage() {
                 horario={proximo.appointment_time}
                 status={proximo.visit_status}
               />
+            ) : null}
+            {canWrite ? (
+              <Button variant="outline" asChild>
+                <Link to={`/casos/novo?cidadaoId=${encodeURIComponent(citizen.id)}&tipo=atualizacao`}>
+                  <Plus className="h-4 w-4" /> Agendar Visita / Atendimento
+                </Link>
+              </Button>
             ) : null}
             <Button variant="outline" onClick={exportarFicha}>
               <Download className="h-4 w-4" /> Exportar PDF
