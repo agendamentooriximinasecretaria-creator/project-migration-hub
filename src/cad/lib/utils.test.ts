@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calcularTempoEspera } from './utils';
+import { calcularTempoEspera, gerarMensagemWhatsAppAgendamento } from './utils';
 
 describe('calcularTempoEspera', () => {
   beforeEach(() => {
@@ -17,16 +17,27 @@ describe('calcularTempoEspera', () => {
     });
   });
 
-  it('classifica esperas de um a seis dias como atenção', () => {
+  it('mantém esperas anteriores a sete dias no nível recente', () => {
     expect(calcularTempoEspera('2026-12-13T12:00:00.000Z')).toEqual({
-      texto: 'Aguardando há 5 dias', nivel: 'atencao', diasDecorridos: 5,
+      texto: 'Aguardando há 5 dias', nivel: 'recente', diasDecorridos: 5,
     });
   });
 
-  it('classifica esperas a partir de sete dias como críticas', () => {
+  it('classifica esperas a partir de sete dias como atenção', () => {
     expect(calcularTempoEspera('2026-12-11T12:00:00.000Z')).toEqual({
-      texto: 'Aguardando há 7 dias', nivel: 'critico', diasDecorridos: 7,
+      texto: 'Aguardando há 7 dias', nivel: 'atencao', diasDecorridos: 7,
     });
+  });
+
+  it('classifica esperas a partir de quinze dias como críticas', () => {
+    expect(calcularTempoEspera('2026-12-03T12:00:00.000Z')).toEqual({
+      texto: 'Aguardando há 15 dias', nivel: 'critico', diasDecorridos: 15,
+    });
+  });
+
+  it('respeita limites de atenção e criticidade configurados pela unidade', () => {
+    expect(calcularTempoEspera('2026-12-15T12:00:00.000Z', 'espera', 3, 10).nivel).toBe('atencao');
+    expect(calcularTempoEspera('2026-12-08T12:00:00.000Z', 'espera', 3, 10).nivel).toBe('critico');
   });
 
   it('converte períodos superiores a 30 dias em meses e dias', () => {
@@ -57,5 +68,27 @@ describe('calcularTempoEspera', () => {
     expect(calcularTempoEspera('data-invalida')).toEqual({
       texto: 'Tempo indisponível', nivel: 'recente', diasDecorridos: 0,
     });
+  });
+});
+
+describe('gerarMensagemWhatsAppAgendamento', () => {
+  it('substitui as quatro variáveis do modelo configurado', () => {
+    expect(gerarMensagemWhatsAppAgendamento({
+      nome: 'Maria da Silva',
+      protocolo: 'CAD-2026-0001',
+      data: '2026-12-18',
+      horario: '09:00',
+      orgao: 'SEMAS',
+      modelo: 'Olá {cidadao}; protocolo {protocolo}; visita {data}; órgão {orgao}.',
+    })).toBe('Olá Maria da Silva; protocolo CAD-2026-0001; visita 18/12/2026 às 09:00; órgão SEMAS.');
+  });
+
+  it('usa o modelo padrão quando o texto personalizado está vazio', () => {
+    expect(gerarMensagemWhatsAppAgendamento({
+      nome: 'Maria da Silva',
+      data: '2026-12-18',
+      orgao: 'SEMAS',
+      modelo: '   ',
+    })).toContain('Olá, Maria da Silva! Falamos da equipe do SEMAS.');
   });
 });
