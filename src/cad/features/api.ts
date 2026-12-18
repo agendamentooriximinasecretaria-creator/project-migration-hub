@@ -211,6 +211,7 @@ async function salvarCidadaoEpidEndereco(
         birth_date: values.birth_date || null,
         phone: values.phone || null,
         mobile: values.mobile || null,
+        ...('notes' in values ? { notes: values.notes || null } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq('id', citizenId);
@@ -238,7 +239,23 @@ async function salvarCidadaoEpidEndereco(
     (atual.number ?? '') === (nova.number ?? '') &&
     (atual.complement ?? '') === (nova.complement ?? '');
   if (!same && (nova.neighborhood || nova.street || nova.number)) {
-    await sb.from('citizen_addresses').insert({ citizen_id: citizenId, ...nova, is_current: true });
+    const { data: organization, error: organizationError } = await sb
+      .from('organizations')
+      .select('city, state')
+      .eq('id', org)
+      .maybeSingle();
+    if (organizationError || !organization) {
+      throw new Error('Não foi possível identificar o município para salvar o endereço.');
+    }
+
+    const { error: addressError } = await sb.from('citizen_addresses').insert({
+      citizen_id: citizenId,
+      ...nova,
+      city: organization.city,
+      state: organization.state,
+      is_current: true,
+    });
+    if (addressError) throw new Error(addressError.message);
   }
   return citizenId;
 }
@@ -462,38 +479,7 @@ export async function updateCitizen(id: string, values: CitizenFormValues): Prom
   if (modoDemo) return demo.demoUpdateCitizen(id, values);
   const sb = exigirSupabase();
   const org = await orgId();
-  await sb
-    .from('citizens')
-    .update({
-      full_name: values.full_name.trim(),
-      cpf: values.cpf ? somenteDigitos(values.cpf) : null,
-      nis: values.nis || null,
-      birth_date: values.birth_date || null,
-      phone: values.phone || null,
-      mobile: values.mobile || null,
-      notes: values.notes || null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', id);
-  const nova = {
-    neighborhood: values.neighborhood?.trim().toUpperCase() || null,
-    street_type: values.street_type?.trim().toUpperCase() || null,
-    street: values.street?.trim() || null,
-    number: values.number?.trim() || null,
-    complement: values.complement?.trim() || null,
-  };
-  const { data: atual } = await sb.from('citizen_addresses').select('*').eq('citizen_id', id).eq('is_current', true).maybeSingle();
-  const same =
-    atual &&
-    (atual.neighborhood ?? '') === (nova.neighborhood ?? '') &&
-    (atual.street ?? '') === (nova.street ?? '') &&
-    (atual.number ?? '') === (nova.number ?? '') &&
-    (atual.complement ?? '') === (nova.complement ?? '') &&
-    (atual.street_type ?? '') === (nova.street_type ?? '');
-  if (!same && (nova.neighborhood || nova.street)) {
-    await sb.from('citizen_addresses').insert({ citizen_id: id, ...nova, city: 'Terra Santa', state: 'PA', is_current: true });
-  }
-  void org;
+  await salvarCidadaoEpidEndereco(sb, org, values, id);
   return getCitizen(id);
 }
 

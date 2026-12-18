@@ -51,7 +51,7 @@ export function UsersPage() {
       full_name: input.full_name,
       email: input.email,
       role: input.role,
-      password: input.password || 'Trocar@123',
+      password: input.password,
       phone: input.phone || undefined,
     });
     reset(formVazio());
@@ -147,7 +147,7 @@ export function UsersPage() {
         )}
       </Card>
 
-      <Modal open={novoAberto} onOpenChange={setNovoAberto} title="Novo usuário" description="Cria uma conta de acesso no Lovable Cloud e atribui o perfil autorizado.">
+      <Modal open={novoAberto} onOpenChange={setNovoAberto} title="Novo usuário" description="Cria uma conta no Supabase do sistema e atribui o perfil autorizado ao município desta sessão.">
         <form onSubmit={handleSubmit(salvarNovo)} className="space-y-4" noValidate>
           <div className="space-y-1.5">
             <Label htmlFor="u-nome">Nome completo *</Label>
@@ -172,7 +172,7 @@ export function UsersPage() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="u-senha">Senha inicial *</Label>
-              <Input id="u-senha" type="text" {...register('password')} placeholder="mínimo 6 caracteres" />
+              <Input id="u-senha" type="password" {...register('password')} minLength={12} maxLength={128} autoComplete="new-password" placeholder="mínimo 12 caracteres" />
               {errors.password ? <p className="text-xs text-rose-600">{errors.password.message}</p> : null}
             </div>
           </div>

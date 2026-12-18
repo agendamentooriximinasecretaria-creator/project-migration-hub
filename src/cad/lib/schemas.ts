@@ -56,7 +56,9 @@ export const userFormSchema = z.object({
   full_name: z.string().trim().min(3, 'Informe o nome.'),
   email: z.string().trim().email('Informe um e-mail válido.'),
   role: z.enum(['admin', 'coordenador', 'recepcao', 'entrevistador', 'consulta', 'auditor']),
-  password: z.string().min(6, 'A senha deve ter ao menos 6 caracteres.').optional().or(z.literal('')),
+  password: z.string()
+    .min(12, 'A senha deve ter ao menos 12 caracteres.')
+    .max(128, 'A senha deve ter no máximo 128 caracteres.'),
   phone: z.string().optional(),
 });
 
