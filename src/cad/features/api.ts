@@ -939,22 +939,16 @@ export async function updateReferenceYear(id: string, dados: Partial<Pick<Refere
 }
 
 /** Atualiza apenas os dados institucionais editáveis da organização do perfil autenticado. */
+/** Atualiza apenas nome e sigla da organização resolvida pelo perfil autenticado. */
 export async function updateOrganization(
-  dados: Pick<Organization, 'name' | 'acronym' | 'city' | 'state'>,
+  dados: Pick<Organization, 'name' | 'acronym'>,
 ): Promise<void> {
   const nome = dados.name.trim();
   if (!nome) throw new Error('Informe o nome do órgão ou secretaria.');
 
-  const estado = dados.state?.trim().toUpperCase() || null;
-  if (estado && !/^[A-Z]{2}$/.test(estado)) {
-    throw new Error('Informe a UF com duas letras.');
-  }
-
   const valores = {
     name: nome,
     acronym: dados.acronym?.trim() || null,
-    city: dados.city?.trim() || null,
-    state: estado,
   };
 
   if (modoDemo) {
