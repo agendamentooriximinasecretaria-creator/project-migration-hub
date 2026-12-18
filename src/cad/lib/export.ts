@@ -238,7 +238,7 @@ export async function exportarRoteiroVisitasPdf(
     rowPageBreak: 'avoid',
   });
 
-  const totalPaginas = doc.internal.getNumberOfPages();
+  const totalPaginas = Math.max(1, doc.internal.pages.length - 1);
   for (let pagina = 1; pagina <= totalPaginas; pagina += 1) {
     doc.setPage(pagina);
     doc.setFont('helvetica', 'normal');
