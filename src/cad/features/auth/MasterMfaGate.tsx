@@ -39,7 +39,7 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
       return;
     }
 
-    for (const pendente of fatores.totp.filter((fator) => fator.status === 'unverified')) {
+    for (const pendente of fatores.all.filter((fator) => fator.factor_type === 'totp' && fator.status === 'unverified')) {
       await supabase.auth.mfa.unenroll({ factorId: pendente.id });
     }
     setEtapa('configurar');
