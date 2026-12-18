@@ -15,7 +15,7 @@ import {
   Textarea,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
-import { SituationBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
+import { SituationBadge, TempoEsperaBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useCases, useDeleteCase, useNeighborhoods, useReferenceYears, useRestoreCase, useTeam } from '@/cad/features/hooks';
 import { CASE_TYPE_LABEL, RESULT_LABEL, SITUATIONS, VISIT_STATUSES } from '@/cad/lib/constants';
@@ -270,6 +270,15 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                       <td className="table-cell whitespace-nowrap">
                         {formatarData(c.appointment_date)}
                         {c.appointment_time ? <span className="block text-xs text-muted-foreground">{c.appointment_time}</span> : null}
+                        <div className="mt-1">
+                          <TempoEsperaBadge
+                            data={c.visit_status === 'reagendado' ? c.updated_at : c.created_at}
+                            visitStatus={c.visit_status}
+                            situation={c.situation}
+                            dataAgendamento={c.appointment_date ? c.appointment_date + 'T' + (c.appointment_time || '00:00') + ':00' : null}
+                            horarioAgendamento={c.appointment_time}
+                          />
+                        </div>
                       </td>
                       <td className="table-cell">{c.situation ? <SituationBadge situation={c.situation} /> : '—'}</td>
                       <td className="table-cell">
@@ -320,6 +329,15 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                       <p className="font-semibold">{c.citizen?.full_name ?? '—'}</p>
                       <VisitStatusBadge status={c.visit_status} />
                       {idsAtrasados.has(c.id) ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
+                    </div>
+                    <div className="mt-1">
+                      <TempoEsperaBadge
+                        data={c.visit_status === 'reagendado' ? c.updated_at : c.created_at}
+                        visitStatus={c.visit_status}
+                        situation={c.situation}
+                        dataAgendamento={c.appointment_date ? c.appointment_date + 'T' + (c.appointment_time || '00:00') + ':00' : null}
+                        horarioAgendamento={c.appointment_time}
+                      />
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {c.protocol} · {CASE_TYPE_LABEL[c.case_type]}
