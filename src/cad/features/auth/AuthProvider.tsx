@@ -13,7 +13,8 @@ import { useRouter } from '@tanstack/react-router';
 import type { Session } from '@supabase/supabase-js';
 import { modoDemo, supabase } from '@/cad/lib/supabase';
 import { USUARIO_DEMO } from '@/cad/demo/localDb';
-import { definirContextoOffline, estaOnline, falhaDeRede } from '@/cad/features/offline';
+import { definirContextoOffline, estaOnline } from '@/cad/features/offline';
+import { idbStorage } from '@/cad/lib/queryPersistence';
 import type { AppRole, Organization, UserWithRole } from '@/cad/lib/types';
 
 const SESSAO_DEMO = {
@@ -101,11 +102,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         organizacao = respostaOrganizacao.data as unknown as Organization;
       }
     }
+    const organizacaoAtiva =
+      papel === 'super_admin'
+        ? true
+        : Boolean(perfilData.organization_id && organizacao?.status === 'active');
     const organizationId =
-      papel !== 'super_admin' && organizacao?.status === 'active'
+      perfilData.active && papel !== 'super_admin' && organizacaoAtiva
         ? perfilData.organization_id
         : null;
-    definirContextoOffline(sessaoAtual.user.id, organizationId);
+
+    if (!perfilData.active || !organizacaoAtiva) {
+      definirContextoOffline(null, null);
+      queryClient.clear();
+      void idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
+    } else {
+      definirContextoOffline(sessaoAtual.user.id, organizationId);
+    }
+
     const perfilAtual: UserWithRole = {
       ...perfilData,
       role: papel,
@@ -155,6 +168,87 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [carregarPerfil]);
 
+  // Revalida o vínculo quando o app volta ao primeiro plano, recupera a rede e a cada minuto.
+  // Uma suspensão limpa o cache local e encerra a sessão neste navegador.
+  useEffect(() => {
+    const userId = sessao?.user.id;
+    if (modoDemo || !supabase || !userId) return;
+
+    let ativo = true;
+    let verificando = false;
+    let revogando = false;
+
+    const revogarAcessoLocal = async () => {
+      if (!ativo || revogando) return;
+      revogando = true;
+      definirContextoOffline(null, null);
+      queryClient.clear();
+      setPerfil(null);
+      setErroPerfil('Seu acesso foi suspenso ou a organização está indisponível. Entre em contato com o administrador.');
+      await idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
+      try {
+        await supabase.auth.signOut({ scope: 'local' });
+      } finally {
+        if (ativo) await router.navigate({ to: '/login', replace: true });
+      }
+    };
+
+    const verificarAcesso = async () => {
+      if (!ativo || verificando || !estaOnline()) return;
+      verificando = true;
+      try {
+        const { data: perfilAtual, error: perfilError } = await supabase
+          .from('profiles')
+          .select('active, organization_id, user_roles(role)')
+          .eq('id', userId)
+          .maybeSingle();
+
+        if (!ativo || perfilError) return;
+        if (!perfilAtual || perfilAtual.active !== true) {
+          await revogarAcessoLocal();
+          return;
+        }
+
+        const papeis = (perfilAtual.user_roles ?? []) as { role: AppRole }[];
+        if (papeis[0]?.role === 'super_admin') return;
+        if (!perfilAtual.organization_id) {
+          await revogarAcessoLocal();
+          return;
+        }
+
+        const { data: organizacaoAtual, error: organizacaoError } = await supabase
+          .from('organizations')
+          .select('status')
+          .eq('id', perfilAtual.organization_id)
+          .maybeSingle();
+
+        if (!ativo || organizacaoError) return;
+        if (!organizacaoAtual || organizacaoAtual.status !== 'active') {
+          await revogarAcessoLocal();
+        }
+      } catch {
+        // Falhas de rede não encerram a sessão; a próxima retomada tenta novamente.
+      } finally {
+        verificando = false;
+      }
+    };
+
+    const aoRetomar = () => { void verificarAcesso(); };
+    window.addEventListener('focus', aoRetomar);
+    window.addEventListener('online', aoRetomar);
+    document.addEventListener('visibilitychange', aoRetomar);
+    const intervalo = window.setInterval(aoRetomar, 60_000);
+    void verificarAcesso();
+
+    return () => {
+      ativo = false;
+      window.clearInterval(intervalo);
+      window.removeEventListener('focus', aoRetomar);
+      window.removeEventListener('online', aoRetomar);
+      document.removeEventListener('visibilitychange', aoRetomar);
+    };
+  }, [sessao?.user.id]);
+
   const entrar = useCallback(async (email: string, senha: string) => {
     if (modoDemo) {
       setSessao(SESSAO_DEMO);
@@ -176,10 +270,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     definirContextoOffline(null, null);
     await queryClient.cancelQueries();
     queryClient.clear();
-    await supabase.auth.signOut();
-    await router.navigate({to:"/login",replace:true});
-    await import('@/cad/lib/queryPersistence').then(({idbStorage}) => idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1')); 
+    await idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
+    await supabase.auth.signOut({ scope: 'local' });
     setPerfil(null);
+    await router.navigate({ to: '/login', replace: true });
   }, []);
 
   const recarregarPerfil = useCallback(async () => {

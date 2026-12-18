@@ -120,22 +120,17 @@ export async function createAuthorizedCadOrganization(
     if (creationError || !created.user) throw creationError ?? new Error('Administrador não criado.');
     authUserId = created.user.id;
 
-    const { error: profileError } = await cadAdmin.from('profiles').upsert({
-      id: authUserId, full_name: data.admin_full_name,
-      email: created.user.email ?? data.admin_email, organization_id: organizationId,
-      active: false, phone: null,
-    }, { onConflict: 'id' }).select('id').single();
-    if (profileError) throw profileError;
-
-    const { error: removeDefaultRoleError } = await cadAdmin.from('user_roles').delete().eq('user_id', authUserId);
-    if (removeDefaultRoleError) throw removeDefaultRoleError;
-    const { error: roleError } = await cadAdmin.from('user_roles').insert({ user_id: authUserId, role: 'admin' });
-    if (roleError) throw roleError;
-    const { error: activateProfileError } = await cadAdmin
-      .from('profiles')
-      .update({ active: true })
-      .eq('id', authUserId);
-    if (activateProfileError) throw activateProfileError;
+    const createdAdminId = created.user.id;
+    const { error: provisionError } = await cadCaller.rpc('fn_provision_cad_user', {
+      p_user_id: createdAdminId,
+      p_full_name: data.admin_full_name,
+      p_email: created.user.email ?? data.admin_email,
+      p_phone: null,
+      p_role: 'admin',
+      p_organization_id: organizationId,
+    });
+    if (provisionError) throw provisionError;
+    authUserId = createdAdminId;
 
     return {
       ok: true,

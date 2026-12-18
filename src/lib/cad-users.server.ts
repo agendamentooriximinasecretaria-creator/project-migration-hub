@@ -12,7 +12,6 @@ export async function createAuthorizedCadUser(data: CadUserInput, caller: Supaba
   if (organizationError || !organizationId) throw new Error('Não foi possível identificar a organização da sessão.');
 
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const cadAdmin = cadUsersClient(supabaseAdmin);
   const { data: created, error: creationError } = await supabaseAdmin.auth.admin.createUser({
     email: data.email, password: data.password, email_confirm: true,
     user_metadata: { full_name: data.full_name },
@@ -21,21 +20,15 @@ export async function createAuthorizedCadUser(data: CadUserInput, caller: Supaba
 
   const id = created.user.id;
   try {
-    const { error: profileError } = await cadAdmin.from('profiles').upsert({
-      id, full_name: data.full_name, email: created.user.email ?? data.email,
-      organization_id: organizationId, active: false, phone: data.phone ?? null,
-    }, { onConflict: 'id' }).select('id').single();
-    if (profileError) throw profileError;
-
-    const { error: removalError } = await cadAdmin.from('user_roles').delete().eq('user_id', id);
-    if (removalError) throw removalError;
-    const { error: roleError } = await cadAdmin.from('user_roles').insert({ user_id: id, role: data.role });
-    if (roleError) throw roleError;
-    const { error: activateError } = await cadAdmin
-      .from('profiles')
-      .update({ active: true })
-      .eq('id', id);
-    if (activateError) throw activateError;
+    const { error: provisionError } = await cadCaller.rpc('fn_provision_cad_user', {
+      p_user_id: id,
+      p_full_name: data.full_name,
+      p_email: created.user.email ?? data.email,
+      p_phone: data.phone ?? null,
+      p_role: data.role,
+      p_organization_id: organizationId,
+    });
+    if (provisionError) throw provisionError;
   } catch {
     await supabaseAdmin.auth.admin.deleteUser(id);
     throw new Error('Não foi possível liberar o acesso na organização. Nenhum usuário parcial foi mantido.');

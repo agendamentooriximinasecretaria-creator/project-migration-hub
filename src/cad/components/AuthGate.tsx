@@ -3,6 +3,7 @@ import { Navigate, useLocation } from '@tanstack/react-router';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { Button, Card } from '@/cad/components/ui';
 import { modoDemo } from '@/cad/lib/supabase';
+import { MasterMfaGate } from '@/cad/features/auth/MasterMfaGate';
 export function AuthGate({ children, manage = false, write = false, master = false }: { children: ReactNode; manage?: boolean | undefined; write?: boolean | undefined; master?: boolean | undefined }) {
  const { sessao, perfil, carregando, erroPerfil, sair, recarregarPerfil, canManage, canWrite, ehMaster } = useAuth();
  const location = useLocation();
@@ -22,5 +23,6 @@ export function AuthGate({ children, manage = false, write = false, master = fal
  if (ehMaster && !location.pathname.startsWith('/admin')) return <Navigate to="/admin" replace />;
  if (master && !ehMaster) return <Navigate to="/dashboard" replace />;
  if ((manage && !canManage) || (write && !canWrite)) return <Navigate to="/" replace />;
+ if (master && ehMaster) return <MasterMfaGate>{children}</MasterMfaGate>;
  return children;
 }
