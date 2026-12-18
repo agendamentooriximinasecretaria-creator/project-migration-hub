@@ -13,6 +13,7 @@ import {
   Textarea,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
+import { AbrirMapaLink, AvisarAgendamentoLink } from '@/cad/components/QuickActions';
 import { SituationBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useCase, useCaseEvents, useDeleteCase, useRestoreCase } from '@/cad/features/hooks';
@@ -126,6 +127,13 @@ export function CaseDetailPage() {
                 <Trash2 className="h-4 w-4" /> Excluir
               </Button>
             ) : null}
+            <AvisarAgendamentoLink
+              nome={caso.citizen?.full_name}
+              celular={caso.citizen?.mobile}
+              data={caso.appointment_date}
+              horario={caso.appointment_time}
+              status={caso.visit_status}
+            />
             {canWrite ? (
               <Button onClick={() => navegar(`/casos/${caso.id}/editar`)}>
                 <Edit3 className="h-4 w-4" /> Editar
@@ -174,18 +182,19 @@ export function CaseDetailPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Celular</dt>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Celular / WhatsApp principal</dt>
                   <dd className="mt-0.5 text-sm">{formatarTelefone(caso.citizen?.mobile)}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Telefone</dt>
-                  <dd className="mt-0.5 text-sm">{valorOuTraco(caso.citizen?.phone)}</dd>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Telefone de recado / Parente / Vizinho</dt>
+                  <dd className="mt-0.5 text-sm">{formatarTelefone(caso.citizen?.phone)}</dd>
                 </div>
                 <div className="sm:col-span-2">
                   <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Endereço</dt>
-                  <dd className="mt-0.5 text-sm">
-                    {[caso.address?.street_type, caso.address?.street, caso.address?.number, caso.address?.complement].filter(Boolean).join(', ') || '—'}
-                    {caso.address?.neighborhood ? ` · ${caso.address.neighborhood}` : ''}
+                  <dd className="mt-0.5 space-y-1 text-sm">
+                    <p>{[caso.address?.street_type, caso.address?.street, caso.address?.number].filter(Boolean).join(', ') || '—'}{caso.address?.neighborhood ? ` · ${caso.address.neighborhood}` : ''}</p>
+                    {caso.address?.complement ? <p className="font-semibold text-amber-700 dark:text-amber-300">Ponto de referência: {caso.address.complement}</p> : null}
+                    <AbrirMapaLink endereco={caso.address} />
                   </dd>
                 </div>
               </dl>

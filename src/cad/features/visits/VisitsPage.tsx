@@ -28,11 +28,13 @@ import {
   Textarea,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
+import { AbrirMapaLink, AvisarAgendamentoLink } from '@/cad/components/QuickActions';
 import { VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import {
   useAssignCase,
   useLookups,
+  useNeighborhoods,
   useOrganization,
   useRegisterVisitResult,
   useTeam,
@@ -62,6 +64,7 @@ export function VisitsPage() {
   const { data: equipe } = useTeam();
   const { data: resultados } = useLookups('result');
   const { data: organizacao } = useOrganization();
+  const { data: bairrosCadastrados = [] } = useNeighborhoods();
   const [status, setStatus] = useState<VisitStatus | 'todos'>('todos');
   const [entrevistador, setEntrevistador] = useState('todos');
   const [bairro, setBairro] = useState('todos');
@@ -102,11 +105,7 @@ export function VisitsPage() {
     () => (equipe ?? []).find((m) => m.profile_id === sessao?.user.id) ?? null,
     [equipe, sessao?.user.id],
   );
-  const bairros = useMemo(
-    () => Array.from(new Set(todas.map((v) => v.case_item?.address?.neighborhood?.trim()).filter((item): item is string => Boolean(item))))
-      .sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [todas],
-  );
+  const bairros = bairrosCadastrados;
   const visitasFiltradas = useMemo(
     () => bairro === 'todos'
       ? todas
@@ -358,16 +357,21 @@ export function VisitsPage() {
                         <p className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
                             <UserRound className="h-3 w-3" />
-                            {formatarCpf(cidadao?.cpf)} · {formatarTelefone(cidadao?.mobile || cidadao?.phone)}
+                            {formatarCpf(cidadao?.cpf)} · Celular / WhatsApp principal: {formatarTelefone(cidadao?.mobile)}
                             {idade(cidadao?.birth_date) ? ` · ${idade(cidadao?.birth_date)} anos` : ''}
                           </span>
-                          {endereco ? (
-                            <span className="inline-flex items-center gap-1">
-                              <MapPin className="h-3 w-3" />
-                              {[endereco.street_type, endereco.street, endereco.number ? 'Nº ' + endereco.number : '', endereco.neighborhood, endereco.complement].filter(Boolean).join(', ') || 'Sem endereço'}
-                            </span>
-                          ) : null}
                         </p>
+                        {cidadao?.phone ? <p className="mt-0.5 text-xs text-muted-foreground">Telefone de recado / Parente / Vizinho: <strong>{formatarTelefone(cidadao.phone)}</strong></p> : null}
+                        {endereco ? (
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            <p className="flex flex-wrap items-center gap-1">
+                              <MapPin className="h-3 w-3" />
+                              {[endereco.street_type, endereco.street, endereco.number ? 'Nº ' + endereco.number : '', endereco.neighborhood].filter(Boolean).join(', ') || 'Sem endereço'}
+                            </p>
+                            {endereco.complement ? <p className="mt-0.5 font-semibold text-amber-700 dark:text-amber-300">Ponto de referência: {endereco.complement}</p> : null}
+                            <AbrirMapaLink endereco={endereco} />
+                          </div>
+                        ) : null}
                         {v.actual_date ? (
                           <p className="text-xs text-muted-foreground">Realizada em {formatarDataHora(v.actual_date)}</p>
                         ) : null}
@@ -379,6 +383,7 @@ export function VisitsPage() {
                         ) : null}
                       </div>
                       <div className="flex flex-wrap gap-2 sm:justify-end">
+                        <AvisarAgendamentoLink nome={cidadao?.full_name} celular={cidadao?.mobile} data={v.scheduled_date} horario={v.scheduled_time} status={v.status} />
                         <Button
                           variant="outline"
                           size="sm"

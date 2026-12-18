@@ -183,14 +183,15 @@ export async function exportarRoteiroVisitasPdf(
     const pessoa = [
       cidadao?.full_name || 'Cidadão não identificado',
       'CPF: ' + formatarCpf(cidadao?.cpf),
-      'Telefone: ' + formatarTelefone(cidadao?.mobile || cidadao?.phone),
+      'Celular / WhatsApp principal: ' + formatarTelefone(cidadao?.mobile),
+      'Telefone de recado: ' + formatarTelefone(cidadao?.phone),
     ].join('\n');
     const logradouro = endereco ? [endereco.street_type, endereco.street].filter(Boolean).join(' ') : '';
     const enderecoTexto = [
       logradouro || 'Endereço não informado',
       endereco?.number ? 'Nº ' + endereco.number : '',
       endereco?.neighborhood ? 'Bairro: ' + endereco.neighborhood : '',
-      endereco?.complement ? 'Complemento / referência: ' + endereco.complement : '',
+      endereco?.complement ? 'PONTO DE REFERÊNCIA: ' + endereco.complement : '',
     ].filter(Boolean).join('\n');
     const notas = [
       '[ ] Realizada  [ ] Ausente',
@@ -258,7 +259,7 @@ export function exportarRoteiroVisitasExcel(
   if (visitas.length === 0) return;
   const colunas = [
     'Ordem', 'Data agendada', 'Horário', 'Protocolo', 'Cidadão / responsável familiar',
-    'CPF', 'Telefone', 'Logradouro', 'Número', 'Bairro', 'Complemento / referência',
+    'CPF', 'Celular / WhatsApp principal', 'Telefone de recado', 'Logradouro', 'Número', 'Bairro', 'Complemento / Ponto de referência',
     'Tipo de atendimento', 'Entrevistador', 'Status atual', 'Resultado', 'Observações da visita',
     'Observações do resultado', 'Registro de campo', 'Assinatura / visto',
   ];
@@ -272,11 +273,12 @@ export function exportarRoteiroVisitasExcel(
       visita.case_item?.protocol || '',
       cidadao?.full_name || '',
       formatarCpf(cidadao?.cpf),
-      formatarTelefone(cidadao?.mobile || cidadao?.phone),
+      formatarTelefone(cidadao?.mobile),
+      formatarTelefone(cidadao?.phone),
       endereco ? [endereco.street_type, endereco.street].filter(Boolean).join(' ') : '',
       endereco?.number || '',
       endereco?.neighborhood || '',
-      endereco?.complement || '',
+      endereco?.complement ? 'PONTO DE REFERÊNCIA: ' + endereco.complement : '',
       tipoAtendimento(visita),
       visita.member?.full_name || 'Sem entrevistador',
       VISIT_STATUS_LABEL[visita.status] || visita.status,
@@ -302,9 +304,9 @@ export function exportarRoteiroVisitasExcel(
   const planilha = XLSX.utils.aoa_to_sheet(dados);
   planilha['!cols'] = [
     { wch: 8 }, { wch: 14 }, { wch: 11 }, { wch: 16 }, { wch: 32 },
-    { wch: 15 }, { wch: 18 }, { wch: 24 }, { wch: 10 }, { wch: 20 },
-    { wch: 25 }, { wch: 22 }, { wch: 24 }, { wch: 17 }, { wch: 26 },
-    { wch: 32 }, { wch: 32 }, { wch: 28 }, { wch: 28 },
+    { wch: 15 }, { wch: 18 }, { wch: 18 }, { wch: 24 }, { wch: 10 },
+    { wch: 20 }, { wch: 30 }, { wch: 22 }, { wch: 24 }, { wch: 17 },
+    { wch: 26 }, { wch: 32 }, { wch: 32 }, { wch: 28 }, { wch: 28 },
   ];
   planilha['!rows'] = [
     { hpt: 28 }, { hpt: 22 }, { hpt: 20 }, { hpt: 30 }, { hpt: 8 }, { hpt: 26 },
@@ -375,23 +377,24 @@ export async function exportarOrdemVisitaPdf(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.text('CPF: ' + formatarCpf(cidadao?.cpf), 15, 122);
-  doc.text('Telefone: ' + formatarTelefone(cidadao?.mobile || cidadao?.phone), 110, 122);
+  doc.text('Celular / WhatsApp principal: ' + formatarTelefone(cidadao?.mobile), 15, 122);
+  doc.text('Telefone de recado: ' + formatarTelefone(cidadao?.phone), 110, 122);
 
-  faixa('ENDEREÇO COMPLETO PARA A VISITA', 132);
-  textoLongo(enderecoTexto, 146, 178, 3);
+  faixa('ENDEREÇO COMPLETO PARA A VISITA', 138);
+  textoLongo(enderecoTexto, 152, 178, 3);
 
-  faixa('REGISTRO DO RESULTADO EM CAMPO', 164);
+  faixa('REGISTRO DO RESULTADO EM CAMPO', 170);
   doc.setFontSize(9);
-  doc.text('[ ] Realizada      [ ] Ausente      [ ] Mudou-se      [ ] Recusou', 15, 179);
-  doc.text('Resultado cadastrado: ' + (visita.result_item?.result ? (RESULT_LABEL[visita.result_item.result] || visita.result_item.result) : 'Ainda não registrado'), 15, 188);
+  doc.text('[ ] Realizada      [ ] Ausente      [ ] Mudou-se      [ ] Recusou', 15, 185);
+  doc.text('Resultado cadastrado: ' + (visita.result_item?.result ? (RESULT_LABEL[visita.result_item.result] || visita.result_item.result) : 'Ainda não registrado'), 15, 194);
 
-  faixa('ANOTAÇÕES DO ENTREVISTADOR', 198);
+  faixa('ANOTAÇÕES DO ENTREVISTADOR', 204);
   doc.setDrawColor(180, 190, 203);
-  doc.rect(12, 206, 186, 34);
+  doc.rect(12, 212, 186, 30);
   const observacoes = visita.result_item?.notes || visita.notes || '';
-  if (observacoes) textoLongo(observacoes, 214, 178, 3);
+  if (observacoes) textoLongo(observacoes, 220, 178, 3);
   doc.setFontSize(8);
-  doc.text('Use o espaço acima para registrar informações complementares da visita.', 15, 246);
+  doc.text('Use o espaço acima para registrar informações complementares da visita.', 15, 248);
 
   doc.setDrawColor(70, 80, 90);
   doc.line(14, 265, 98, 265);

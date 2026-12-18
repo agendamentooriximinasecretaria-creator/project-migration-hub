@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from '@/lib/cad-navigation';
-import { CalendarDays, Download, Edit3, FileText, History, MapPin, MessageCircle, Phone, UserRound } from 'lucide-react';
+import { CalendarDays, Download, Edit3, FileText, History, MapPin, Phone, UserRound } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -17,12 +17,13 @@ import {
   TabsTrigger,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
+import { AbrirMapaLink, AvisarAgendamentoLink } from '@/cad/components/QuickActions';
 import { VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useCitizen360, useUpdateCitizen } from '@/cad/features/hooks';
 import { CASE_EVENT_LABEL, CASE_TYPE_LABEL, RESULT_LABEL } from '@/cad/lib/constants';
 import { exportarPdf } from '@/cad/lib/export';
-import { formatarCpf, formatarData, formatarDataHora, formatarTelefone, idade, iniciais, somenteDigitos, valorOuTraco } from '@/cad/lib/utils';
+import { formatarCpf, formatarData, formatarDataHora, formatarTelefone, idade, iniciais, valorOuTraco } from '@/cad/lib/utils';
 import { CitizenForm } from './CitizenForm';
 
 export function CitizenDetailPage() {
@@ -53,11 +54,6 @@ export function CitizenDetailPage() {
   const enderecoAtual = addresses.find((a) => a.is_current) ?? addresses[0] ?? null;
   const enderecosAnteriores = addresses.filter((a) => a.id !== enderecoAtual?.id);
   const proximo = cases.find((c) => c.appointment_date && c.appointment_date >= new Date().toISOString().slice(0, 10) && c.visit_status === 'agendado');
-  const foneWhats = somenteDigitos(citizen.mobile ?? citizen.phone);
-  const enderecoTexto = enderecoAtual
-    ? [enderecoAtual.street_type, enderecoAtual.street, enderecoAtual.number, enderecoAtual.neighborhood, 'Terra Santa', 'PA'].filter(Boolean).join(', ')
-    : '';
-
   function exportarFicha() {
     exportarPdf(
       `ficha-360-${citizen.full_name.replace(/\s+/g, '-').toLowerCase()}.pdf`,
@@ -82,16 +78,14 @@ export function CitizenDetailPage() {
         descricao={`Ficha 360° · CPF ${formatarCpf(citizen.cpf)} · ${cases.length} atendimento(s) em ${new Set(cases.map((c) => (c.appointment_date ?? '').slice(0, 4))).size} ano(s)`}
         acoes={
           <>
-            {foneWhats ? (
-              <Button variant="outline" asChild>
-                <a
-                  href={`https://wa.me/55${foneWhats.length >= 10 && foneWhats.length <= 11 ? foneWhats : `93${foneWhats}`}?text=${encodeURIComponent(`Olá, ${citizen.full_name.split(' ')[0]}! Falamos do CAD Terra Santa.`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <MessageCircle className="h-4 w-4" /> WhatsApp
-                </a>
-              </Button>
+            {proximo ? (
+              <AvisarAgendamentoLink
+                nome={citizen.full_name}
+                celular={citizen.mobile}
+                data={proximo.appointment_date}
+                horario={proximo.appointment_time}
+                status={proximo.visit_status}
+              />
             ) : null}
             <Button variant="outline" onClick={exportarFicha}>
               <Download className="h-4 w-4" /> Exportar PDF
@@ -231,12 +225,12 @@ export function CitizenDetailPage() {
                 </p>
               </div>
               <div>
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">Celular</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Celular / WhatsApp principal</p>
                 <p className="mt-1 flex items-center gap-1.5 text-sm"><Phone className="h-3.5 w-3.5" /> {formatarTelefone(citizen.mobile)}</p>
               </div>
               <div>
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">Telefone</p>
-                <p className="mt-1 text-sm">{valorOuTraco(citizen.phone)}</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Telefone de recado / Parente / Vizinho</p>
+                <p className="mt-1 text-sm">{formatarTelefone(citizen.phone)}</p>
               </div>
               <div className="sm:col-span-2">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Observações</p>
@@ -264,16 +258,10 @@ export function CitizenDetailPage() {
                     <p className="font-medium">
                       {[enderecoAtual.street_type, enderecoAtual.street, enderecoAtual.number].filter(Boolean).join(', ') || '—'}
                     </p>
-                    {enderecoAtual.complement ? <p className="text-muted-foreground">Complemento: {enderecoAtual.complement}</p> : null}
-                    <p className="text-muted-foreground">{enderecoAtual.neighborhood ?? '—'} · {enderecoAtual.city ?? 'Terra Santa'}/{enderecoAtual.state ?? 'PA'}</p>
+                    {enderecoAtual.complement ? <p className="font-semibold text-amber-700 dark:text-amber-300">Ponto de referência: {enderecoAtual.complement}</p> : null}
+                    <p className="text-muted-foreground">{enderecoAtual.neighborhood ?? '—'} · {enderecoAtual.city ?? '—'}/{enderecoAtual.state ?? '—'}</p>
                     <p className="mt-2 text-xs text-muted-foreground">Registrado em {formatarDataHora(enderecoAtual.created_at)}</p>
-                    {enderecoTexto ? (
-                      <Button variant="outline" size="sm" className="mt-3" asChild>
-                        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(enderecoTexto)}`} target="_blank" rel="noreferrer">
-                          <MapPin className="h-4 w-4" /> Abrir no mapa
-                        </a>
-                      </Button>
-                    ) : null}
+                    <AbrirMapaLink endereco={enderecoAtual} label="Abrir no mapa" />
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">Nenhum endereço cadastrado.</p>
@@ -290,6 +278,7 @@ export function CitizenDetailPage() {
                     {enderecosAnteriores.map((a) => (
                       <li key={a.id} className="rounded-xl bg-muted px-3 py-2 text-sm">
                         <p>{[a.street_type, a.street, a.number].filter(Boolean).join(', ')}</p>
+                        {a.complement ? <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">Ponto de referência: {a.complement}</p> : null}
                         <p className="text-xs text-muted-foreground">{a.neighborhood ?? '—'} · {formatarDataHora(a.created_at)}</p>
                       </li>
                     ))}
