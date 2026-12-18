@@ -183,6 +183,7 @@ export const LOOKUP_CATEGORIES: { value: string; label: string }[] = [
   { value: 'street_type', label: 'Tipo de logradouro' },
   { value: 'benefit', label: 'Benefício' },
   { value: 'appointment_time', label: 'Horários de atendimento' },
+  { value: 'neighborhood', label: 'Bairros cadastrados' },
 ];
 
 /* Compatibilidade com nomes antigos usados em telas herdadas */
