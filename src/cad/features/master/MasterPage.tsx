@@ -3,10 +3,15 @@ import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { PageHeader } from '@/cad/components/PageHeader';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal } from '@/cad/components/ui';
+import type { BillingCycle } from '@/cad/lib/types';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal, Select, Textarea } from '@/cad/components/ui';
 import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus } from '@/lib/cad-organizations.functions';
 
-type OrganizationEditForm = { id: string; name: string; acronym: string; city: string; state: string };
+type OrganizationEditForm = {
+  id: string; name: string; acronym: string; city: string; state: string;
+  plan_name: string; monthly_fee: number; billing_cycle: BillingCycle;
+  due_day: number; max_users: number; contract_notes: string;
+};
 
 type OrganizationAdminForm = { organization_id: string; organization_name: string; admin_full_name: string; admin_email: string; admin_password: string };
 
@@ -15,6 +20,12 @@ type OrganizationForm = {
   acronym: string;
   city: string;
   state: string;
+  plan_name: string;
+  monthly_fee: number;
+  billing_cycle: BillingCycle;
+  due_day: number;
+  max_users: number;
+  contract_notes: string;
   admin_full_name: string;
   admin_email: string;
   admin_password: string;
@@ -22,8 +33,31 @@ type OrganizationForm = {
 
 const FORM_INICIAL: OrganizationForm = {
   name: '', acronym: '', city: '', state: '',
+  plan_name: 'Padrão', monthly_fee: 0, billing_cycle: 'monthly',
+  due_day: 10, max_users: 10, contract_notes: '',
   admin_full_name: '', admin_email: '', admin_password: '',
 };
+
+const CICLOS_COBRANCA = [
+  { value: 'monthly', label: 'Mensal' },
+  { value: 'annual', label: 'Anual' },
+  { value: 'exempt', label: 'Isento / parceria' },
+];
+
+function formatarMoeda(valor: number) {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
+}
+
+function valorMensalRecorrente(valor: number, ciclo: BillingCycle) {
+  if (ciclo === 'exempt') return 0;
+  return ciclo === 'annual' ? valor / 12 : valor;
+}
+
+function descricaoCiclo(ciclo: BillingCycle) {
+  if (ciclo === 'annual') return ' / ano';
+  if (ciclo === 'exempt') return 'Isento / parceria';
+  return ' / mês';
+}
 
 function gerarSlug(value: string) {
   return value.normalize('NFD')
@@ -105,6 +139,7 @@ export function MasterPage() {
         acronym: values.acronym.trim() || null,
         city: values.city.trim() || null,
         state: values.state.trim().toUpperCase() || null,
+        contract_notes: values.contract_notes.trim() || null,
       },
     }),
     onSuccess: async (result) => {
@@ -124,6 +159,14 @@ export function MasterPage() {
   const totalizar = (campo: 'users' | 'active_users' | 'citizens' | 'service_cases' | 'visits_done') =>
     indicadores.reduce((total, item) => total + Number(item[campo] ?? 0), 0);
   const numero = (valor: number) => new Intl.NumberFormat('pt-BR').format(valor);
+  const operacionaisAtivas = itens.filter((item) => item.status === 'active');
+  const receitaMensalRecorrente = operacionaisAtivas.reduce((total, item) =>
+    total + valorMensalRecorrente(Number(item.monthly_fee ?? 0), (item.billing_cycle ?? 'monthly') as BillingCycle), 0);
+  const totalLicencasContratadas = operacionaisAtivas.reduce((total, item) => total + Number(item.max_users ?? 10), 0);
+  const totalOperadoresAtivos = operacionaisAtivas.reduce((total, item) => {
+    const metric = indicadores.find((entry) => entry.organization_id === item.id);
+    return total + Number(metric?.active_users ?? 0);
+  }, 0);
   const resumoOrganizacao = (organizationId: string) => {
     if (metrics.isLoading) return 'Carregando indicadores…';
     if (metrics.isError) return 'Indicadores indisponíveis';
@@ -148,7 +191,9 @@ export function MasterPage() {
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Suspensas</p><p className="text-2xl font-semibold">{suspensas}</p></CardContent></Card>
       </div>
 
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-7">
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">MRR contratado</p><p className="text-2xl font-semibold">{metrics.isLoading || organizations.isLoading ? '—' : formatarMoeda(receitaMensalRecorrente)}</p><p className="text-xs text-muted-foreground">Mensalidades + anuidades rateadas</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Licenças contratadas</p><p className="text-2xl font-semibold">{metrics.isLoading || organizations.isLoading ? '—' : `${numero(totalOperadoresAtivos)} / ${numero(totalLicencasContratadas)}`}</p><p className="text-xs text-muted-foreground">Operadores ativos / teto contratado</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Usuários cadastrados</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('users'))}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Usuários ativos</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('active_users'))}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Cidadãos cadastrados</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('citizens'))}</p></CardContent></Card>
@@ -192,6 +237,36 @@ export function MasterPage() {
             <div className="space-y-1">
               <Label htmlFor="edit-org-city">Município</Label>
               <Input id="edit-org-city" value={edicao.city} onChange={(event) => setEdicao((old) => old ? { ...old, city: event.target.value } : old)} maxLength={120} />
+            </div>
+            <div className="border-t border-border pt-3">
+              <p className="mb-2 text-sm font-semibold">Plano e condições comerciais</p>
+              <div className="space-y-1">
+                <Label htmlFor="edit-plan-name">Nome do plano</Label>
+                <Input id="edit-plan-name" value={edicao.plan_name} onChange={(event) => setEdicao((old) => old ? { ...old, plan_name: event.target.value } : old)} required minLength={2} maxLength={60} />
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="edit-monthly-fee">Valor contratado (R$)</Label>
+                  <Input id="edit-monthly-fee" type="number" inputMode="decimal" min={0} max={99999999.99} step="0.01" value={edicao.monthly_fee} onChange={(event) => setEdicao((old) => old ? { ...old, monthly_fee: Number(event.target.value) || 0 } : old)} required disabled={edicao.billing_cycle === 'exempt'} />
+                  <p className="text-xs text-muted-foreground">{edicao.billing_cycle === 'annual' ? 'Valor da anuidade' : edicao.billing_cycle === 'exempt' ? 'Sem cobrança' : 'Valor mensal'}</p>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="edit-billing-cycle">Ciclo de cobrança</Label>
+                  <Select value={edicao.billing_cycle} onValueChange={(value) => setEdicao((old) => old ? { ...old, billing_cycle: value as BillingCycle, monthly_fee: value === 'exempt' ? 0 : old.monthly_fee } : old)} options={CICLOS_COBRANCA} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="edit-due-day">Dia do vencimento</Label>
+                  <Input id="edit-due-day" type="number" min={1} max={31} step={1} value={edicao.due_day} onChange={(event) => setEdicao((old) => old ? { ...old, due_day: Number(event.target.value) || 1 } : old)} required />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="edit-max-users">Limite de operadores</Label>
+                  <Input id="edit-max-users" type="number" min={1} step={1} value={edicao.max_users} onChange={(event) => setEdicao((old) => old ? { ...old, max_users: Number(event.target.value) || 1 } : old)} required />
+                </div>
+              </div>
+              <div className="mt-3 space-y-1">
+                <Label htmlFor="edit-contract-notes">Observações contratuais</Label>
+                <Textarea id="edit-contract-notes" value={edicao.contract_notes} onChange={(event) => setEdicao((old) => old ? { ...old, contract_notes: event.target.value } : old)} rows={3} maxLength={4000} />
+              </div>
             </div>
             {editMutation.isError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{editMutation.error instanceof Error ? editMutation.error.message : 'Não foi possível atualizar a organização.'}</p> : null}
             <div className="flex justify-end gap-2 pt-2">
@@ -316,6 +391,29 @@ export function MasterPage() {
                       <p className="text-xs text-muted-foreground">{item.acronym || 'Sem sigla'} · {item.city || 'Município não informado'}{item.state ? ` / ${item.state}` : ''} · {item.slug}</p>
                       <p className="text-xs text-muted-foreground">Criada em {new Date(item.created_at).toLocaleDateString('pt-BR')}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{resumoOrganizacao(item.id)}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <Badge>Plano {item.plan_name ?? 'Padrão Municipal'}</Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {item.billing_cycle === 'exempt'
+                            ? 'Isento / parceria'
+                            : `${formatarMoeda(Number(item.monthly_fee ?? 0))}${descricaoCiclo((item.billing_cycle ?? 'monthly') as BillingCycle)}${item.due_day ? ` · Venc. dia ${item.due_day}` : ''}`}
+                        </span>
+                      </div>
+                      {(() => {
+                        const metric = indicadores.find((entry) => entry.organization_id === item.id);
+                        const ativos = Number(metric?.active_users ?? 0);
+                        const limite = Math.max(1, Number(item.max_users ?? 20));
+                        const percentual = Math.round((ativos / limite) * 100);
+                        const proximoLimite = ativos >= limite * 0.9;
+                        return (
+                          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                            <span className="text-muted-foreground">{numero(ativos)} / {numero(limite)} usuários ({numero(percentual)}% em uso)</span>
+                            <Badge className={ativos >= limite ? 'bg-rose-50 text-rose-700 ring-rose-200' : proximoLimite ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200'}>
+                              {ativos >= limite ? 'Limite atingido' : proximoLimite ? 'Próximo do limite' : 'Dentro do plano'}
+                            </Badge>
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <Badge className={item.status === 'active' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}>
@@ -350,6 +448,12 @@ export function MasterPage() {
                           acronym: item.acronym ?? '',
                           city: item.city ?? '',
                           state: item.state ?? '',
+                          plan_name: item.plan_name ?? 'Padrão Municipal',
+                          monthly_fee: Number(item.monthly_fee ?? 0),
+                          billing_cycle: (item.billing_cycle ?? 'monthly') as BillingCycle,
+                          due_day: Number(item.due_day ?? 10),
+                          max_users: Number(item.max_users ?? 20),
+                          contract_notes: item.contract_notes ?? '',
                         })}
                         aria-label={`Editar ${item.name}`}
                       >
@@ -399,6 +503,17 @@ export function MasterPage() {
                 <div className="space-y-1"><Label htmlFor="org-state">UF</Label><Input id="org-state" value={form.state} onChange={(e) => atualizar('state', e.target.value.toUpperCase())} maxLength={2} minLength={2} required /></div>
               </div>
               <div className="space-y-1"><Label htmlFor="org-city">Município</Label><Input id="org-city" value={form.city} onChange={(e) => atualizar('city', e.target.value)} maxLength={120} /></div>
+              <div className="border-t border-border pt-3">
+                <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Plano e condições comerciais</p>
+                <div className="space-y-1"><Label htmlFor="org-plan-name">Nome do plano</Label><Input id="org-plan-name" value={form.plan_name} onChange={(event) => atualizar('plan_name', event.target.value)} minLength={2} maxLength={60} required /></div>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label htmlFor="org-monthly-fee">Valor contratado (R$)</Label><Input id="org-monthly-fee" type="number" inputMode="decimal" min={0} max={99999999.99} step="0.01" value={form.monthly_fee} onChange={(event) => atualizar('monthly_fee', Number(event.target.value) || 0)} disabled={form.billing_cycle === 'exempt'} /><p className="text-xs text-muted-foreground">{form.billing_cycle === 'annual' ? 'Valor da anuidade' : form.billing_cycle === 'exempt' ? 'Sem cobrança' : 'Valor mensal'}</p></div>
+                  <div className="space-y-1"><Label htmlFor="org-billing-cycle">Ciclo de cobrança</Label><Select value={form.billing_cycle} onValueChange={(value) => atualizar('billing_cycle', value as BillingCycle)} options={CICLOS_COBRANCA} /></div>
+                  <div className="space-y-1"><Label htmlFor="org-due-day">Dia do vencimento</Label><Input id="org-due-day" type="number" min={1} max={31} step={1} value={form.due_day} onChange={(event) => atualizar('due_day', Number(event.target.value) || 1)} required /></div>
+                  <div className="space-y-1"><Label htmlFor="org-max-users">Limite de operadores</Label><Input id="org-max-users" type="number" min={1} step={1} value={form.max_users} onChange={(event) => atualizar('max_users', Number(event.target.value) || 1)} required /></div>
+                </div>
+                <div className="mt-3 space-y-1"><Label htmlFor="org-contract-notes">Observações contratuais</Label><Textarea id="org-contract-notes" value={form.contract_notes} onChange={(event) => atualizar('contract_notes', event.target.value)} rows={3} maxLength={4000} /></div>
+              </div>
               <div className="border-t border-border pt-3">
                 <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Primeiro administrador</p>
                 <div className="space-y-1"><Label htmlFor="admin-name">Nome completo</Label><Input id="admin-name" value={form.admin_full_name} onChange={(e) => atualizar('admin_full_name', e.target.value)} required minLength={3} maxLength={160} /></div>
