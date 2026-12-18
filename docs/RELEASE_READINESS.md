@@ -7,10 +7,11 @@ Este documento separa o que pode ser resolvido no código do que exige acesso ao
 ## Correções concluídas nesta rodada
 
 - [x] **PWA:** Workbox agora procura em `.output/public`; CI gera 91 entradas no precache (aprox. 2,85 MiB) e executa `verify:pwa`.
-- [x] **Histórico SQL:** recuperadas do campo `statements` do histórico remoto as 18 migrations SaaS originais, com versões e nomes originais, e versionadas em `supabase/migrations/`. As duas migrations iniciais e a migration MFA/provisionamento também estão versionadas. Total esperado: 21 arquivos de migration.
-- [x] **MFA Master:** `fn_is_super_admin()` exige AAL2 no JWT; o Painel Master apresenta cadastro e verificação TOTP. O teste transacional com a identidade Master confirmou retorno `true` com AAL2; a verificação AAL1 será confirmada separadamente.
-- [x] **Auditoria de provisionamento:** criação do perfil/atribuição de papel agora ocorre por `fn_provision_cad_user`, sob JWT do administrador autenticado, validando papel, identidade Auth e organização; a auditoria recebe `auth.uid()` em vez de depender da credencial `service_role`.
+- [x] **Histórico SQL:** as 21 migrations locais (2 iniciais, 18 SaaS e MFA/provisionamento) foram comparadas com o campo `statements` do histórico remoto e os 21 conteúdos coincidem.
+- [x] **MFA Master:** `fn_is_super_admin()` exige AAL2 no JWT; teste transacional com a identidade Master confirmou `false` em AAL1 e `true` em AAL2. O Painel Master apresenta cadastro e verificação TOTP.
+- [x] **Auditoria de provisionamento:** criação do perfil/atribuição de papel agora ocorre por `fn_provision_cad_user`, sob JWT do administrador autenticado, validando papel, identidade Auth e organização. Teste transacional confirmou que o trigger de auditoria preserva `actor_id = auth.uid()`.
 - [x] **Sessão/cache:** o app revalida perfil e status da organização ao retomar, reconectar e a cada minuto; revoga a sessão local e apaga cache IndexedDB quando encontra conta inativa/organização suspensa. Logout também apaga cache.
+- [x] **Isolamento A/B transacional:** tenant A viu 1 registro próprio e 0 do tenant B, não visualizou a organização B e uma escrita cruzada foi negada. A transação foi revertida e não deixou dados temporários.
 - [x] **Fonte do código:** GitHub `main` é a fonte oficial; Lovable permanece para preview/homologação, sem publicação automática.
 
 A fila offline de operações ainda não sincronizadas é preservada no logout para evitar perda de dados. Essa fila pode conter informações pessoais e continua exigindo política operacional de dispositivo compartilhado, retenção e descarte seguro. Enquanto o dispositivo estiver totalmente desconectado, uma suspensão feita no servidor só será detectada na próxima reconexão/retomada. A RLS continua bloqueando operações no banco.
@@ -23,7 +24,7 @@ A fila offline de operações ainda não sincronizadas é preservada no logout p
 - [ ] **Primeiro acesso Master e MFA:** a conta existe e o papel foi atribuído, mas `email_confirmed_at` e `last_sign_in_at` estavam vazios na última consulta, e não há fator TOTP verificado. O Master precisa confirmar o convite, entrar e cadastrar/verificar TOTP na tela nova. Não é seguro criar ou registrar um fator sem o próprio titular.
 - [ ] **Domínio/URL e publicação:** ainda não há URL de produção confirmada nem Site URL/Redirect URLs Auth validadas. Publicar requer definir domínio/origem, registrar redirects e executar smoke tests no domínio real.
 - [ ] **Backup/restauração:** o projeto está no plano Free, que não fornece backup automático diário. Ainda é necessário definir destino externo protegido, credenciais, retenção e realizar um teste de restauração.
-- [ ] **Homologação multi-organização:** a base de produção continua com uma única organização e sem usuários municipais reais; precisa de segunda organização e contas autorizadas em ambiente seguro para ensaios A/B.
+- [ ] **Homologação multi-organização persistente:** a simulação A/B em transação passou; ainda falta homologação funcional com duas organizações/contas persistentes em ambiente de teste separado, incluindo navegação, fluxos e dados reais fictícios autorizados.
 
 ### P1 — qualidade, privacidade e governança
 
@@ -40,10 +41,11 @@ A fila offline de operações ainda não sincronizadas é preservada no logout p
 - Supabase: projeto ativo e saudável, região `sa-east-1`, PostgreSQL 17.12.
 - Banco: 1 organização-modelo; 0 cidadãos, casos, agendamentos ou visitas na leitura anterior; nenhuma segunda organização de teste.
 - Auth: conta Master com papel super_admin, mas confirmação de e-mail/primeiro login ainda não comprovados.
-- MFA: política de autorização AAL2 implementada e TOTP UI no preview; nenhum fator TOTP verificado na leitura anterior.
+- MFA: política AAL2 e fluxo TOTP implementados; nenhum fator real está inscrito/verificado, pois o titular ainda não concluiu o primeiro acesso.
 - Advisors: permanecem avisos de senha vazada desabilitada (limitação do plano atual) e funções SECURITY DEFINER executáveis por authenticated. O novo provisionamento é uma RPC protegida com validação de sessão, papel, organização e alvo; não revogar em lote funções usadas por RLS/fluxos.
 - 37 índices `unused` são apenas informativos e foram preservados por falta de carga real para avaliar.
 - Auth Site URL/Redirect URLs, signup público, política mínima de senha no servidor, SMTP e destino de backup ainda não foram verificados/definidos pelas ferramentas disponíveis.
+- CI mais recente (#18): TypeScript, 5 arquivos de teste/27 testes, build e verificação do PWA aprovados; Workbox precache foi gerado e `verify:pwa` terminou com sucesso.
 - Storage/Edge Functions: sem buckets ou funções Edge; só são bloqueadores caso anexos/processamento assíncrono sejam requisitos deste release.
 
 **Conclusão:** o código/CI, PWA, histórico de migrations e controles de MFA/provisionamento avançaram e estão versionados. O sistema ainda não pode ser declarado pronto para produção até concluir os itens P0 e a homologação real. Nenhum convite novo, e-mail de terceiros, publicação ou alteração de plano foi realizado nesta rodada.

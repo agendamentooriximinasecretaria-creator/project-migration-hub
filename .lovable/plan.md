@@ -1,3 +1,5 @@
+> **ARQUIVO HISTÓRICO — SUPERADO (18/12/2026).** Este documento registra um plano anterior e não representa o estado atual. O schema SaaS foi aplicado ao Supabase externo; os 18 scripts originais foram recuperados do histórico remoto e versionados em `supabase/migrations/`. O estado atual está em `docs/SAAS_MULTI_TENANT_SCHEMA.md`, `docs/REMOTE_MIGRATION_HISTORY.md` e `docs/RELEASE_READINESS.md`. Não execute novamente os comandos deste plano sobre a base existente.
+
 # Plano: schema multi-organização do CADvisita.app (somente banco)
 
 Nada foi executado. Escopo: schema, funções e policies do Supabase externo, aplicados depois pelo fluxo gerenciado, uma migration por aprovação. Nenhum arquivo de aplicação muda.

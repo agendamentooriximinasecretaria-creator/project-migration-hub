@@ -37,3 +37,9 @@ Consulte `docs/RELEASE_READINESS.md` para evidências e critérios de conclusão
 - [ ] Titular do Master confirmar o convite, concluir primeiro login e cadastrar/verificar TOTP.
 
 Consulte `docs/REMOTE_MIGRATION_HISTORY.md` e `docs/RELEASE_READINESS.md`.
+
+- [x] Comparar os 21 arquivos SQL locais com os comandos armazenados em `supabase_migrations.schema_migrations`; conteúdo coincidente.
+- [x] Simular isolamento A/B e bloqueio de escrita cruzada em transação revertida; nenhum dado de teste permaneceu.
+- [x] Confirmar que a auditoria registra o ator autenticado (`auth.uid()`) em atualização transacional.
+- [x] Confirmar `fn_is_super_admin()`: falso em AAL1 e verdadeiro em AAL2 para a identidade Master.
+- [x] CI #18 aprovado: TypeScript, 27 testes em 5 arquivos, build e verificação PWA.
