@@ -1074,6 +1074,7 @@ export type Database = {
       fn_master_update_organization: {
         Args: {
           p_id: string
+          p_organization_type: string
           p_name: string
           p_acronym: string | null
           p_city: string | null
