@@ -17,7 +17,7 @@ import {
 import { PageHeader } from '@/cad/components/PageHeader';
 import { RoleBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
-import { useCreateUser, useUpdateUser, useUpdateUserRole, useUsers } from '@/cad/features/hooks';
+import { useCreateUser, useOrganizationLicenseSummary, useUpdateUser, useUpdateUserRole, useUsers } from '@/cad/features/hooks';
 import { ROLES } from '@/cad/lib/constants';
 import { userFormSchema, type UserFormInput } from '@/cad/lib/schemas';
 import { formatarDataHora } from '@/cad/lib/utils';
@@ -30,6 +30,10 @@ export function UsersPage() {
   const { perfil, isAdmin } = useAuth();
   const papeisMunicipais = ROLES.filter((role) => role.value !== 'super_admin');
   const { data: usuarios, isLoading, isError, error } = useUsers();
+  const licencas = useOrganizationLicenseSummary(isAdmin);
+  const limiteAtingido = Boolean(
+    licencas.data && licencas.data.active_users >= licencas.data.max_users,
+  );
   const atualizar = useUpdateUser();
   const atualizarPapel = useUpdateUserRole();
   const criar = useCreateUser();
@@ -65,12 +69,44 @@ export function UsersPage() {
         descricao="Seis perfis municipais com permissões verificadas no servidor (RLS). Usuários e papéis são administrados pelo Administrador da organização."
         acoes={
           isAdmin ? (
-            <Button onClick={() => setNovoAberto(true)}>
+            <Button onClick={() => setNovoAberto(true)} disabled={limiteAtingido}>
               <UserPlus className="h-4 w-4" /> Novo usuário
             </Button>
           ) : null
         }
       />
+
+      {isAdmin && licencas.data ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 p-3">
+          <div>
+            <p className="text-sm font-semibold">
+              Plano {licencas.data.plan_name}: {licencas.data.active_users} de {licencas.data.max_users} licenças em uso
+            </p>
+            <p className="text-xs text-muted-foreground">
+              O limite considera todos os usuários ativos desta prefeitura, inclusive o administrador.
+            </p>
+          </div>
+          {limiteAtingido ? (
+            <Badge className="bg-rose-50 text-rose-700 ring-rose-200">
+              Limite do plano atingido ({licencas.data.active_users}/{licencas.data.max_users})
+            </Badge>
+          ) : (
+            <Badge className="bg-emerald-50 text-emerald-700 ring-emerald-200">
+              {licencas.data.max_users - licencas.data.active_users} licenças disponíveis
+            </Badge>
+          )}
+          {limiteAtingido ? (
+            <p className="w-full text-xs text-rose-700">
+              Solicite expansão ao suporte CADvisita para cadastrar novos operadores.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {isAdmin && licencas.isError ? (
+        <p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Não foi possível consultar o limite de licenças. O servidor continuará validando o teto contratado antes de criar cada usuário.
+        </p>
+      ) : null}
 
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {papeisMunicipais.map((r) => (
