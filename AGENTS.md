@@ -1,36 +1,27 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
+# Project guidance
 
-## What Lovable manages
+## Source of truth and development workflow
 
-Rules outside this block are the project's own. Change the pieces below in
-Lovable, not by hand. With the [Lovable MCP](https://mcp.lovable.dev)
-connected, `send_message` asks Lovable to do it; otherwise ask the user to
-use the editor.
+- GitHub `main` is the canonical source of application code.
+- Before changing anything, inspect the current implementation, callers, tests, and the latest commit.
+- Make only the requested or demonstrably necessary changes. Preserve existing workflows, tenant isolation, permissions, and data.
+- Implement source-code changes in this repository. Do not use the Lovable editor to modify application code.
+- Use Lovable only to inspect the synchronized preview and perform visual or functional homologation. A GitHub commit syncing to Lovable is not the same as publishing production.
+- Never rewrite published history, force-push, rebase, amend, or squash commits already pushed.
 
-- **Database.** Do not add or edit `supabase/migrations/` or `drizzle/`.
-  Ask Lovable to change the schema.
-- **Generated files.** Do not edit a file whose header says it is automatically
-  generated.
-- **AI gateway.** Keep model calls on Lovable's gateway, and keep
-  `LOVABLE_API_KEY` out of browser code.
-- **Connectors.** Lovable provides native connectors. `list_connectors` shows
-  which are enabled; `get_connector_setup_url` only returns the dashboard link. When a
-  connector is enabled, calls go through the connector gateway and need
-  `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
-  own key and store it in Secrets.
-- **Secrets.** Lovable manages them. Do not put secret values in the repo.
-<!-- LOVABLE:END -->
+## Database, migrations, and production data
 
-## Application architecture
+- The production data plane is the user-connected external Supabase project.
+- Do not add or edit `supabase/migrations/` or `drizzle/`, execute DDL, alter RLS policies, triggers, functions, grants, Auth configuration, or production data without explicit user approval.
+- Before any approved schema change, reconcile the complete remote migration history with the SQL sources in Git. Do not blindly apply or mark a baseline as applied.
+- Preserve existing organizations and all business data. Do not create demonstration tenants or test records in the connected database without approval.
+- Never derive roles, tenant identity, or authorization from editable user metadata or request payloads.
+
+## Application architecture and security
+
 - Preserve the imported CAD Visita domain module under `src/cad`; new pages use TanStack file routes and the navigation adapter, not React Router.
-- Store production records and roles in the user-connected external Supabase project; synthetic demo code is never enabled for live access.
-- Keep server-controlled user creation authenticated and role-checked; never derive roles or organization access from editable metadata.
+- Keep server-controlled user creation authenticated and role-checked.
+- Keep `SUPABASE_SERVICE_ROLE_KEY` and all secret credentials in server-only runtime secrets. Never expose them through browser code, `VITE_*` variables, committed files, or logs.
+- Do not edit generated files whose headers say they are automatically generated.
 - Retain the source offline workflow only on published origins; never register app-shell workers in development or preview.
+- Retrieved and cached citizen/case data is sensitive. Do not broaden offline storage, retention, or cross-tenant reuse without an explicit security review.

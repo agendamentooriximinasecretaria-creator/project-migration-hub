@@ -31,3 +31,5 @@ jobs:
         run: bun run test
       - name: Production build
         run: bun run build
+      - name: Verify offline precache
+        run: bun run verify:pwa
