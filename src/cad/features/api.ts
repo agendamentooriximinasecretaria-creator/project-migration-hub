@@ -36,12 +36,11 @@ const JOIN_CASE =
 
 async function orgId(): Promise<string> {
   const sb = exigirSupabase();
-  const { data: userData } = await sb.auth.getUser();
-  const id = userData.user?.id;
-  if (!id) throw new Error('Sessão inválida.');
-  const { data, error } = await sb.from('profiles').select('organization_id').eq('id', id).single();
-  if (error || !data?.organization_id) throw new Error('Perfil sem organização vinculada.');
-  return data.organization_id as string;
+  const { data: organizationId, error } = await sb.rpc('fn_current_org');
+  if (error || !organizationId) {
+    throw new Error('Perfil sem organização ativa ou sessão sem permissão operacional.');
+  }
+  return organizationId;
 }
 
 async function anexarEnderecos(casos: ServiceCase[]): Promise<ServiceCase[]> {
@@ -959,15 +958,35 @@ export async function updateUser(id: string, dados: Partial<Pick<Profile, 'full_
 }
 
 export async function updateUserRole(userId: string, role: AppRole): Promise<void> {
-  if (role === 'super_admin') throw new Error('O papel Super Administrador só pode ser provisionado pelo procedimento global de segurança.');
+  if (role === 'super_admin') {
+    throw new Error('O papel Super Administrador só pode ser provisionado pelo procedimento global de segurança.');
+  }
   if (modoDemo) return demo.demoUpdateUserRole(userId, role);
+
   const sb = exigirSupabase();
-  const { error } = await sb.from('user_roles').upsert({ user_id: userId, role }, { onConflict: 'user_id,role' });
-  if (!error) {
-    await sb.from('user_roles').delete().eq('user_id', userId).neq('role', role);
+  const { data: existingRoles, error: lookupError } = await sb
+    .from('user_roles')
+    .select('id')
+    .eq('user_id', userId)
+    .limit(20);
+
+  if (lookupError) throw new Error(lookupError.message);
+
+  const firstRole = existingRoles?.[0];
+  if (!firstRole) {
+    const { error: insertError } = await sb.from('user_roles').insert({ user_id: userId, role });
+    if (insertError) throw new Error(insertError.message);
     return;
   }
-  throw new Error(error.message);
+
+  const { error: updateError } = await sb.from('user_roles').update({ role }).eq('id', firstRole.id);
+  if (updateError) throw new Error(updateError.message);
+
+  const extraRoleIds = (existingRoles ?? []).slice(1).map((item) => item.id);
+  if (extraRoleIds.length > 0) {
+    const { error: cleanupError } = await sb.from('user_roles').delete().in('id', extraRoleIds);
+    if (cleanupError) throw new Error(cleanupError.message);
+  }
 }
 
 export async function createUser(dados: { full_name: string; email: string; role: AppRole; password: string; phone?: string  | undefined}): Promise<void> {

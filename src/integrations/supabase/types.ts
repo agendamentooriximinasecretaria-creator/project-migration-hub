@@ -500,7 +500,9 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          slug: string
           state: string | null
+          status: string
         }
         ComputedFields: never
         Insert: {
@@ -509,7 +511,9 @@ export type Database = {
           created_at?: string
           id?: string
           name: string
+          slug: string
           state?: string | null
+          status?: string
         }
         Update: {
           acronym?: string | null
@@ -517,7 +521,9 @@ export type Database = {
           created_at?: string
           id?: string
           name?: string
+          slug?: string
           state?: string | null
+          status?: string
         }
         Relationships: []
       }
@@ -1025,6 +1031,7 @@ export type Database = {
         }
       }
       fn_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      fn_is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_relatorio_mensal: {
         Args: {
           p_case_type: Database["public"]["Enums"]["case_type"]
@@ -1046,6 +1053,7 @@ export type Database = {
         | "entrevistador"
         | "consulta"
         | "auditor"
+        | "super_admin"
       appointment_status: "agendado" | "realizado" | "reagendado" | "cancelado"
       case_type: "inclusao" | "atualizacao"
       import_status: "processando" | "aguardando_revisao" | "concluida" | "erro"
@@ -1191,6 +1199,7 @@ export const Constants = {
         "entrevistador",
         "consulta",
         "auditor",
+        "super_admin",
       ],
       appointment_status: ["agendado", "realizado", "reagendado", "cancelado"],
       case_type: ["inclusao", "atualizacao"],

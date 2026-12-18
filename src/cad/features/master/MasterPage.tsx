@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Plus, ShieldCheck } from 'lucide-react';
+import { Building2, PauseCircle, PlayCircle, Plus, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '@/cad/components/PageHeader';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton } from '@/cad/components/ui';
-import { listCadOrganizations, createCadOrganization } from '@/lib/cad-organizations.functions';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal } from '@/cad/components/ui';
+import { listCadOrganizations, createCadOrganization, updateCadOrganizationStatus } from '@/lib/cad-organizations.functions';
 
 type OrganizationForm = {
   name: string;
@@ -33,8 +33,10 @@ export function MasterPage() {
   const queryClient = useQueryClient();
   const listar = useServerFn(listCadOrganizations);
   const criar = useServerFn(createCadOrganization);
+  const atualizarSituacao = useServerFn(updateCadOrganizationStatus);
   const [form, setForm] = useState<OrganizationForm>(FORM_INICIAL);
   const [notice, setNotice] = useState('');
+  const [confirmacao, setConfirmacao] = useState<{ id: string; name: string; nextStatus: 'active' | 'suspended' } | null>(null);
 
   const organizations = useQuery({
     queryKey: ['master', 'organizations'],
@@ -48,6 +50,14 @@ export function MasterPage() {
     onSuccess: async (result) => {
       setNotice(`Organização "${result.organization.name}" criada e primeiro administrador liberado.`);
       setForm(FORM_INICIAL);
+      await queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] });
+    },
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: (input: { id: string; status: 'active' | 'suspended' }) => atualizarSituacao({ data: input }),
+    onSuccess: async (result) => {
+      setNotice(`Situação de "${result.name}" atualizada.`);
       await queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] });
     },
   });
@@ -74,6 +84,32 @@ export function MasterPage() {
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Suspensas</p><p className="text-2xl font-semibold">{suspensas}</p></CardContent></Card>
       </div>
 
+      <Modal
+        open={confirmacao !== null}
+        onOpenChange={(open) => { if (!open) setConfirmacao(null); }}
+        title={confirmacao?.nextStatus === 'suspended' ? 'Suspender organização?' : 'Reativar organização?'}
+        description={confirmacao?.nextStatus === 'suspended'
+          ? 'Os usuários dessa organização perderão acesso às telas operacionais enquanto ela estiver suspensa. Os dados não serão excluídos.'
+          : 'Os usuários dessa organização voltarão a acessar o sistema conforme seus perfis e permissões.'}
+      >
+        <div className="flex items-center justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setConfirmacao(null)}>Cancelar</Button>
+          <Button
+            type="button"
+            disabled={!confirmacao || statusMutation.isPending}
+            onClick={() => {
+              if (!confirmacao) return;
+              statusMutation.mutate(
+                { id: confirmacao.id, status: confirmacao.nextStatus },
+                { onSettled: () => setConfirmacao(null) },
+              );
+            }}
+          >
+            {statusMutation.isPending ? 'Atualizando…' : confirmacao?.nextStatus === 'suspended' ? 'Confirmar suspensão' : 'Confirmar reativação'}
+          </Button>
+        </div>
+      </Modal>
+
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.2fr_0.8fr]">
         <Card>
           <CardHeader>
@@ -99,9 +135,26 @@ export function MasterPage() {
                       <p className="text-xs text-muted-foreground">{item.acronym || 'Sem sigla'} · {item.city || 'Município não informado'}{item.state ? ` / ${item.state}` : ''} · {item.slug}</p>
                       <p className="text-xs text-muted-foreground">Criada em {new Date(item.created_at).toLocaleDateString('pt-BR')}</p>
                     </div>
-                    <Badge className={item.status === 'active' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}>
-                      {item.status === 'active' ? 'Ativa' : 'Suspensa'}
-                    </Badge>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge className={item.status === 'active' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}>
+                        {item.status === 'active' ? 'Ativa' : 'Suspensa'}
+                      </Badge>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={statusMutation.isPending}
+                        onClick={() => setConfirmacao({
+                          id: item.id,
+                          name: item.name,
+                          nextStatus: item.status === 'active' ? 'suspended' : 'active',
+                        })}
+                        aria-label={item.status === 'active' ? `Suspender ${item.name}` : `Reativar ${item.name}`}
+                      >
+                        {item.status === 'active' ? <PauseCircle className="mr-1 h-4 w-4" /> : <PlayCircle className="mr-1 h-4 w-4" />}
+                        {item.status === 'active' ? 'Suspender' : 'Reativar'}
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -138,6 +191,7 @@ export function MasterPage() {
               </div>
               {notice ? <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p> : null}
               {createMutation.isError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{createMutation.error instanceof Error ? createMutation.error.message : 'Falha ao criar organização.'}</p> : null}
+              {statusMutation.isError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{statusMutation.error instanceof Error ? statusMutation.error.message : 'Falha ao atualizar a organização.'}</p> : null}
               <Button type="submit" className="w-full" disabled={createMutation.isPending || !slugAtual}>
                 {createMutation.isPending ? 'Criando organização…' : 'Criar organização e administrador'}
               </Button>

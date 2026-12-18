@@ -49,6 +49,29 @@ export async function createAuthorizedCadOrganization(
     if (organizationError || !organization) throw organizationError ?? new Error('Organização não criada.');
     organizationId = organization.id;
 
+    // New tenants receive copies of the non-personal reference catalog only.
+    // The source organization remains untouched; generated IDs belong to the new tenant.
+    const templateOrganizationId = '00000000-0000-4000-8000-000000000001';
+    const { data: referenceYears, error: yearsError } = await supabaseAdmin
+      .from('reference_years')
+      .select('year, label, active')
+      .eq('organization_id', templateOrganizationId);
+    if (yearsError || !referenceYears?.length) throw yearsError ?? new Error('Catálogo de exercícios padrão não encontrado.');
+    const { error: copyYearsError } = await supabaseAdmin.from('reference_years').insert(
+      referenceYears.map((item) => ({ ...item, organization_id: organizationId })),
+    );
+    if (copyYearsError) throw copyYearsError;
+
+    const { data: lookupOptions, error: lookupsError } = await supabaseAdmin
+      .from('lookup_options')
+      .select('category, label, value, sort_order, active, color')
+      .eq('organization_id', templateOrganizationId);
+    if (lookupsError || !lookupOptions?.length) throw lookupsError ?? new Error('Catálogo de opções padrão não encontrado.');
+    const { error: copyLookupsError } = await supabaseAdmin.from('lookup_options').insert(
+      lookupOptions.map((item) => ({ ...item, organization_id: organizationId })),
+    );
+    if (copyLookupsError) throw copyLookupsError;
+
     const { data: created, error: creationError } = await supabaseAdmin.auth.admin.createUser({
       email: data.admin_email,
       password: data.admin_password,
@@ -80,4 +103,23 @@ export async function createAuthorizedCadOrganization(
     if (organizationId) await cadAdmin.from('organizations').delete().eq('id', organizationId);
     throw new Error('Não foi possível concluir o cadastro. A criação parcial foi revertida quando possível; confira o schema e os registros de auditoria.');
   }
+}
+
+export async function updateAuthorizedCadOrganizationStatus(
+  id: string,
+  status: 'active' | 'suspended',
+  caller: SupabaseClient<Database>,
+) {
+  await exigirSuperAdmin(caller);
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const { data, error } = await cadUsersClient(supabaseAdmin)
+    .from('organizations')
+    .update({ status })
+    .eq('id', id)
+    .select('id, slug, name, acronym, city, state, status, created_at')
+    .single();
+  if (error || !data) {
+    throw new Error('Não foi possível atualizar a situação da organização. Verifique o identificador e as permissões.');
+  }
+  return data;
 }

@@ -90,14 +90,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const perfilData = data as unknown as UserWithRole & { user_roles?: { id: string; role: AppRole }[] };
     const roles = (perfilData.user_roles ?? []) as { id: string; role: AppRole }[];
     const papel = roles[0]?.role ?? 'consulta';
-    const organizationId = perfilData.organization_id && papel !== 'super_admin' ? perfilData.organization_id : null;
-    definirContextoOffline(sessaoAtual.user.id, organizationId);
     let organizacao: Organization | null = null;
-    if (perfilData.organization_id) {
-      const respostaOrganizacao = await supabase.from('organizations').select('*').eq('id', perfilData.organization_id).maybeSingle();
-      if (!respostaOrganizacao.error && respostaOrganizacao.data) organizacao = respostaOrganizacao.data as unknown as Organization;
+    if (perfilData.organization_id && papel !== 'super_admin') {
+      const respostaOrganizacao = await supabase
+        .from('organizations')
+        .select('*')
+        .eq('id', perfilData.organization_id)
+        .maybeSingle();
+      if (!respostaOrganizacao.error && respostaOrganizacao.data) {
+        organizacao = respostaOrganizacao.data as unknown as Organization;
+      }
     }
-    const perfilAtual: UserWithRole = { ...perfilData, role: papel, user_role_id: roles[0]?.id, organization: organizacao };
+    const organizationId =
+      papel !== 'super_admin' && organizacao?.status === 'active'
+        ? perfilData.organization_id
+        : null;
+    definirContextoOffline(sessaoAtual.user.id, organizationId);
+    const perfilAtual: UserWithRole = {
+      ...perfilData,
+      role: papel,
+      user_role_id: roles[0]?.id,
+      organization: organizacao,
+    };
     setErroPerfil(null);
     setPerfil(perfilAtual);
 
