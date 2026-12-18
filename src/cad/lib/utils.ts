@@ -45,15 +45,47 @@ export function urlWhatsApp(numero: string | null | undefined, mensagem: string)
   return `https://wa.me/55${local}?text=${encodeURIComponent(mensagem)}`;
 }
 
-export function urlWhatsAppAgendamento(nome: string | null | undefined, celular: string | null | undefined, data: string | null | undefined, horario: string | null | undefined): string | null {
+export const MODELO_WHATSAPP_PADRAO = [
+  'Olá, {cidadao}! Falamos da equipe do {orgao}.',
+  'Sua visita domiciliar está agendada para {data}.',
+  'Protocolo: {protocolo}.',
+  'Por favor, separe os documentos de todos os moradores da casa (RG, CPF, Certidão de Nascimento e conta de energia).',
+  'Em caso de dúvidas, nos responda por aqui!',
+].join('\n');
+
+export function gerarMensagemWhatsAppAgendamento(dados: {
+  nome?: string | null | undefined;
+  protocolo?: string | null | undefined;
+  data?: string | null | undefined;
+  horario?: string | null | undefined;
+  orgao?: string | null | undefined;
+  modelo?: string | null | undefined;
+}): string {
+  const substituicoes = {
+    cidadao: dados.nome?.trim() || 'família',
+    protocolo: dados.protocolo?.trim() || 'não informado',
+    data: dados.data
+      ? formatarData(dados.data) + (dados.horario ? ` às ${dados.horario}` : '')
+      : 'data a confirmar',
+    orgao: dados.orgao?.trim() || 'Cadastro Único / CRAS',
+  };
+  const modelo = dados.modelo?.trim() || MODELO_WHATSAPP_PADRAO;
+  return modelo.replace(/\{(cidadao|protocolo|data|orgao)\}/gi, (marcador, chave: string) =>
+    substituicoes[chave.toLowerCase() as keyof typeof substituicoes] ?? marcador
+  ).trim();
+}
+
+export function urlWhatsAppAgendamento(
+  nome: string | null | undefined,
+  celular: string | null | undefined,
+  data: string | null | undefined,
+  horario: string | null | undefined,
+  modelo?: string | null | undefined,
+  protocolo?: string | null | undefined,
+  orgao?: string | null | undefined,
+): string | null {
   if (!data) return null;
-  const primeiroNome = nome?.trim().split(/\s+/)[0] || 'família';
-  const mensagem = [
-    `Olá, ${primeiroNome}! Falamos da equipe do Cadastro Único / CRAS.`,
-    `Sua visita domiciliar está agendada para ${formatarData(data)} às ${horario || 'horário a confirmar'}.`,
-    'Por favor, separe os documentos de todos os moradores da casa (RG, CPF, Certidão de Nascimento e conta de energia).',
-    'Em caso de dúvidas, nos responda por aqui!',
-  ].join('\n');
+  const mensagem = gerarMensagemWhatsAppAgendamento({ nome, protocolo, data, horario, orgao, modelo });
   return urlWhatsApp(celular, mensagem);
 }
 
@@ -93,7 +125,12 @@ function converterDataTempoEspera(dataIso: string): Date | null {
   return Number.isNaN(data.getTime()) ? null : data;
 }
 
-export function calcularTempoEspera(dataIso: string, tipo: 'espera' | 'atraso' = 'espera'): InfoTempoEspera {
+export function calcularTempoEspera(
+  dataIso: string,
+  tipo: 'espera' | 'atraso' = 'espera',
+  diasAtencao = 7,
+  diasCritico = 15,
+): InfoTempoEspera {
   const dataInicial = converterDataTempoEspera(dataIso);
   if (!dataInicial) return { texto: 'Tempo indisponível', nivel: 'recente', diasDecorridos: 0 };
   const diferencaMs = Date.now() - dataInicial.getTime();
@@ -105,7 +142,10 @@ export function calcularTempoEspera(dataIso: string, tipo: 'espera' | 'atraso' =
     const duracao = horasDecorridas < 1 ? 'menos de 1 hora' : horasDecorridas + (horasDecorridas === 1 ? ' hora' : ' horas');
     return { texto: inicio + ' ' + duracao, nivel: 'recente', diasDecorridos };
   }
-  if (diasDecorridos < 7) {
+  if (diasDecorridos < diasAtencao) {
+    return { texto: inicio + ' ' + diasDecorridos + (diasDecorridos === 1 ? ' dia' : ' dias'), nivel: 'recente', diasDecorridos };
+  }
+  if (diasDecorridos < diasCritico) {
     return { texto: inicio + ' ' + diasDecorridos + (diasDecorridos === 1 ? ' dia' : ' dias'), nivel: 'atencao', diasDecorridos };
   }
   if (diasDecorridos < 30) return { texto: inicio + ' ' + diasDecorridos + ' dias', nivel: 'critico', diasDecorridos };
