@@ -22,6 +22,7 @@ import { useCases, useImportBatches, useImportRows } from '@/cad/features/hooks'
 import { CASE_TYPE_LABEL, RESULTS } from '@/cad/lib/constants';
 import { formatarDataHora, somenteDigitos } from '@/cad/lib/utils';
 import type { CaseType, ImportPreviewRow, VisitStatus } from '@/cad/lib/types';
+import { inferirTipoPlanilha } from './inferirTipoPlanilha';
 
 function normalizar(v: unknown): string {
   return String(v ?? '')
@@ -111,18 +112,11 @@ function acharCabecalho(linhas: unknown[][]): number {
   return 2;
 }
 
-function mapearLinhas(workbook: XLSX.WorkBook): ImportPreviewRow[] {
+function mapearLinhas(workbook: XLSX.WorkBook, nomeArquivo = ''): ImportPreviewRow[] {
   const saida: ImportPreviewRow[] = [];
   let numeroLinha = 0;
   workbook.SheetNames.forEach((nomeAba) => {
-    const chave = normalizar(nomeAba);
-    const tipo: CaseType | null = chave.includes('INCLUSAO')
-      ? 'inclusao'
-      : chave.includes('ATUALIZA')
-        ? 'atualizacao'
-        : chave === 'INCLUSAO' || chave.startsWith('INCLUSAO')
-          ? 'inclusao'
-          : null;
+    const tipo: CaseType | null = inferirTipoPlanilha(nomeAba, nomeArquivo);
     if (!tipo) return;
     const ws = workbook.Sheets[nomeAba];
     if (!ws) return;
@@ -232,9 +226,9 @@ export function ImportPage() {
     try {
       const buffer = await arquivo.arrayBuffer();
       const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
-      const cru = mapearLinhas(wb);
+      const cru = mapearLinhas(wb, arquivo.name);
       if (cru.length === 0) {
-        setErroLeitura('Não encontrei as abas Inclusao ou Atualizacao (ou nenhuma linha com NOME).');
+        setErroLeitura('Não encontrei dados válidos. Em CSV, use INCLUSAO.csv ou ATUALIZACAO.csv; em Excel, use abas Inclusao e/ou Atualizacao com a coluna NOME.');
         return;
       }
       const vistos = new Set<string>();
@@ -314,8 +308,9 @@ export function ImportPage() {
             {analisando ? <span className="text-sm text-muted-foreground">Analisando planilha…</span> : null}
           </div>
           <p className="text-xs text-muted-foreground">
-            O sistema lê as abas Inclusao e Atualizacao (cabeçalho na linha 1–10), preserva datas, observações, resultados e
-            identifica duplicidades e inconsistências antes de importar. A planilha original não é modificada.
+            O sistema lê as abas Inclusao e Atualizacao (cabeçalho na linha 1–10). Para CSV, envie um arquivo por vez
+            com nome INCLUSAO.csv ou ATUALIZACAO.csv. Datas, observações e resultados são preservados; duplicidades e
+            inconsistências são conferidas antes da importação. A planilha original não é modificada.
           </p>
           {erroLeitura ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/30">{erroLeitura}</p> : null}
         </CardContent>

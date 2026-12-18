@@ -49,3 +49,13 @@ A fila offline de operações ainda não sincronizadas é preservada no logout p
 - Storage/Edge Functions: sem buckets ou funções Edge; só são bloqueadores caso anexos/processamento assíncrono sejam requisitos deste release.
 
 **Conclusão:** o código/CI, PWA, histórico de migrations e controles de MFA/provisionamento avançaram e estão versionados. O sistema ainda não pode ser declarado pronto para produção até concluir os itens P0 e a homologação real. Nenhum convite novo, e-mail de terceiros, publicação ou alteração de plano foi realizado nesta rodada.
+
+
+## Estrutura preparada para preenchimento manual
+- [x] Roteiro operacional em docs/CONFIGURACAO_MANUAL_PRODUCAO.md.
+- [x] .env.example sem credenciais reais.
+- [x] Scripts de backup manual Linux/macOS e Windows; não executam automaticamente.
+- [x] Modelos CSV sem dados pessoais.
+- [x] Importador reconhece CSV pelo nome INCLUSAO/ATUALIZACAO e Excel pelas abas.
+- [ ] SMTP, domínio, secrets do runtime, backup externo, restauração, importação real, homologação persistente, monitoramento e branch protection ainda dependem de configuração/teste manual.
+- [ ] TOTP é opcional e não é bloqueador.

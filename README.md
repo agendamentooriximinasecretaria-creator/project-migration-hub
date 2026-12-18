@@ -37,3 +37,7 @@ O passo `verify:pwa` confirma que o Service Worker foi criado no diretório púb
 O banco conectado é externo e não deve ser recriado ou alterado casualmente. Alterações de schema, policies, funções, triggers, grants ou dados de produção exigem autorização explícita e reconciliação prévia do histórico remoto de migrations.
 
 A chave publishable pode aparecer no cliente. A chave `SUPABASE_SERVICE_ROLE_KEY` é privilegiada e deve existir somente como segredo de runtime no servidor; nunca use o prefixo `VITE_` para ela e nunca a inclua no repositório.
+
+
+## Configuração manual de produção
+Consulte [docs/CONFIGURACAO_MANUAL_PRODUCAO.md](docs/CONFIGURACAO_MANUAL_PRODUCAO.md). Não coloque credenciais nem dados pessoais no repositório.

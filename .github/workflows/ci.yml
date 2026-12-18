@@ -29,6 +29,8 @@ jobs:
         run: bunx tsc --noEmit
       - name: Unit tests
         run: bun run test
+      - name: Validate manual backup script syntax
+        run: bash -n scripts/backup-supabase.sh
       - name: Production build
         run: bun run build
       - name: Verify offline precache

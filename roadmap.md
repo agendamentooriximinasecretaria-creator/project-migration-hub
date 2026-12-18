@@ -34,7 +34,7 @@ Consulte `docs/RELEASE_READINESS.md` para evidências e critérios de conclusão
 - [x] O provisionamento de usuários valida identidade Auth, papel e tenant na RPC protegida e registra a ação sob a sessão autenticada.
 - [x] O cache de consultas é apagado no logout e quando a conta/organização deixa de estar ativa; a sessão é revalidada ao retomar/reconectar e a cada minuto.
 - [ ] Fila offline não sincronizada permanece local para evitar perda; definir retenção e descarte para dispositivos compartilhados.
-- [ ] Titular do Master confirmar o convite, concluir primeiro login e cadastrar/verificar TOTP.
+- [ ] Titular do Master confirmar o convite e concluir o primeiro login. TOTP é opcional e não bloqueia o acesso.
 
 Consulte `docs/REMOTE_MIGRATION_HISTORY.md` e `docs/RELEASE_READINESS.md`.
 
@@ -43,3 +43,7 @@ Consulte `docs/REMOTE_MIGRATION_HISTORY.md` e `docs/RELEASE_READINESS.md`.
 - [x] Confirmar que a auditoria registra o ator autenticado (`auth.uid()`) em atualização transacional.
 - [x] Confirmar `fn_is_super_admin()`: falso em AAL1 e verdadeiro em AAL2 para a identidade Master.
 - [x] CI #18 aprovado: TypeScript, 27 testes em 5 arquivos, build e verificação PWA.
+
+
+- [x] Preparar pacote de configuração manual, modelos CSV e scripts de backup sem credenciais.
+- [ ] Preencher e validar manualmente as configurações externas.
