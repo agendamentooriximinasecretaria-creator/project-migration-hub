@@ -19,7 +19,7 @@ import { SituationBadge, VisitStatusBadge } from '@/cad/components/StatusBadges'
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useCases, useDeleteCase, useReferenceYears, useRestoreCase, useTeam } from '@/cad/features/hooks';
 import { CASE_TYPE_LABEL, RESULT_LABEL, SITUATIONS, VISIT_STATUSES } from '@/cad/lib/constants';
-import { cn, formatarCpf, formatarData, formatarTelefone } from '@/cad/lib/utils';
+import { cn, formatarCpf, formatarData, formatarTelefone, hojeISO } from '@/cad/lib/utils';
 import { exportarCsv, exportarExcel } from '@/cad/lib/export';
 import type { CaseFilters, CaseType, ServiceCase, Situation, VisitStatus } from '@/cad/lib/types';
 
@@ -72,6 +72,12 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
 
   const { data, isLoading, isError, error, isFetching } = useCases(filtros);
   const totalPaginas = Math.max(1, Math.ceil((data?.total ?? 0) / 20));
+  const hoje = hojeISO();
+  const idsAtrasados = new Set((data?.items ?? []).filter((caso) =>
+    Boolean(caso.appointment_date && caso.appointment_date < hoje)
+    && (caso.visit_status === 'pendente' || caso.visit_status === 'reagendado')
+    && !caso.deleted_at,
+  ).map((caso) => caso.id));
 
   const titulo = tipo === 'inclusao' ? 'Inclusão técnica' : tipo === 'atualizacao' ? 'Atualização cadastral' : 'Atendimentos';
 
@@ -237,7 +243,7 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {(data?.items ?? []).map((c) => (
-                    <tr key={c.id} className={cn('hover:bg-muted/40', c.deleted_at && 'opacity-60')}>
+                    <tr key={c.id} className={cn('hover:bg-muted/40', c.deleted_at && 'opacity-60', idsAtrasados.has(c.id) && 'border-l-4 border-destructive bg-destructive/10')}>
                       <td className="table-cell">
                         <p className="font-semibold">{c.citizen?.full_name ?? '—'}</p>
                         <p className="text-xs text-muted-foreground">
@@ -254,7 +260,10 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                         {c.appointment_time ? <span className="block text-xs text-muted-foreground">{c.appointment_time}</span> : null}
                       </td>
                       <td className="table-cell">{c.situation ? <SituationBadge situation={c.situation} /> : '—'}</td>
-                      <td className="table-cell"><VisitStatusBadge status={c.visit_status} /></td>
+                      <td className="table-cell">
+                        <VisitStatusBadge status={c.visit_status} />
+                      {idsAtrasados.has(c.id) ? <Badge className="ml-1 bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
+                      </td>
                       <td className="table-cell text-xs">{c.result ? RESULT_LABEL[c.result] ?? c.result : 'Em aberto'}</td>
                       <td className="table-cell text-xs">{c.assigned_member?.full_name ?? '—'}</td>
                       <td className="table-cell">
@@ -293,11 +302,12 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
 
             <ul className="divide-y divide-border lg:hidden">
               {(data?.items ?? []).map((c) => (
-                <li key={c.id} className={cn('p-4', c.deleted_at && 'opacity-60')}>
+                <li key={c.id} className={cn('p-4', c.deleted_at && 'opacity-60', idsAtrasados.has(c.id) && 'border-l-4 border-destructive bg-destructive/10')}>
                   <Link to={`/casos/${c.id}`} className="block">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{c.citizen?.full_name ?? '—'}</p>
                       <VisitStatusBadge status={c.visit_status} />
+                      {idsAtrasados.has(c.id) ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {c.protocol} · {CASE_TYPE_LABEL[c.case_type]}

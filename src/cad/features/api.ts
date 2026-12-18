@@ -781,6 +781,19 @@ export async function getOrganization(): Promise<Organization> {
   return data as Organization;
 }
 
+/** Atualiza somente o brasão da organização vinculada ao perfil autenticado. */
+export async function updateOrganizationLogo(logoUrl: string | null): Promise<void> {
+  if (modoDemo) throw new Error('A personalização do brasão está disponível na organização conectada.');
+  const valor = logoUrl?.trim() || null;
+  if (valor && (!/^https:\/\//i.test(valor) || valor.length > 2048)) {
+    throw new Error('Informe uma URL HTTPS válida para o brasão (até 2.048 caracteres).');
+  }
+  const sb = exigirSupabase();
+  const organizationId = await orgId();
+  const { error } = await sb.from('organizations').update({ logo_url: valor }).eq('id', organizationId);
+  if (error) throw new Error(error.message);
+}
+
 /* ------------------------------------------------------------ importação --- */
 
 export async function listImportBatches(): Promise<ImportBatch[]> {
@@ -828,7 +841,7 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
         case_type: linha.case_type,
         full_name: linha.full_name,
         cpf: linha.cpf,
-        nis: '',
+        nis: linha.nis || '',
         birth_date: linha.birth_date,
         mobile: linha.mobile,
         phone: '',

@@ -26,10 +26,12 @@ import {
   useReferenceYears,
   useUpdateLookup,
   useUpdateReferenceYear,
+  useUpdateOrganizationLogo,
 } from '@/cad/features/hooks';
 import { LOOKUP_CATEGORIES } from '@/cad/lib/constants';
 import { modoDemo } from '@/cad/lib/supabase';
 import { resetarBancoDemo } from '@/cad/demo/localDb';
+import { EncerrarTurnoButton } from '@/cad/components/EncerrarTurnoButton';
 import { definirTema, obterTema, type Tema } from '@/cad/lib/theme';
 
 export function SettingsPage() {
@@ -45,6 +47,12 @@ export function SettingsPage() {
   const [novoLookup, setNovoLookup] = useState('');
   const [tema, setTema] = useState<Tema>(obterTema());
   const [instalacao, setInstalacao] = useState<Event | null>(null);
+  const [logoUrl, setLogoUrl] = useState('');
+  const atualizarLogo = useUpdateOrganizationLogo();
+
+  useEffect(() => {
+    setLogoUrl(org?.logo_url ?? '');
+  }, [org?.logo_url]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -185,6 +193,32 @@ export function SettingsPage() {
                     <dd className="font-medium">{org.city || '—'}{org.state ? ` / ${org.state}` : ''}</dd>
                   </div>
                 </dl>
+                <form
+                  className="mt-5 space-y-3 border-t border-border pt-4"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    atualizarLogo.mutate(logoUrl.trim() || null);
+                  }}
+                >
+                  <div className="space-y-1.5">
+                    <Label htmlFor="organization-logo-url">Brasão ou logotipo oficial (URL HTTPS)</Label>
+                    <Input id="organization-logo-url" type="url" inputMode="url" placeholder="https://prefeitura.gov.br/brasao.png" value={logoUrl} onChange={(event) => setLogoUrl(event.target.value)} maxLength={2048} aria-describedby="organization-logo-help" />
+                    <p id="organization-logo-help" className="text-xs text-muted-foreground">Use um endereço HTTPS público para uma imagem PNG, JPG ou SVG. O brasão será mostrado no cabeçalho e nos relatórios PDF.</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {logoUrl.trim() ? (
+                      <img src={logoUrl.trim()} alt="Pré-visualização do brasão municipal" className="h-16 w-16 rounded-lg border border-border bg-card object-contain p-1" loading="lazy" />
+                    ) : (
+                      <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground"><Building2 className="h-7 w-7" /></div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="submit" disabled={modoDemo || atualizarLogo.isPending || (logoUrl.trim() === (org.logo_url ?? ''))} carregando={atualizarLogo.isPending}>Salvar brasão</Button>
+                      <Button type="button" variant="outline" disabled={modoDemo || atualizarLogo.isPending || !org.logo_url} onClick={() => { setLogoUrl(''); atualizarLogo.mutate(null); }}>Remover</Button>
+                    </div>
+                  </div>
+                  {atualizarLogo.isError ? <p role="alert" className="text-sm text-destructive">{atualizarLogo.error instanceof Error ? atualizarLogo.error.message : 'Não foi possível atualizar o brasão.'}</p> : null}
+                  {modoDemo ? <p className="text-xs text-muted-foreground">A personalização institucional é habilitada quando a organização está conectada ao banco.</p> : null}
+                </form>
               ) : (
                 <p className="text-sm text-muted-foreground">Não foi possível carregar a identificação da organização.</p>
               )}
@@ -263,6 +297,16 @@ export function SettingsPage() {
                   >
                     Limpar dados locais e restaurar demonstração
                   </Button>
+                </CardContent>
+              </Card>
+            ) : null}
+
+            {!modoDemo ? (
+              <Card className="lg:col-span-2">
+                <CardHeader><CardTitle className="flex items-center gap-2"><Trash2 className="h-4 w-4" /> Dispositivo compartilhado</CardTitle></CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-sm text-muted-foreground">Ao terminar o turno, sincronize ou descarte explicitamente as operações pendentes e remova o cache local deste dispositivo antes de entregá-lo a outro agente.</p>
+                  <EncerrarTurnoButton />
                 </CardContent>
               </Card>
             ) : null}

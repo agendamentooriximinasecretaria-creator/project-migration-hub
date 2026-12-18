@@ -145,6 +145,17 @@ export function limparFila(): void {
   ));
 }
 
+/** Conta todas as operações locais, inclusive as vinculadas a sessões anteriores. */
+export function contarPendenciasLocais(): number {
+  return lerFila().length;
+}
+
+/** Descarta a fila local somente após confirmação explícita do usuário. */
+export function descartarFilaLocal(): void {
+  gravarFila([]);
+  contextoOffline = null;
+}
+
 /* ------------------------------------------------------------ fallbacks ---- */
 
 export function casoPendente(values: CaseFormValues, idBase?: string): ServiceCase {

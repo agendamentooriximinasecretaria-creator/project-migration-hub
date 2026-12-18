@@ -32,6 +32,7 @@ export interface Organization {
   slug?: string | null;
   status?: 'active' | 'suspended' | null;
   is_template?: boolean;
+  logo_url?: string | null;
   created_at: string;
 }
 
@@ -357,6 +358,7 @@ export interface ImportPreviewRow {
   case_type: CaseType;
   full_name: string;
   cpf: string;
+  nis: string;
   birth_date: string;
   mobile: string;
   neighborhood: string;

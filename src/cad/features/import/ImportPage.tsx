@@ -23,6 +23,7 @@ import { CASE_TYPE_LABEL, RESULTS } from '@/cad/lib/constants';
 import { formatarDataHora, somenteDigitos } from '@/cad/lib/utils';
 import type { CaseType, ImportPreviewRow, VisitStatus } from '@/cad/lib/types';
 import { inferirTipoPlanilha } from './inferirTipoPlanilha';
+import { cpfValido, normalizarDataPlanilha } from './validacaoImportacao';
 
 function normalizar(v: unknown): string {
   return String(v ?? '')
@@ -34,28 +35,12 @@ function normalizar(v: unknown): string {
 }
 
 function dataIso(v: unknown): string {
-  if (!v) return '';
-  if (v instanceof Date && !Number.isNaN(v.getTime())) {
-    const fuso = new Date(v.getTime() - v.getTimezoneOffset() * 60_000);
-    return fuso.toISOString().slice(0, 10);
-  }
-  if (typeof v === 'number') {
-    const parsed = XLSX.SSF.parse_date_code(v);
-    if (parsed) return `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
-  }
-  const texto = String(v).trim();
-  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = /^(\d{2})[/-](\d{2})[/-](\d{4})/.exec(texto);
-  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
-  return '';
+  return normalizarDataPlanilha(v);
 }
 
 function dataHoraIso(v: unknown): string {
-  if (!v) return '';
-  if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString();
   const iso = dataIso(v);
-  return iso ? `${iso}T12:00:00.000Z` : '';
+  return iso ? iso + 'T12:00:00.000Z' : '';
 }
 
 function statusNormalizado(v: unknown): VisitStatus {
@@ -126,6 +111,7 @@ function mapearLinhas(workbook: XLSX.WorkBook, nomeArquivo = ''): ImportPreviewR
     const achar = (parcial: string) => cabecalho.findIndex((h) => h.includes(parcial));
     const idx = {
       nome: achar('NOME'),
+      nis: achar('NIS'),
       bairro: achar('BAIRRO'),
       logradouro: achar('TIPO LOGRADOURO'),
       endereco: achar('ENDERECO'),
@@ -150,18 +136,28 @@ function mapearLinhas(workbook: XLSX.WorkBook, nomeArquivo = ''): ImportPreviewR
       if (!linha.some((v) => v !== null && v !== '')) continue;
       numeroLinha += 1;
       const nome = String(valor(linha, idx.nome) ?? '').trim();
-      if (!nome) continue;
       const cpfBruto = valor(linha, idx.cpf);
       const cpf = cpfBruto ? String(cpfBruto).replace(/\.0$/, '') : '';
       const cpfDigitos = somenteDigitos(cpf);
+      const nis = somenteDigitos(String(valor(linha, idx.nis) ?? '').replace(/\.0$/, ''));
+      const bairro = normalizar(valor(linha, idx.bairro));
+      const endereco = String(valor(linha, idx.endereco) ?? '').trim();
       const res = resultadoNormalizado(valor(linha, idx.resultados));
       const situacao = situacaoNormalizada(valor(linha, idx.situacao));
-      const agenda = dataIso(valor(linha, idx.dataAgendamento));
-      const nascimento = dataIso(valor(linha, idx.nascimento));
+      const agendaBruta = valor(linha, idx.dataAgendamento);
+      const nascimentoBruto = valor(linha, idx.nascimento);
+      const visitaBruta = valor(linha, idx.dataVisita);
+      const agenda = dataIso(agendaBruta);
+      const nascimento = dataIso(nascimentoBruto);
+      const visita = dataIso(visitaBruta);
       const legado = String(valor(linha, idx.id) ?? '').trim();
       const problemas: string[] = [];
-      if (cpf && cpfDigitos.length !== 11) problemas.push('CPF inválido');
+      if (!nome) problemas.push('Nome obrigatório vazio');
+      if (cpf && !cpfValido(cpfDigitos)) problemas.push(`CPF inválido: ${cpf}`);
+      if (!nis && !(endereco && bairro)) problemas.push('Informe NIS ou endereço mínimo (logradouro e bairro)');
+      if (nascimentoBruto !== null && nascimentoBruto !== undefined && nascimentoBruto !== '' && !nascimento) problemas.push('Data de nascimento inválida');
       if (nascimento && nascimento > new Date().toISOString().slice(0, 10)) problemas.push('Nascimento no futuro');
+      if (visitaBruta !== null && visitaBruta !== undefined && visitaBruta !== '' && !visita) problemas.push('Data da visita inválida');
       if (!legado) problemas.push('Sem ID legado');
       if (!agenda) problemas.push('Data de agendamento inválida');
       if (situacao === 'normal' && !normalizar(valor(linha, idx.situacao))) problemas.push('Situação vazia');
@@ -170,16 +166,17 @@ function mapearLinhas(workbook: XLSX.WorkBook, nomeArquivo = ''): ImportPreviewR
         row: numeroLinha,
         case_type: tipo,
         full_name: nome,
-        cpf: cpfDigitos.length === 11 ? cpfDigitos : '',
+        cpf: cpfValido(cpfDigitos) ? cpfDigitos : '',
+        nis,
         birth_date: nascimento,
         mobile: somenteDigitos(String(valor(linha, idx.celular) ?? '').replace(/\.0$/, '')),
-        neighborhood: normalizar(valor(linha, idx.bairro)),
+        neighborhood: bairro,
         street_type: normalizar(valor(linha, idx.logradouro)),
-        street: String(valor(linha, idx.endereco) ?? '').trim(),
+        street: endereco,
         number: String(valor(linha, idx.numero) ?? '').trim(),
         appointment_date: agenda,
         appointment_time: '',
-        visit_date: dataHoraIso(valor(linha, idx.dataVisita)),
+        visit_date: visita ? dataHoraIso(visitaBruta) : '',
         situation: situacao,
         visit_status: resultado,
         observation: String(valor(linha, idx.observacao) ?? '').trim(),
@@ -206,6 +203,7 @@ export function ImportPage() {
   const [erroLeitura, setErroLeitura] = useState<string | null>(null);
   const [filtroAba, setFiltroAba] = useState<'todos' | 'prontos' | 'duplicados' | 'problemas'>('todos');
   const [ignorarDuplicados, setIgnorarDuplicados] = useState(true);
+  const [paginaPreview, setPaginaPreview] = useState(1);
   const importar = useImportRows();
   const { data: lotes, isLoading } = useImportBatches();
   const { data: existentes } = useCases({ include_deleted: true, page_size: 1000, case_type: 'todos' });
@@ -221,6 +219,7 @@ export function ImportPage() {
   async function aoSelecionar(arquivo: File) {
     setErroLeitura(null);
     setLinhas([]);
+    setPaginaPreview(1);
     setNomeArquivo(arquivo.name);
     setAnalisando(true);
     try {
@@ -260,6 +259,7 @@ export function ImportPage() {
       atualizacoes: linhas.filter((l) => l.case_type === 'atualizacao').length,
       duplicados: linhas.filter((l) => l.duplicate).length,
       problemas: linhas.filter((l) => !l.valid).length,
+      validas: linhas.filter((l) => l.valid).length,
       prontos: validos.length,
     };
   }, [linhas, ignorarDuplicados]);
@@ -270,6 +270,9 @@ export function ImportPage() {
     if (filtroAba === 'problemas') return linhas.filter((l) => !l.valid);
     return linhas;
   }, [linhas, filtroAba]);
+  const totalPaginasPreview = Math.max(1, Math.ceil(exibidas.length / 50));
+  const paginaEfetiva = Math.min(paginaPreview, totalPaginasPreview);
+  const linhasDaPagina = exibidas.slice((paginaEfetiva - 1) * 50, paginaEfetiva * 50);
 
   const podeImportar = linhas.length > 0 && tendencias.prontos > 0 && !importar.isPending;
 
@@ -277,6 +280,7 @@ export function ImportPage() {
     const enviar = linhas.filter((l) => l.valid && (!ignorarDuplicados || !l.duplicate));
     await importar.mutateAsync({ linhas: enviar, filename: nomeArquivo, importedBy: perfil?.full_name ?? 'Sistema' });
     setLinhas([]);
+    setPaginaPreview(1);
     setNomeArquivo('');
     if (inputRef.current) inputRef.current.value = '';
   }
@@ -323,7 +327,8 @@ export function ImportPage() {
             <Card className="p-3"><p className="text-xs text-muted-foreground">Inclusões</p><p className="text-xl font-bold">{tendencias.inclusoes}</p></Card>
             <Card className="p-3"><p className="text-xs text-muted-foreground">Atualizações</p><p className="text-xl font-bold">{tendencias.atualizacoes}</p></Card>
             <Card className="p-3"><p className="text-xs text-muted-foreground">Duplicados</p><p className="text-xl font-bold text-amber-700 dark:text-amber-400">{tendencias.duplicados}</p></Card>
-            <Card className="p-3"><p className="text-xs text-muted-foreground">Com problemas</p><p className="text-xl font-bold text-rose-700 dark:text-rose-400">{tendencias.problemas}</p></Card>
+            <Card className="p-3"><p className="text-xs text-muted-foreground">Linhas válidas</p><p className="text-xl font-bold text-emerald-700 dark:text-emerald-400">{tendencias.validas}</p></Card>
+            <Card className="p-3"><p className="text-xs text-muted-foreground">Com problemas</p><p className="text-xl font-bold text-destructive">{tendencias.problemas}</p></Card>
             <Card className="p-3"><p className="text-xs text-muted-foreground">Prontos p/ importar</p><p className="text-xl font-bold text-emerald-700 dark:text-emerald-400">{tendencias.prontos}</p></Card>
           </div>
 
@@ -335,9 +340,10 @@ export function ImportPage() {
                   Ignorar duplicados já existentes no banco ao importar
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="outline" onClick={() => { setLinhas([]); setNomeArquivo(''); setPaginaPreview(1); if (inputRef.current) inputRef.current.value = ''; }}>Cancelar e corrigir planilha</Button>
                   <Button variant="outline" onClick={() => inputRef.current?.click()}>Trocar arquivo</Button>
                   <Button carregando={importar.isPending} disabled={!podeImportar} onClick={() => void confirmar()}>
-                    <CheckCircle2 className="h-4 w-4" /> Confirmar importação ({tendencias.prontos})
+                    <CheckCircle2 className="h-4 w-4" /> Importar apenas {tendencias.prontos} linhas válidas
                   </Button>
                 </div>
               </div>
@@ -347,7 +353,7 @@ export function ImportPage() {
             </CardContent>
           </Card>
 
-          <Tabs value={filtroAba} onValueChange={(v) => setFiltroAba(v as typeof filtroAba)}>
+          <Tabs value={filtroAba} onValueChange={(v) => { setFiltroAba(v as typeof filtroAba); setPaginaPreview(1); }}>
             <TabsList className="h-auto flex-wrap">
               <TabsTrigger value="todos">Todos ({linhas.length})</TabsTrigger>
               <TabsTrigger value="prontos">Prontos ({linhas.filter((l) => l.valid && !l.duplicate).length})</TabsTrigger>
@@ -364,6 +370,7 @@ export function ImportPage() {
                         <th className="table-head">Tipo</th>
                         <th className="table-head">Nome</th>
                         <th className="table-head">CPF</th>
+                        <th className="table-head">NIS</th>
                         <th className="table-head">Agendamento</th>
                         <th className="table-head">Status</th>
                         <th className="table-head">Situação</th>
@@ -373,12 +380,13 @@ export function ImportPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
-                      {exibidas.slice(0, 500).map((l) => (
+                      {linhasDaPagina.map((l) => (
                         <tr key={`${l.row}-${l.legacy_id}`} className={!l.valid ? 'bg-rose-50/40 dark:bg-rose-950/20' : l.duplicate ? 'bg-amber-50/40 dark:bg-amber-950/20' : ''}>
                           <td className="table-cell text-xs">{l.row}</td>
                           <td className="table-cell text-xs">{CASE_TYPE_LABEL[l.case_type]}</td>
                           <td className="table-cell max-w-[220px] truncate text-xs">{l.full_name}</td>
                           <td className="table-cell text-xs">{l.cpf || '—'}</td>
+                          <td className="table-cell text-xs">{l.nis || '—'}</td>
                           <td className="table-cell whitespace-nowrap text-xs">{l.appointment_date || '—'}</td>
                           <td className="table-cell text-xs">{l.visit_status}</td>
                           <td className="table-cell text-xs">{l.situation || '—'}</td>
@@ -398,7 +406,14 @@ export function ImportPage() {
                     </tbody>
                   </table>
                 </div>
-                {exibidas.length > 500 ? <p className="border-t border-border p-3 text-xs text-muted-foreground">Exibindo as primeiras 500 linhas de {exibidas.length}.</p> : null}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-3">
+                  <p className="text-xs text-muted-foreground">Exibindo {exibidas.length === 0 ? 0 : (paginaEfetiva - 1) * 50 + 1}–{Math.min(paginaEfetiva * 50, exibidas.length)} de {exibidas.length} linhas nesta pré-visualização.</p>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" disabled={paginaEfetiva <= 1} onClick={() => setPaginaPreview((p) => Math.max(1, p - 1))}>Anterior</Button>
+                    <span className="text-xs tabular-nums text-muted-foreground">Página {paginaEfetiva} de {totalPaginasPreview}</span>
+                    <Button size="sm" variant="outline" disabled={paginaEfetiva >= totalPaginasPreview} onClick={() => setPaginaPreview((p) => Math.min(totalPaginasPreview, p + 1))}>Próxima</Button>
+                  </div>
+                </div>
               </Card>
             </TabsContent>
           </Tabs>

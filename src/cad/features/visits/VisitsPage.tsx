@@ -36,7 +36,7 @@ import {
   useVisits,
 } from '@/cad/features/hooks';
 import { RESULTS, RESULT_LABEL, VISIT_STATUSES } from '@/cad/lib/constants';
-import { formatarCpf, formatarData, formatarDataHora, formatarTelefone, idade } from '@/cad/lib/utils';
+import { cn, formatarCpf, formatarData, formatarDataHora, formatarTelefone, idade, hojeISO } from '@/cad/lib/utils';
 import type { Visit, VisitStatus } from '@/cad/lib/types';
 
 export function VisitsPage() {
@@ -69,6 +69,7 @@ export function VisitsPage() {
   );
 
   const todas = visitas ?? [];
+  const hoje = hojeISO();
   const totalPaginas = Math.max(1, Math.ceil(todas.length / POR_PAGINA));
   const visiveis = todas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
 
@@ -165,10 +166,12 @@ export function VisitsPage() {
             <div className="divide-y divide-border">
               {visiveis.map((v) => {
                 const semResponsavel = !v.interviewer_id;
+                const atrasada = Boolean(v.scheduled_date && v.scheduled_date < hoje)
+                  && (v.status === 'pendente' || v.status === 'reagendado');
                 const endereco = v.case_item?.address;
                 const cidadao = v.case_item?.citizen;
                 return (
-                  <div key={v.id} className="p-4">
+                  <div key={v.id} className={cn('p-4', atrasada && 'border-l-4 border-destructive bg-destructive/10')}>
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -176,6 +179,7 @@ export function VisitsPage() {
                             {cidadao?.full_name ?? 'Cidadão'}
                           </Link>
                           <VisitStatusBadge status={v.status} />
+                          {atrasada ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
                           {semResponsavel && v.status !== 'realizado' ? (
                             <Badge className="bg-amber-50 text-amber-700 ring-amber-200">
                               <UserRound className="mr-0.5 h-3 w-3" /> Sem entrevistador

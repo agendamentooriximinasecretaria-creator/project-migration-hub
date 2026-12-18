@@ -57,4 +57,8 @@ export const idbStorage = {
       // ignora
     }
   },
+  async clear(): Promise<void> {
+    if (typeof indexedDB === 'undefined') return;
+    await comStore('readwrite', (store) => store.clear());
+  },
 };

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { createCadUser } from '@/lib/cad-users.functions';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +13,7 @@ import type {
   VisitStatus,
 } from '@/cad/lib/types';
 import * as api from './api';
+import { supabase } from '@/cad/lib/supabase';
 import {
   agendamentoPendente,
   casoPendente,
@@ -480,6 +482,18 @@ export function useOrganization() {
   return useQuery({ queryKey: ['organization'], queryFn: api.getOrganization });
 }
 
+export function useUpdateOrganizationLogo() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (logoUrl: string | null) => api.updateOrganizationLogo(logoUrl),
+    onSuccess: async () => {
+      await cliente.invalidateQueries({ queryKey: ['organization'] });
+      toast.success('Brasão municipal atualizado.');
+    },
+    onError: erroToast,
+  });
+}
+
 /* ------------------------------------------------------------ importação --- */
 
 export function useImportBatches() {
@@ -546,7 +560,27 @@ export function useCreateUser() {
 /* ---------------------------------------------------------- notificações --- */
 
 export function useNotifications(enabled = true) {
-  return useQuery({ queryKey: ['notifications'], queryFn: api.listNotifications, enabled, refetchInterval: 120_000 });
+  const cliente = useQueryClient();
+  useEffect(() => {
+    if (!enabled || !supabase) return;
+    const canal = supabase
+      .channel('cad-notifications-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => {
+        void cliente.invalidateQueries({ queryKey: ['notifications'] });
+      })
+      .subscribe();
+    return () => {
+      if (supabase) void supabase.removeChannel(canal);
+    };
+  }, [enabled, cliente]);
+
+  return useQuery({
+    queryKey: ['notifications'],
+    queryFn: api.listNotifications,
+    enabled,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
 }
 
 export function useMarkNotificationRead() {

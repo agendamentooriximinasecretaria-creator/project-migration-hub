@@ -30,6 +30,7 @@ import { modoDemo } from '@/cad/lib/supabase';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useMarkNotificationRead, useNotifications } from '@/cad/features/hooks';
 import { useOfflineStatus } from '@/cad/features/offline';
+import { EncerrarTurnoButton } from './EncerrarTurnoButton';
 import { alternarTema, obterTema, type Tema } from '@/cad/lib/theme';
 import { GlobalSearchBox } from './GlobalSearchBox';
 import {
@@ -79,7 +80,13 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
     return () => window.removeEventListener('cad-tema-alterado', atualizar);
   }, []);
 
-  const naoLidas = (notificacoes ?? []).filter((n) => !n.read_at).length;
+  const alertasCriticos = (notificacoes ?? []).filter((n) => n.type === 'urgente' || n.type === 'atraso').length;
+  const notificacoesPrioritarias = [...(notificacoes ?? [])]
+    .sort((a, b) => {
+      const prioridade = (tipo: string | null) => tipo === 'urgente' ? 0 : tipo === 'atraso' ? 1 : 2;
+      return prioridade(a.type) - prioridade(b.type) || b.created_at.localeCompare(a.created_at);
+    })
+    .slice(0, 5);
 
   const navegacaoOperacional = (
     <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Menu principal">
@@ -119,9 +126,13 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
     <div className="min-h-dvh bg-background lg:flex">
       <aside className="hidden w-64 shrink-0 border-r border-border bg-card px-3 py-4 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
         <Link to="/" className="mb-5 flex items-center gap-2.5 px-1">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
-            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-          </span>
+          {perfil?.organization?.logo_url ? (
+            <img src={perfil.organization.logo_url} alt={`Brasão de ${perfil.organization.name}`} className="h-10 w-10 shrink-0 rounded-xl border border-border bg-card object-contain p-1" />
+          ) : (
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            </span>
+          )}
           <span>
             <span className="block text-sm font-bold leading-tight text-foreground">CADvisita.app</span>
             <span className="block max-w-[180px] truncate text-[11px] text-muted-foreground">{ehMaster ? 'Painel global da plataforma' : (perfil?.organization?.name ?? 'Área da organização')}</span>
@@ -157,6 +168,16 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
             <Menu className="h-4 w-4" aria-hidden="true" />
           </Button>
           {!ehMaster ? (
+            <div className="flex min-w-0 items-center gap-2 md:hidden">
+              {perfil?.organization?.logo_url ? (
+                <img src={perfil.organization.logo_url} alt="" className="h-7 w-7 shrink-0 rounded-md border border-border bg-card object-contain p-0.5" />
+              ) : (
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-600 text-white"><ShieldCheck className="h-4 w-4" aria-hidden="true" /></span>
+              )}
+              <span className="max-w-[34vw] truncate text-xs font-semibold text-foreground">{perfil?.organization?.name ?? 'CADvisita.app'}</span>
+            </div>
+          ) : null}
+          {!ehMaster ? (
             <div className="hidden flex-1 md:block"><GlobalSearchBox className="relative max-w-md" /></div>
           ) : <div className="hidden flex-1 text-sm font-medium text-muted-foreground md:block">Administração global</div>}
           <div className="flex-1 md:hidden" />
@@ -190,21 +211,21 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
 {!ehMaster ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={`Notificações (${naoLidas} não lidas)`} className="relative">
+              <Button variant="ghost" size="icon" aria-label={`Alertas críticos (${alertasCriticos})`} className="relative">
                 <Bell className="h-4 w-4" aria-hidden="true" />
-                {naoLidas > 0 ? (
-                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
-                    {naoLidas > 9 ? '9+' : naoLidas}
+                {alertasCriticos > 0 ? (
+                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white">
+                    {alertasCriticos > 9 ? '9+' : alertasCriticos}
                   </span>
                 ) : null}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-80 max-w-[90vw]">
-              <p className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notificações</p>
-              {(notificacoes ?? []).length === 0 ? (
-                <p className="px-2.5 py-4 text-sm text-muted-foreground">Nenhuma notificação.</p>
+              <p className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">5 principais pendências</p>
+              {notificacoesPrioritarias.length === 0 ? (
+                <p className="px-2.5 py-4 text-sm text-muted-foreground">Nenhuma pendência crítica.</p>
               ) : (
-                (notificacoes ?? []).slice(0, 8).map((n) => (
+                notificacoesPrioritarias.map((n) => (
                   <DropdownMenuItem
                     key={n.id}
                     className={cn('flex-col items-start gap-0.5', !n.read_at && 'bg-brand-50/60 dark:bg-slate-800/60')}
@@ -263,6 +284,7 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
                   <Settings className="h-4 w-4" aria-hidden="true" /> Configurações
                 </DropdownMenuItem>
               ) : null}
+              {!ehMaster ? <EncerrarTurnoButton variant="ghost" className="w-full justify-start" /> : null}
               <DropdownMenuItem onClick={() => void sair()}>
                 <LogOut className="h-4 w-4" aria-hidden="true" /> Sair da conta
               </DropdownMenuItem>

@@ -500,6 +500,7 @@ export type Database = {
           created_at: string
           id: string
           is_template: boolean
+          logo_url: string | null
           name: string
           slug: string
           state: string | null
@@ -512,6 +513,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_template?: boolean
+          logo_url?: string | null
           name: string
           slug: string
           state?: string | null
@@ -523,6 +525,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_template?: boolean
+          logo_url?: string | null
           name?: string
           slug?: string
           state?: string | null

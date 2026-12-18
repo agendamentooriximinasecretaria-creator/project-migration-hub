@@ -24,7 +24,7 @@ import {
 } from 'recharts';
 import { BarraProgresso, Card, CardContent, CardHeader, CardTitle, EmptyState, ListaSkeleton, Select, StatCard } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
-import { useCases, useDashboard, useOrganization, useReferenceYears, useTeam } from '@/cad/features/hooks';
+import { useCases, useDashboard, useOrganization, usePending, useReferenceYears, useTeam } from '@/cad/features/hooks';
 import { formatarMesAno } from '@/cad/lib/utils';
 import { CASE_TYPES, RESULT_LABEL, SITUATION_LABEL, SITUATIONS, VISIT_STATUS_LABEL } from '@/cad/lib/constants';
 import type { CaseType, DashboardFilters, Situation } from '@/cad/lib/types';
@@ -47,6 +47,19 @@ export function DashboardPage() {
   );
 
   const { data: metricas, isLoading, isError } = useDashboard(filtros);
+  const { data: pendencias } = usePending();
+  const agora = new Date();
+  const hojeLocal = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+  const limiteUrgencia = Date.now() - 48 * 60 * 60 * 1000;
+  const visitasAtrasadas = (pendencias ?? []).filter((caso) =>
+    (caso.visit_status === 'pendente' || caso.visit_status === 'reagendado')
+    && Boolean(caso.appointment_date && caso.appointment_date < hojeLocal),
+  ).length;
+  const urgentesAguardando = (pendencias ?? []).filter((caso) =>
+    caso.situation === 'urgente'
+    && !caso.appointment_date
+    && new Date(caso.created_at).getTime() <= limiteUrgencia,
+  ).length;
 
   const mensal = (metricas?.monthly ?? []).map((m) => ({
     mes: formatarMesAno(m.month),
@@ -143,6 +156,25 @@ export function DashboardPage() {
         <StatCard rotulo="Visitas pendentes" valor={isLoading ? '…' : metricas?.visits_pending ?? 0} icone={<Clock className="h-5 w-5" />} />
         <StatCard rotulo="Casos urgentes" valor={isLoading ? '…' : metricas?.urgent ?? 0} icone={<AlertTriangle className="h-5 w-5" />} />
       </div>
+
+      {(visitasAtrasadas > 0 || urgentesAguardando > 0) ? (
+        <Card className="mt-4 border-destructive/40 bg-destructive/10">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+              <div>
+                <p className="font-semibold text-foreground">Pendências que exigem atenção</p>
+                <p className="text-sm text-muted-foreground">
+                  {visitasAtrasadas > 0 ? `${visitasAtrasadas} visita(s) atrasada(s)` : ''}
+                  {visitasAtrasadas > 0 && urgentesAguardando > 0 ? ' · ' : ''}
+                  {urgentesAguardando > 0 ? `${urgentesAguardando} caso(s) urgente(s) aguardando agendamento há mais de 48 horas` : ''}
+                </p>
+              </div>
+            </div>
+            <Link to="/pendencias" className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-destructive hover:underline">Abrir pendências <ArrowRight className="h-4 w-4" /></Link>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">

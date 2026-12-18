@@ -109,14 +109,16 @@ export function ReportsPage() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() =>
-            exportarPdf(
+          onClick={() => {
+            void exportarPdf(
               `relatorio-${anoEfetivo}.pdf`,
               `Relatório de indicadores — ${organization?.name ?? 'CADvisita.app'}`,
               subtitulo,
               ['Protocolo', 'Tipo', 'Cidadão', 'CPF', 'Bairro', 'Agendamento', 'Status', 'Resultado', 'Entrevistador'],
               linhas.map((l) => [l.Protocolo, l.Tipo, l.Cidadão, l.CPF, l.Bairro, l.Agendamento, l.Status, l.Resultado, l.Entrevistador]),
-            )
+              'landscape',
+              organization?.logo_url ?? undefined,
+            );
           }
           disabled={linhas.length === 0}
         >

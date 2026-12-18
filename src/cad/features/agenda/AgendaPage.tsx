@@ -286,10 +286,12 @@ export function AgendaPage() {
                             a.status === 'realizado' && 'bg-emerald-50 text-emerald-700 ring-emerald-200',
                             a.status === 'cancelado' && 'bg-rose-50 text-rose-700 ring-rose-200',
                             a.status === 'reagendado' && 'bg-violet-50 text-violet-700 ring-violet-200',
+                            a.status === 'reagendado' && Boolean(a.scheduled_date && a.scheduled_date < hojeISO()) && 'border-destructive bg-destructive/10 text-destructive',
                           )}
                         >
                           {APPOINTMENT_STATUS_LABEL[a.status]}
                         </Badge>
+                        {a.status === 'reagendado' && Boolean(a.scheduled_date && a.scheduled_date < hojeISO()) ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
                         {canWrite ? (
                           a.status !== 'realizado' && a.status !== 'cancelado' ? (
                             <>
