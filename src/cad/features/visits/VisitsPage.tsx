@@ -61,7 +61,7 @@ function visitaAtrasadaHa48Horas(visita: Visit, agora = Date.now()): boolean {
 }
 
 export function VisitsPage() {
-  const { canWrite, sessao, perfil } = useAuth();
+  const { canWrite, canManage, sessao, perfil } = useAuth();
   const { data: equipe } = useTeam();
   const { data: resultados } = useLookups('result');
   const { data: organizacao } = useOrganization();
