@@ -54,9 +54,7 @@ export async function createAuthorizedCadOrganization(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
-  // The caller is validated above. Organization writes intentionally use the
-  // server-only service-role client because authenticated has no INSERT/UPDATE
-  // grants on organizations; the service key never reaches the browser.
+  const cadCaller = cadUsersClient(caller);
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   const cadAdmin = cadUsersClient(supabaseAdmin);
 
@@ -68,7 +66,9 @@ export async function createAuthorizedCadOrganization(
   let organizationId: string | null = null;
   let authUserId: string | null = null;
   try {
-    const { data: organization, error: organizationError } = await cadAdmin
+    // The authenticated Super Admin can write only the explicitly granted
+    // organization columns; keep auth.uid() available to the audit trigger.
+    const { data: organization, error: organizationError } = await cadCaller
       .from('organizations')
       .insert({
         name: data.name, slug: data.slug, acronym: data.acronym?.trim() || null,
@@ -170,9 +170,7 @@ export async function updateAuthorizedCadOrganizationStatus(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
-  // Keep the elevated write server-side and only after exigirSuperAdmin succeeds.
-  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const { data, error } = await cadUsersClient(supabaseAdmin)
+  const { data, error } = await cadUsersClient(caller)
     .from('organizations')
     .update({ status })
     .eq('id', id)
@@ -189,9 +187,7 @@ export async function updateAuthorizedCadOrganization(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
-  // Keep the elevated write server-side and only after exigirSuperAdmin succeeds.
-  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const { data, error } = await cadUsersClient(supabaseAdmin)
+  const { data, error } = await cadUsersClient(caller)
     .from('organizations')
     .update({
       name: input.name,
