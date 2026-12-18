@@ -31,6 +31,7 @@ export interface Organization {
   state: string | null;
   slug?: string | null;
   status?: 'active' | 'suspended' | null;
+  is_template?: boolean;
   created_at: string;
 }
 

@@ -138,3 +138,24 @@ O projeto Lovable informa o preview como pronto e sincronizado com o último com
 - A fila offline identifica usuário e organização; filas antigas sem vínculo permanecem no armazenamento local, sem sincronização automática para uma sessão diferente.
 - A criação do primeiro usuário municipal e a criação de novas organizações ativam o perfil somente depois que o papel administrativo foi gravado com sucesso.
 - O histórico da organização e os eventos de auditoria de criação/edição/suspensão devem ser conferidos com o usuário executor. As ações Master de organização usam a sessão autenticada para preservar o ator da auditoria.
+
+
+## 12. Migrações adicionais de isolamento, desempenho e auditoria (18/12/2026)
+
+9. `cadvisita_saas_09_make_role_helper_invoker` — alterou `fn_has_role()` para `SECURITY INVOKER`, mantendo a consulta restrita ao `auth.uid()`.
+10. `cadvisita_saas_10_optimize_rls_policy_evaluation` — substituiu policies de gestão `FOR ALL` por políticas separadas de INSERT/UPDATE/DELETE, evitando duplicidade na leitura; também otimizou a avaliação de sessão nas policies de perfil e notificações.
+11. `cadvisita_saas_11_mark_reference_catalog_template` — adicionou `organizations.is_template` e marcou a organização original como modelo, com índice único parcial para permitir apenas uma organização-modelo.
+12. `cadvisita_saas_12_prevent_super_admin_tenant_scope` — impede que qualquer perfil com papel `super_admin` receba escopo operacional municipal, mesmo diante de um vínculo de organização inconsistente.
+13. `cadvisita_saas_13_superadmin_global_audit_visibility` — permite ao Super Admin consultar eventos globais sem organização e eventos de gestão de organizações; auditores municipais continuam limitados ao próprio `organization_id`.
+
+A trilha de auditoria registrou eventos automáticos de DDL das organizações; nenhuma tabela de dados ou referência foi truncada ou apagada. Após a otimização, os advisors não apontam mais policies de leitura sobrepostas nem reavaliação por linha de `auth.uid()` nas policies ajustadas. Permanecem avisos de `SECURITY DEFINER` para funções que continuam expostas intencionalmente por dependência de RLS/RPC; `fn_has_role()` deixou de ser uma delas. Índices sem uso foram preservados porque a base ainda não tem carga operacional suficiente para medir sua utilização em produção.
+
+
+14. `cadvisita_saas_14_protect_org_slug_and_template_columns` — revogou INSERT/UPDATE de tabela inteira para `authenticated` e concedeu somente INSERT dos campos do formulário de nova organização e UPDATE dos campos institucionais/status. `slug` e `is_template` não podem ser alterados pelo cliente, nem mesmo pelo Super Admin via API. A coluna `is_template` é gerida por procedimento SQL administrativo; o client não pode trocar a organização-modelo.
+
+**Contagens após a etapa de proteção de colunas:** 1 organização, 0 perfis, 0 papéis, 3 exercícios, 35 opções de catálogo e 40 registros de auditoria. O crescimento da auditoria acompanha as alterações institucionais/DDL; nenhum dado de negócio foi apagado.
+
+
+15. `cadvisita_saas_15_child_audit_actor_tenant_guards` — valida que o criador de cada lote de importação pertence à organização indicada e que o autor de cada evento de caso pertence à organização do caso relacionado.
+
+O estado atual confirmado após as migrations é: 1 organização (Terra Santa, ativa e marcada como modelo), 0 perfis, 0 papéis, 3 exercícios de referência, 35 opções e 40 registros de auditoria. Não houve exclusão de dados de negócio.

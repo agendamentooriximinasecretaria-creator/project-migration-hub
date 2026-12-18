@@ -51,7 +51,16 @@ export async function createAuthorizedCadOrganization(
 
     // New tenants receive copies of the non-personal reference catalog only.
     // The source organization remains untouched; generated IDs belong to the new tenant.
-    const templateOrganizationId = '00000000-0000-4000-8000-000000000001';
+    const { data: templateOrganization, error: templateError } = await cadAdmin
+      .from('organizations')
+      .select('id')
+      .eq('is_template', true)
+      .eq('status', 'active')
+      .maybeSingle();
+    if (templateError || !templateOrganization) {
+      throw templateError ?? new Error('Organização-modelo ativa não foi configurada.');
+    }
+    const templateOrganizationId = templateOrganization.id;
     const { data: referenceYears, error: yearsError } = await supabaseAdmin
       .from('reference_years')
       .select('year, label, active')

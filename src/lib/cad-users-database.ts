@@ -26,6 +26,7 @@ export type OrganizationRow = {
   city: string | null;
   state: string | null;
   status: 'active' | 'suspended';
+  is_template: boolean;
   created_at: string;
 };
 

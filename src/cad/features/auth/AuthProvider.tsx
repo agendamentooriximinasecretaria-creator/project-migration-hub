@@ -202,7 +202,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role,
       ...accessForRole(role, perfil?.active ?? false),
       podeGerenciar: accessForRole(role, perfil?.active ?? false).canManage,
-      ehMaster: (perfil?.active ?? false) && role === 'super_admin',
+      ehMaster: (perfil?.active ?? false) && role === 'super_admin' && perfil?.organization_id === null,
       entrar,
       sair,
       recarregarPerfil,
