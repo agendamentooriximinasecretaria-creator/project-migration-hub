@@ -11,7 +11,7 @@ import {
   StatCard,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
-import { SituationBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
+import { SituationBadge, TempoEsperaBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { usePending } from '@/cad/features/hooks';
 import { CASE_TYPE_LABEL, RESULT_LABEL } from '@/cad/lib/constants';
 import { formatarCpf, formatarData, hojeISO } from '@/cad/lib/utils';
@@ -84,6 +84,13 @@ export function PendingPage() {
                           </Link>
                           <VisitStatusBadge status={c.visit_status} />
                           {c.situation ? <SituationBadge situation={c.situation} /> : null}
+                          <TempoEsperaBadge
+                            data={c.visit_status === 'reagendado' ? c.updated_at : c.created_at}
+                            visitStatus={c.visit_status}
+                            situation={c.situation}
+                            dataAgendamento={c.appointment_date ? c.appointment_date + 'T' + (c.appointment_time || '00:00') + ':00' : null}
+                            horarioAgendamento={c.appointment_time}
+                          />
                         </div>
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {c.protocol} · {CASE_TYPE_LABEL[c.case_type]} · CPF {formatarCpf(c.citizen?.cpf)} · {c.address?.neighborhood ?? 'Sem bairro'}
