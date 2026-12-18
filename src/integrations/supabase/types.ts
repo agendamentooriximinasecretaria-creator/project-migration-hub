@@ -1035,6 +1035,20 @@ export type Database = {
       }
       fn_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      fn_master_metrics: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          active_users: number
+          citizens: number
+          organization_id: string
+          organization_name: string
+          service_cases: number
+          slug: string
+          status: string
+          users: number
+          visits_done: number
+        }[]
+      }
       fn_relatorio_mensal: {
         Args: {
           p_case_type: Database["public"]["Enums"]["case_type"]
