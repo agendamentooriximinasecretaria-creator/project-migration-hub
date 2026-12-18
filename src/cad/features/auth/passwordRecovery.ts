@@ -16,6 +16,7 @@ export function getPasswordRecoveryIntent(search: string, hash: string): Passwor
   const read = (key: string) => query.get(key) ?? fragment.get(key);
 
   const rawType = read('type');
+  const flowMarker = read('flow');
   const tokenHash = read('token_hash');
   const code = read('code');
   const rawError = read('error') ?? read('error_code') ?? read('error_description');
@@ -23,7 +24,7 @@ export function getPasswordRecoveryIntent(search: string, hash: string): Passwor
   let flow: PasswordRecoveryFlow | null = null;
   if (rawType === 'recovery' || rawType === 'signup' || rawType === 'invite') {
     flow = rawType;
-  } else if (code || tokenHash) {
+  } else if (flowMarker === 'recovery' || code || tokenHash) {
     // This route is the explicit redirect target used by password recovery.
     flow = 'recovery';
   }

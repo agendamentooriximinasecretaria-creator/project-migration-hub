@@ -49,7 +49,7 @@ export function LoginPage() {
       return;
     }
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: window.location.origin + '/reset-password',
+      redirectTo: window.location.origin + '/reset-password?flow=recovery',
     });
     setAviso(error ? 'Não foi possível enviar. Confira o e-mail informado.' : 'Confira seu e-mail para redefinir a senha.');
   }

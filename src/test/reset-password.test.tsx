@@ -22,7 +22,7 @@ import {
 describe('recuperação de senha', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    window.history.replaceState({}, '', '/reset-password?code=pkce-recovery-code');
+    window.history.replaceState({}, '', '/reset-password?flow=recovery');
     auth.onAuthStateChange.mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } });
     auth.getSession.mockResolvedValue({ data: { session: { access_token: 'recovery-token' } }, error: null });
     auth.verifyOtp.mockResolvedValue({ data: { session: { access_token: 'verified-token' } }, error: null });
@@ -32,6 +32,10 @@ describe('recuperação de senha', () => {
 
   it('reconhece callback PKCE na query string', () => {
     expect(getPasswordRecoveryIntent('?code=abc', '').flow).toBe('recovery');
+  });
+
+  it('reconhece o marcador persistente quando o código PKCE já foi removido pelo Auth', () => {
+    expect(getPasswordRecoveryIntent('?flow=recovery', '').flow).toBe('recovery');
   });
 
   it('reconhece token_hash e tipo recovery', () => {
