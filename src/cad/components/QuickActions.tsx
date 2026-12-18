@@ -17,15 +17,18 @@ export function AbrirMapaLink({ endereco, label = 'Abrir mapa' }: {
   );
 }
 
-export function AvisarAgendamentoLink({ nome, celular, data, horario, status = 'agendado' }: {
+export function AvisarAgendamentoLink({ nome, celular, data, horario, status = 'agendado', modelo, protocolo, orgao }: {
   nome: string | null | undefined;
   celular: string | null | undefined;
   data: string | null | undefined;
   horario: string | null | undefined;
   status?: string | undefined;
+  modelo?: string | null | undefined;
+  protocolo?: string | null | undefined;
+  orgao?: string | null | undefined;
 }) {
   if (status !== 'agendado' && status !== 'reagendado') return null;
-  const href = urlWhatsAppAgendamento(nome, celular, data, horario);
+  const href = urlWhatsAppAgendamento(nome, celular, data, horario, modelo, protocolo, orgao);
   if (!href) return null;
   return (
     <Button variant="outline" size="sm" asChild>
