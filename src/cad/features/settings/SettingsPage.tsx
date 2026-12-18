@@ -72,17 +72,13 @@ export function SettingsPage() {
   const [previaAberta, setPreviaAberta] = useState(false);
   const [nomeOrganizacao, setNomeOrganizacao] = useState('');
   const [siglaOrganizacao, setSiglaOrganizacao] = useState('');
-  const [municipioOrganizacao, setMunicipioOrganizacao] = useState('');
-  const [ufOrganizacao, setUfOrganizacao] = useState('');
   const atualizarOrganizacao = useUpdateOrganization();
 
   useEffect(() => {
     if (!org) return;
     setNomeOrganizacao(org.name ?? '');
     setSiglaOrganizacao(org.acronym ?? '');
-    setMunicipioOrganizacao(org.city ?? '');
-    setUfOrganizacao(org.state ?? '');
-  }, [org?.id, org?.name, org?.acronym, org?.city, org?.state]);
+  }, [org?.id, org?.name, org?.acronym]);
 
   useEffect(() => {
     const salvo = configuracaoWhatsApp?.find((item) => item.label === 'modelo_padrao' && item.active)?.value;
@@ -299,8 +295,6 @@ export function SettingsPage() {
                       atualizarOrganizacao.mutate({
                         name: nomeOrganizacao.trim(),
                         acronym: siglaOrganizacao.trim() || null,
-                        city: municipioOrganizacao.trim() || null,
-                        state: ufOrganizacao.trim().toUpperCase() || null,
                       });
                     }}
                   >
@@ -330,28 +324,20 @@ export function SettingsPage() {
                           {org.logo_url ? (
                             <img src={org.logo_url} alt="Brasão institucional" className="h-12 w-12 rounded-md border border-border bg-card object-contain p-1" loading="lazy" />
                           ) : (
-                            <span className="text-sm text-muted-foreground">Não informado</span>
+                            <span className="text-sm text-muted-foreground">Não informado — armazenamento do brasão ainda não configurado.</span>
                           )}
                         </div>
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="organizacao-municipio">Município</Label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Label htmlFor="organizacao-municipio">Município / UF</Label>
+                          <Badge>Definido no cadastro do município</Badge>
+                        </div>
                         <Input
                           id="organizacao-municipio"
-                          value={municipioOrganizacao}
-                          onChange={(event) => setMunicipioOrganizacao(event.target.value)}
-                          disabled={!isAdmin}
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="organizacao-uf">UF</Label>
-                        <Input
-                          id="organizacao-uf"
-                          value={ufOrganizacao}
-                          onChange={(event) => setUfOrganizacao(event.target.value.toUpperCase().slice(0, 2))}
-                          disabled={!isAdmin}
-                          maxLength={2}
-                          placeholder="PA"
+                          value={[org.city, org.state].filter(Boolean).join(' / ')}
+                          readOnly
+                          disabled
                         />
                       </div>
                       <div className="space-y-1.5 sm:col-span-2">
@@ -368,12 +354,9 @@ export function SettingsPage() {
                           type="submit"
                           disabled={
                             !nomeOrganizacao.trim() ||
-                            !/^[A-Za-z]{2}$/.test(ufOrganizacao.trim()) && Boolean(ufOrganizacao.trim()) ||
                             atualizarOrganizacao.isPending ||
                             (nomeOrganizacao.trim() === org.name &&
-                              (siglaOrganizacao.trim() || null) === org.acronym &&
-                              (municipioOrganizacao.trim() || null) === org.city &&
-                              (ufOrganizacao.trim().toUpperCase() || null) === org.state)
+                              (siglaOrganizacao.trim() || null) === org.acronym)
                           }
                           carregando={atualizarOrganizacao.isPending}
                         >
@@ -389,7 +372,7 @@ export function SettingsPage() {
                       </p>
                     )}
                     <p className="text-xs text-muted-foreground">
-                      O identificador (slug), o status e a classificação de modelo permanecem protegidos.
+                      Município/UF, identificador (slug), status e classificação de modelo permanecem protegidos.
                     </p>
                   </form>
                 </>
