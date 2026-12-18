@@ -71,7 +71,7 @@ export function EncerrarTurnoButton({ variant = 'outline', className }: Encerrar
       removerDadosCadDoArmazenamento(window.localStorage);
       removerDadosCadDoArmazenamento(window.sessionStorage);
       await idbStorage.clear();
-      await navegar({ to: '/login', replace: true });
+      await navegar('/login');
       if (erroSessao) window.alert('Os dados locais do CAD foram limpos, mas o encerramento da sessão retornou um aviso. Verifique se a tela de login foi exibida.');
     } catch (erro) {
       window.alert(erro instanceof Error ? erro.message : 'Não foi possível concluir a limpeza segura do dispositivo.');
