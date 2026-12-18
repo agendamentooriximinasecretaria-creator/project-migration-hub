@@ -524,6 +524,19 @@ export function useOrganization() {
   return useQuery({ queryKey: ['organization'], queryFn: api.getOrganization });
 }
 
+export function useUpdateOrganization() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (dados: Pick<Organization, 'name' | 'acronym' | 'city' | 'state'>) =>
+      api.updateOrganization(dados),
+    onSuccess: async () => {
+      await cliente.invalidateQueries({ queryKey: ['organization'] });
+      toast.success('Dados institucionais atualizados.');
+    },
+    onError: erroToast,
+  });
+}
+
 export function useUpdateOrganizationLogo() {
   const cliente = useQueryClient();
   return useMutation({
