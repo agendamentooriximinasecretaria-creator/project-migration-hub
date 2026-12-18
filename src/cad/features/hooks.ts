@@ -32,7 +32,7 @@ function useInvalidar() {
     const chaves = [
       'dashboard', 'cases', 'case', 'case-events', 'citizens', 'citizen', 'team',
       'appointments', 'visits', 'pending', 'history', 'audit', 'search',
-      'lookups', 'years', 'organization', 'import-batches', 'users', 'notifications', 'relatorio', 'neighborhoods',
+      'lookups', 'years', 'organization', 'organization-license', 'import-batches', 'users', 'notifications', 'relatorio', 'neighborhoods',
       ...extra,
     ];
     chaves.forEach((chave) => void cliente.invalidateQueries({ queryKey: [chave] }));
@@ -518,6 +518,15 @@ export function useUpdateReferenceYear() {
       invalidar();
     },
     onError: erroToast,
+  });
+}
+
+export function useOrganizationLicenseSummary(enabled = true) {
+  return useQuery({
+    queryKey: ['organization-license'],
+    queryFn: api.getMyOrganizationLicenseSummary,
+    enabled,
+    staleTime: 30_000,
   });
 }
 
