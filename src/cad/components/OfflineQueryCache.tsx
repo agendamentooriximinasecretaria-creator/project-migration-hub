@@ -4,8 +4,38 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { idbStorage } from '@/cad/lib/queryPersistence';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
+
 export function OfflineQueryCache({ children }: { children: ReactNode }) {
- const client=useQueryClient(); const {sessao}=useAuth();
- const persister=useMemo(()=>createAsyncStoragePersister({storage:idbStorage,key:'CAD_VISITA_QUERY_CACHE_V1',throttleTime:800}),[]);
- return <PersistQueryClientProvider client={client} persistOptions={{persister,buster:sessao?.user.id ?? 'signed-out',maxAge:604800000}}>{children}</PersistQueryClientProvider>;
+  const client = useQueryClient();
+  const { sessao, perfil, carregando } = useAuth();
+  const persister = useMemo(
+    () => createAsyncStoragePersister({
+      storage: idbStorage,
+      key: 'CAD_VISITA_QUERY_CACHE_V1',
+      throttleTime: 800,
+    }),
+    [],
+  );
+
+  // Hydrate only after the authenticated user and tenant are resolved.
+  // A suspended tenant or a changed role/tenant receives a different cache buster.
+  if (carregando) {
+    return <div className="flex min-h-dvh items-center justify-center text-muted-foreground">Validando acesso…</div>;
+  }
+
+  const buster = JSON.stringify({
+    userId: sessao?.user.id ?? null,
+    organizationId: perfil?.organization_id ?? null,
+    role: perfil?.role ?? null,
+    organizationStatus: perfil?.organization?.status ?? null,
+  });
+
+  return (
+    <PersistQueryClientProvider
+      client={client}
+      persistOptions={{ persister, buster, maxAge: 604800000 }}
+    >
+      {children}
+    </PersistQueryClientProvider>
+  );
 }

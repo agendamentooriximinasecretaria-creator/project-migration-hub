@@ -138,8 +138,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: inscricao } = supabase.auth.onAuthStateChange((_evento, novaSessao) => {
       setSessao(novaSessao);
-      if (['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(_evento)) { void router.invalidate(); if (_evento !== 'SIGNED_OUT') void queryClient.invalidateQueries(); }
-      setTimeout(() => void carregarPerfil(novaSessao), 0);
+      if (['SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED'].includes(_evento)) {
+        // Resolve the new identity/profile before mounting the tenant-aware offline cache.
+        setCarregando(true);
+        // Drop in-memory tenant data before another identity/profile is rendered.
+        queryClient.clear();
+        void router.invalidate();
+      }
+      setTimeout(() => {
+        void carregarPerfil(novaSessao).finally(() => setCarregando(false));
+      }, 0);
     });
     return () => {
       montado = false;

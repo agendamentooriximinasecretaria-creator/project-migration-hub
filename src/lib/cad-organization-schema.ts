@@ -19,3 +19,13 @@ export const cadOrganizationStatusSchema = z.object({
 });
 
 export type CadOrganizationStatusInput = z.infer<typeof cadOrganizationStatusSchema>;
+
+export const cadOrganizationUpdateSchema = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(3).max(160),
+  acronym: z.string().trim().max(24).nullable(),
+  city: z.string().trim().max(120).nullable(),
+  state: z.string().trim().length(2).transform((value) => value.toUpperCase()).nullable(),
+});
+
+export type CadOrganizationUpdateInput = z.infer<typeof cadOrganizationUpdateSchema>;

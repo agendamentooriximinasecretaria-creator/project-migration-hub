@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, PauseCircle, PlayCircle, Plus, ShieldCheck } from 'lucide-react';
+import { Building2, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '@/cad/components/PageHeader';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal } from '@/cad/components/ui';
-import { listCadOrganizations, createCadOrganization, updateCadOrganizationStatus } from '@/lib/cad-organizations.functions';
+import { listCadOrganizations, createCadOrganization, updateCadOrganization, updateCadOrganizationStatus } from '@/lib/cad-organizations.functions';
+
+type OrganizationEditForm = { id: string; name: string; acronym: string; city: string; state: string };
 
 type OrganizationForm = {
   name: string;
@@ -34,9 +36,11 @@ export function MasterPage() {
   const listar = useServerFn(listCadOrganizations);
   const criar = useServerFn(createCadOrganization);
   const atualizarSituacao = useServerFn(updateCadOrganizationStatus);
+  const atualizarOrganizacao = useServerFn(updateCadOrganization);
   const [form, setForm] = useState<OrganizationForm>(FORM_INICIAL);
   const [notice, setNotice] = useState('');
   const [confirmacao, setConfirmacao] = useState<{ id: string; name: string; nextStatus: 'active' | 'suspended' } | null>(null);
+  const [edicao, setEdicao] = useState<OrganizationEditForm | null>(null);
 
   const organizations = useQuery({
     queryKey: ['master', 'organizations'],
@@ -62,6 +66,22 @@ export function MasterPage() {
     },
   });
 
+  const editMutation = useMutation({
+    mutationFn: (values: OrganizationEditForm) => atualizarOrganizacao({
+      data: {
+        ...values,
+        acronym: values.acronym.trim() || null,
+        city: values.city.trim() || null,
+        state: values.state.trim().toUpperCase() || null,
+      },
+    }),
+    onSuccess: async (result) => {
+      setNotice(`Dados de "${result.name}" atualizados.`);
+      setEdicao(null);
+      await queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] });
+    },
+  });
+
   const itens = organizations.data ?? [];
   const ativas = itens.filter((item) => item.status === 'active').length;
   const suspensas = itens.filter((item) => item.status === 'suspended').length;
@@ -83,6 +103,47 @@ export function MasterPage() {
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Ativas</p><p className="text-2xl font-semibold">{ativas}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Suspensas</p><p className="text-2xl font-semibold">{suspensas}</p></CardContent></Card>
       </div>
+
+      <Modal
+        open={edicao !== null}
+        onOpenChange={(open) => { if (!open) setEdicao(null); }}
+        title="Editar organização"
+        description="Atualize a identificação institucional. O identificador único permanece estável."
+      >
+        {edicao ? (
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              editMutation.mutate(edicao);
+            }}
+          >
+            <div className="space-y-1">
+              <Label htmlFor="edit-org-name">Nome institucional</Label>
+              <Input id="edit-org-name" value={edicao.name} onChange={(event) => setEdicao((old) => old ? { ...old, name: event.target.value } : old)} required minLength={3} maxLength={160} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="edit-org-acronym">Sigla</Label>
+                <Input id="edit-org-acronym" value={edicao.acronym} onChange={(event) => setEdicao((old) => old ? { ...old, acronym: event.target.value } : old)} maxLength={24} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="edit-org-state">UF</Label>
+                <Input id="edit-org-state" value={edicao.state} onChange={(event) => setEdicao((old) => old ? { ...old, state: event.target.value.toUpperCase() } : old)} maxLength={2} minLength={2} />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="edit-org-city">Município</Label>
+              <Input id="edit-org-city" value={edicao.city} onChange={(event) => setEdicao((old) => old ? { ...old, city: event.target.value } : old)} maxLength={120} />
+            </div>
+            {editMutation.isError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{editMutation.error instanceof Error ? editMutation.error.message : 'Não foi possível atualizar a organização.'}</p> : null}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEdicao(null)}>Cancelar</Button>
+              <Button type="submit" disabled={editMutation.isPending || edicao.name.trim().length < 3}>{editMutation.isPending ? 'Salvando…' : 'Salvar alterações'}</Button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
 
       <Modal
         open={confirmacao !== null}
@@ -143,7 +204,22 @@ export function MasterPage() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={statusMutation.isPending}
+                        onClick={() => setEdicao({
+                          id: item.id,
+                          name: item.name,
+                          acronym: item.acronym ?? '',
+                          city: item.city ?? '',
+                          state: item.state ?? '',
+                        })}
+                        aria-label={`Editar ${item.name}`}
+                      >
+                        <Pencil className="mr-1 h-4 w-4" /> Editar
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={statusMutation.isPending || editMutation.isPending}
                         onClick={() => setConfirmacao({
                           id: item.id,
                           name: item.name,
@@ -192,7 +268,7 @@ export function MasterPage() {
               {notice ? <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p> : null}
               {createMutation.isError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{createMutation.error instanceof Error ? createMutation.error.message : 'Falha ao criar organização.'}</p> : null}
               {statusMutation.isError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{statusMutation.error instanceof Error ? statusMutation.error.message : 'Falha ao atualizar a organização.'}</p> : null}
-              <Button type="submit" className="w-full" disabled={createMutation.isPending || !slugAtual}>
+              <Button type="submit" className="w-full" disabled={createMutation.isPending || editMutation.isPending || statusMutation.isPending || !slugAtual}>
                 {createMutation.isPending ? 'Criando organização…' : 'Criar organização e administrador'}
               </Button>
             </form>

@@ -72,3 +72,69 @@ Corrigir a exposição identificada pelo advisor: revogar execução direta de `
 9. Rodar os advisors de segurança e analisar individualmente os alertas residuais de `SECURITY DEFINER`.
 10. Confirmar que operações offline ficam vinculadas ao usuário e à organização e que filas antigas sem vínculo não são sincronizadas automaticamente.
 11. Somente após homologar, aplicar ao banco de produção.
+
+
+## 8. Execução aplicada e estado real (18/12/2026)
+
+As migrations foram aplicadas ao Supabase externo, em etapas aditivas e sem editar os diretórios de migration do repositório:
+
+1. `cadvisita_saas_01_add_super_admin_role` — adiciona `super_admin` ao enum existente.
+2. `cadvisita_saas_02_organization_slug_status` — adiciona `slug` e `status`; a organização Terra Santa mantém o UUID original e recebeu o slug `terra-santa-semas`.
+3. `cadvisita_saas_03_tenant_guard_functions` — ajusta o perfil automático, cria a autorização global e valida vínculos entre registros operacionais.
+4. `cadvisita_saas_04_rls_roles_audit_and_profile_guards` — restringe organizações, papéis, perfis, auditoria e geração de notificações.
+5. `cadvisita_saas_05_revoke_bypass_rls_table_privileges` — remove `TRUNCATE`, `REFERENCES` e `TRIGGER` de `anon` e `authenticated`, além de revogar privilégios de `anon`.
+6. `cadvisita_saas_06_safe_default_function_privileges` — revoga o EXECUTE público padrão para funções futuras criadas por `postgres`.
+7. `cadvisita_saas_07_child_author_organization_guards` — valida também autoria e organização em endereços e resultados de visita.
+8. `cadvisita_saas_08_allow_own_suspended_org_identity` — permite que o usuário veja somente a identificação de sua própria organização suspensa para exibir a mensagem de bloqueio; as operações continuam negadas por `fn_current_org()`.
+
+**Contagens verificadas após as alterações:** 1 organização, 0 perfis, 0 papéis, 3 anos de referência, 35 opções de configuração e 39 registros de auditoria. Nenhum registro de referência ou auditoria foi apagado. A organização original mantém nome, sigla, município, UF e UUID.
+
+**Bootstrap global ainda pendente:** nenhuma conta `super_admin` foi criada. O provisionamento deve ocorrer somente após identificar o usuário autorizado no Supabase Auth. O usuário precisa possuir um perfil recém-criado, inativo, sem organização e sem papéis. No SQL Editor, executar com o UUID de Auth confirmado e somente após conferir que ainda não existe `super_admin`:
+
+```sql
+DO $$
+DECLARE
+  v_user_id uuid := 'SUBSTITUIR_PELO_UUID_AUTH_CONFIRMADO';
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.user_roles WHERE role = 'super_admin') THEN
+    RAISE EXCEPTION 'Já existe um Super Administrador cadastrado.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE id = v_user_id
+      AND organization_id IS NULL
+      AND active = false
+  ) THEN
+    RAISE EXCEPTION 'O usuário deve possuir perfil pendente, inativo e sem organização.';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = v_user_id) THEN
+    RAISE EXCEPTION 'O usuário já possui papel atribuído.';
+  END IF;
+
+  INSERT INTO public.user_roles (user_id, role)
+  VALUES (v_user_id, 'super_admin');
+
+  UPDATE public.profiles
+  SET active = true, organization_id = NULL
+  WHERE id = v_user_id;
+END
+$$;
+```
+
+Não executar esse bloco com um UUID não verificado. A conta inicial não foi provisionada durante esta implementação.
+
+## 9. Validação que ainda depende de uma segunda organização
+
+O projeto Lovable informa o preview como pronto e sincronizado com o último commit. Entretanto, como ainda há somente uma organização e nenhum perfil/usuário, os testes reais de isolamento A/B, login de Super Admin, criação do primeiro administrador e suspensão/reativação com sessões reais **não foram executados**. A matriz da seção 7 deve ser rodada em ambiente de homologação após o bootstrap controlado e a criação de uma organização de teste. Os testes automatizados de código também precisam ser executados em um runner com Bun/Node; não há execução CI reportada para o commit atual.
+
+
+## 10. Controles operacionais antes de produção
+
+- Desabilitar o auto cadastro público de usuários nas configurações de Auth do Supabase externo. A aplicação não expõe mais o formulário de cadastro; o trigger cria por segurança um perfil inativo, sem organização e sem papel caso algum cadastro direto ainda seja tentado. Esse perfil não deve receber acesso.
+- Confirmar que a variável de ambiente de chave de serviço permanece somente no servidor e nunca está exposta em bundle/client.
+- Testar a troca entre duas sessões no mesmo navegador. O cache IndexedDB agora é restaurado somente após carregar a sessão e o perfil e o buster inclui usuário, organização, papel e status da organização.
+- A fila offline identifica usuário e organização; filas antigas sem vínculo permanecem no armazenamento local, sem sincronização automática para uma sessão diferente.
+- A criação do primeiro usuário municipal e a criação de novas organizações ativam o perfil somente depois que o papel administrativo foi gravado com sucesso.
+- O histórico da organização e os eventos de auditoria de criação/edição/suspensão devem ser conferidos com o usuário executor. As ações Master de organização usam a sessão autenticada para preservar o ator da auditoria.

@@ -23,7 +23,7 @@ export async function createAuthorizedCadUser(data: CadUserInput, caller: Supaba
   try {
     const { error: profileError } = await cadAdmin.from('profiles').upsert({
       id, full_name: data.full_name, email: created.user.email ?? data.email,
-      organization_id: organizationId, active: true, phone: data.phone ?? null,
+      organization_id: organizationId, active: false, phone: data.phone ?? null,
     }, { onConflict: 'id' }).select('id').single();
     if (profileError) throw profileError;
 
@@ -31,6 +31,11 @@ export async function createAuthorizedCadUser(data: CadUserInput, caller: Supaba
     if (removalError) throw removalError;
     const { error: roleError } = await cadAdmin.from('user_roles').insert({ user_id: id, role: data.role });
     if (roleError) throw roleError;
+    const { error: activateError } = await cadAdmin
+      .from('profiles')
+      .update({ active: true })
+      .eq('id', id);
+    if (activateError) throw activateError;
   } catch {
     await supabaseAdmin.auth.admin.deleteUser(id);
     throw new Error('Não foi possível liberar o acesso na organização. Nenhum usuário parcial foi mantido.');

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import type { CadOrganizationInput } from './cad-organization-schema';
+import type { CadOrganizationInput, CadOrganizationUpdateInput } from './cad-organization-schema';
 import { cadUsersClient } from './cad-users-database';
 
 async function exigirSuperAdmin(caller: SupabaseClient<Database>) {
@@ -12,8 +12,7 @@ async function exigirSuperAdmin(caller: SupabaseClient<Database>) {
 
 export async function listAuthorizedCadOrganizations(caller: SupabaseClient<Database>) {
   await exigirSuperAdmin(caller);
-  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const { data, error } = await cadUsersClient(supabaseAdmin)
+  const { data, error } = await cadUsersClient(caller)
     .from('organizations')
     .select('id, slug, name, acronym, city, state, status, created_at')
     .order('created_at', { ascending: false });
@@ -28,6 +27,7 @@ export async function createAuthorizedCadOrganization(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
+  const cadCaller = cadUsersClient(caller);
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   const cadAdmin = cadUsersClient(supabaseAdmin);
 
@@ -39,7 +39,7 @@ export async function createAuthorizedCadOrganization(
   let organizationId: string | null = null;
   let authUserId: string | null = null;
   try {
-    const { data: organization, error: organizationError } = await cadAdmin
+    const { data: organization, error: organizationError } = await cadCaller
       .from('organizations')
       .insert({
         name: data.name, slug: data.slug, acronym: data.acronym?.trim() || null,
@@ -84,7 +84,7 @@ export async function createAuthorizedCadOrganization(
     const { error: profileError } = await cadAdmin.from('profiles').upsert({
       id: authUserId, full_name: data.admin_full_name,
       email: created.user.email ?? data.admin_email, organization_id: organizationId,
-      active: true, phone: null,
+      active: false, phone: null,
     }, { onConflict: 'id' }).select('id').single();
     if (profileError) throw profileError;
 
@@ -92,6 +92,11 @@ export async function createAuthorizedCadOrganization(
     if (removeDefaultRoleError) throw removeDefaultRoleError;
     const { error: roleError } = await cadAdmin.from('user_roles').insert({ user_id: authUserId, role: 'admin' });
     if (roleError) throw roleError;
+    const { error: activateProfileError } = await cadAdmin
+      .from('profiles')
+      .update({ active: true })
+      .eq('id', authUserId);
+    if (activateProfileError) throw activateProfileError;
 
     return {
       ok: true,
@@ -111,8 +116,7 @@ export async function updateAuthorizedCadOrganizationStatus(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
-  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const { data, error } = await cadUsersClient(supabaseAdmin)
+  const { data, error } = await cadUsersClient(caller)
     .from('organizations')
     .update({ status })
     .eq('id', id)
@@ -120,6 +124,29 @@ export async function updateAuthorizedCadOrganizationStatus(
     .single();
   if (error || !data) {
     throw new Error('Não foi possível atualizar a situação da organização. Verifique o identificador e as permissões.');
+  }
+  return data;
+}
+
+export async function updateAuthorizedCadOrganization(
+  input: CadOrganizationUpdateInput,
+  caller: SupabaseClient<Database>,
+) {
+  await exigirSuperAdmin(caller);
+  const { data, error } = await cadUsersClient(caller)
+    .from('organizations')
+    .update({
+      name: input.name,
+      acronym: input.acronym?.trim() || null,
+      city: input.city?.trim() || null,
+      state: input.state?.trim().toUpperCase() || null,
+    })
+    .eq('id', input.id)
+    .select('id, slug, name, acronym, city, state, status, created_at')
+    .single();
+
+  if (error || !data) {
+    throw new Error('Não foi possível atualizar os dados da organização. Verifique as permissões.');
   }
   return data;
 }
