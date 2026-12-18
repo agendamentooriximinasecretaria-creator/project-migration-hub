@@ -1056,6 +1056,21 @@ export type Database = {
       }
       fn_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      fn_admin_current_org_commercial: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          billing_cycle: string
+          contract_notes: string | null
+          due_day: number | null
+          max_users: number
+          monthly_fee: number
+          plan_name: string
+        }[]
+      }
+      fn_master_update_organization_status: {
+        Args: { p_id: string; p_status: string }
+        Returns: string
+      }
       fn_master_update_organization: {
         Args: {
           p_id: string
