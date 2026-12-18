@@ -28,7 +28,7 @@ describe('preserved citizen identity on case editing',()=>{
 });
 let paging = false; let pageRead = 0;
 const citizenWrites:string[]=[];
-const fakeClient={auth:{getUser:async()=>({data:{user:{id:'user-id'}}})},from:(table:string)=>{
+const fakeClient={auth:{getUser:async()=>({data:{user:{id:'user-id'}}})},rpc:async(fn:string)=>({data:fn==='fn_current_org'?'org-id':null,error:null}),from:(table:string)=>{
  const chain:any={select:()=>chain,eq:()=>chain,in:()=>chain,order:()=>chain,limit:()=>chain,range:()=>chain,is:()=>chain,maybeSingle:async()=>({data:null}),single:async()=>({data:table==='profiles'?{organization_id:'org-id'}:{id:'case-id',citizen_id:'original-citizen',appointment_date:null,appointment_time:null,assigned_to:null,visit_status:'agendado',result:null}}),update:()=>{if(table==='citizens')citizenWrites.push('update');return chain},insert:()=>{if(table==='citizens')citizenWrites.push('insert');return chain},then:(resolve:any)=>resolve(paging && table==='service_cases' ? {data:pageRead++ === 0 ? [{id:'a',citizen_id:'citizen'},{id:'b',citizen_id:'citizen'}] : [{id:'c',citizen_id:'citizen'}],count:3,error:null} : {data:[],error:null})};return chain}};
 
 describe('complete paginated case reads',()=>{
