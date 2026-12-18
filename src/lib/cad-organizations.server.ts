@@ -42,7 +42,7 @@ export async function listAuthorizedCadOrganizations(caller: SupabaseClient<Data
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   const { data, error } = await supabaseAdmin
     .from('organizations')
-    .select('id, slug, name, acronym, city, state, status, is_template, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, created_at')
+    .select('id, slug, name, acronym, city, state, status, is_template, organization_type, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, created_at')
     .order('created_at', { ascending: false });
   if (error) {
     throw new Error('Não foi possível listar as organizações. Verifique se a etapa de schema SaaS foi aplicada.');
@@ -154,6 +154,7 @@ export async function createAuthorizedCadOrganization(
         city: data.city?.trim() || null,
         state: data.state,
         status: 'active',
+        organization_type: data.organization_type,
         plan_name: data.plan_name,
         monthly_fee: data.monthly_fee,
         billing_cycle: data.billing_cycle,
@@ -357,7 +358,7 @@ export async function updateAuthorizedCadOrganization(
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   const { data, error } = await supabaseAdmin
     .from('organizations')
-    .select('id, slug, name, acronym, city, state, status, is_template, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, created_at')
+    .select('id, slug, name, acronym, city, state, status, is_template, organization_type, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, created_at')
     .eq('id', input.id)
     .single();
 
