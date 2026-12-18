@@ -24,8 +24,10 @@ export type VisitStatus =
 export type AppointmentStatus = 'agendado' | 'realizado' | 'reagendado' | 'cancelado';
 
 export type BillingCycle = 'monthly' | 'annual' | 'exempt';
+export type OrganizationType = 'public' | 'private';
 
 export interface Organization {
+  organization_type?: OrganizationType;
   plan_name?: string;
   monthly_fee?: number;
   billing_cycle?: BillingCycle;
