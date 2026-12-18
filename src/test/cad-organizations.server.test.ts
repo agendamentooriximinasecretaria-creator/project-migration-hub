@@ -115,6 +115,7 @@ describe('escritas administrativas de organizações', () => {
     expect(result.name).toBe('Prefeitura de Teste');
     expect(caller.rpc).toHaveBeenCalledWith('fn_master_update_organization', expect.objectContaining({
       p_id: ORGANIZATION_ID,
+      p_organization_type: 'public',
       p_plan_name: 'Padrão 20',
       p_monthly_fee: 850,
       p_max_users: 20,
