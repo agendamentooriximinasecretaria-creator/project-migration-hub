@@ -8,7 +8,7 @@ Este documento separa o que pode ser resolvido no código do que exige acesso ao
 
 - [x] **PWA:** Workbox agora procura em `.output/public`; CI gera 91 entradas no precache (aprox. 2,85 MiB) e executa `verify:pwa`.
 - [x] **Histórico SQL:** as 21 migrations locais (2 iniciais, 18 SaaS e MFA/provisionamento) foram comparadas com o campo `statements` do histórico remoto e os 21 conteúdos coincidem.
-- [x] **MFA Master:** `fn_is_super_admin()` exige AAL2 no JWT; teste transacional com a identidade Master confirmou `false` em AAL1 e `true` em AAL2. O Painel Master apresenta cadastro e verificação TOTP.
+- [x] **TOTP opcional do Master:** sem TOTP verificado, a conta entra normalmente e pode escolher "Agora não"; quando o titular ativa um fator TOTP, operações globais passam a exigir AAL2. A tela permite ativação voluntária e desafia o código apenas nas sessões seguintes.
 - [x] **Auditoria de provisionamento:** criação do perfil/atribuição de papel agora ocorre por `fn_provision_cad_user`, sob JWT do administrador autenticado, validando papel, identidade Auth e organização. Teste transacional confirmou que o trigger de auditoria preserva `actor_id = auth.uid()`.
 - [x] **Sessão/cache:** o app revalida perfil e status da organização ao retomar, reconectar e a cada minuto; revoga a sessão local e apaga cache IndexedDB quando encontra conta inativa/organização suspensa. Logout também apaga cache.
 - [x] **Isolamento A/B transacional:** tenant A viu 1 registro próprio e 0 do tenant B, não visualizou a organização B e uma escrita cruzada foi negada. A transação foi revertida e não deixou dados temporários.
@@ -21,7 +21,7 @@ A fila offline de operações ainda não sincronizadas é preservada no logout p
 ### P0 — dependências externas/operacionais
 
 - [ ] **SMTP de produção:** o log anterior confirma apenas que o Supabase aceitou o pedido de envio do convite pelo remetente padrão `noreply@mail.app.supabase.io`; entrega na caixa postal ainda não comprovada. Configurar SMTP próprio exige domínio/remetente e credenciais de um provedor.
-- [ ] **Primeiro acesso Master e MFA:** a conta existe e o papel foi atribuído, mas `email_confirmed_at` e `last_sign_in_at` estavam vazios na última consulta, e não há fator TOTP verificado. O Master precisa confirmar o convite, entrar e cadastrar/verificar TOTP na tela nova. Não é seguro criar ou registrar um fator sem o próprio titular.
+- [ ] **Primeiro acesso Master:** a conta existe e o papel foi atribuído, mas `email_confirmed_at` e `last_sign_in_at` estavam vazios na última consulta. O titular ainda precisa confirmar o convite e entrar. O cadastro TOTP é opcional e não bloqueia o acesso.
 - [ ] **Domínio/URL e publicação:** ainda não há URL de produção confirmada nem Site URL/Redirect URLs Auth validadas. Publicar requer definir domínio/origem, registrar redirects e executar smoke tests no domínio real.
 - [ ] **Backup/restauração:** o projeto está no plano Free, que não fornece backup automático diário. Ainda é necessário definir destino externo protegido, credenciais, retenção e realizar um teste de restauração.
 - [ ] **Homologação multi-organização persistente:** a simulação A/B em transação passou; ainda falta homologação funcional com duas organizações/contas persistentes em ambiente de teste separado, incluindo navegação, fluxos e dados reais fictícios autorizados.
@@ -41,7 +41,7 @@ A fila offline de operações ainda não sincronizadas é preservada no logout p
 - Supabase: projeto ativo e saudável, região `sa-east-1`, PostgreSQL 17.12.
 - Banco: 1 organização-modelo; 0 cidadãos, casos, agendamentos ou visitas na leitura anterior; nenhuma segunda organização de teste.
 - Auth: conta Master com papel super_admin, mas confirmação de e-mail/primeiro login ainda não comprovados.
-- MFA: política AAL2 e fluxo TOTP implementados; nenhum fator real está inscrito/verificado, pois o titular ainda não concluiu o primeiro acesso.
+- MFA: TOTP é opcional. Sem fator verificado, AAL1 é aceito para o Master; após inscrição de TOTP, o banco exige AAL2. Nenhum fator real está inscrito/verificado na última consulta.
 - Advisors: permanecem avisos de senha vazada desabilitada (limitação do plano atual) e funções SECURITY DEFINER executáveis por authenticated. O novo provisionamento é uma RPC protegida com validação de sessão, papel, organização e alvo; não revogar em lote funções usadas por RLS/fluxos.
 - 37 índices `unused` são apenas informativos e foram preservados por falta de carga real para avaliar.
 - Auth Site URL/Redirect URLs, signup público, política mínima de senha no servidor, SMTP e destino de backup ainda não foram verificados/definidos pelas ferramentas disponíveis.
