@@ -78,6 +78,44 @@ export function formatarDataHora(valor: string | null | undefined): string {
   });
 }
 
+export interface InfoTempoEspera {
+  texto: string;
+  nivel: 'recente' | 'atencao' | 'critico';
+  diasDecorridos: number;
+}
+
+function converterDataTempoEspera(dataIso: string): Date | null {
+  const valor = dataIso.trim();
+  if (!valor) return null;
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(valor)
+    ? new Date(valor + 'T00:00:00')
+    : new Date(valor);
+  return Number.isNaN(data.getTime()) ? null : data;
+}
+
+export function calcularTempoEspera(dataIso: string, tipo: 'espera' | 'atraso' = 'espera'): InfoTempoEspera {
+  const dataInicial = converterDataTempoEspera(dataIso);
+  if (!dataInicial) return { texto: 'Tempo indisponível', nivel: 'recente', diasDecorridos: 0 };
+  const diferencaMs = Date.now() - dataInicial.getTime();
+  if (diferencaMs < 0) return { texto: 'Data ainda não alcançada', nivel: 'recente', diasDecorridos: 0 };
+  const diasDecorridos = Math.floor(diferencaMs / 86400000);
+  const horasDecorridas = Math.floor(diferencaMs / 3600000);
+  const inicio = tipo === 'atraso' ? 'Atrasado há' : 'Aguardando há';
+  if (diasDecorridos === 0) {
+    const duracao = horasDecorridas < 1 ? 'menos de 1 hora' : horasDecorridas + (horasDecorridas === 1 ? ' hora' : ' horas');
+    return { texto: inicio + ' ' + duracao, nivel: 'recente', diasDecorridos };
+  }
+  if (diasDecorridos < 7) {
+    return { texto: inicio + ' ' + diasDecorridos + (diasDecorridos === 1 ? ' dia' : ' dias'), nivel: 'atencao', diasDecorridos };
+  }
+  if (diasDecorridos < 30) return { texto: inicio + ' ' + diasDecorridos + ' dias', nivel: 'critico', diasDecorridos };
+  const meses = Math.floor(diasDecorridos / 30);
+  const diasRestantes = diasDecorridos % 30;
+  const parteMes = meses + (meses === 1 ? ' mês' : ' meses');
+  const parteDias = diasRestantes > 0 ? ' e ' + diasRestantes + (diasRestantes === 1 ? ' dia' : ' dias') : '';
+  return { texto: inicio + ' ' + parteMes + parteDias, nivel: 'critico', diasDecorridos };
+}
+
 export function formatarMesAno(chave: string): string {
   const [ano = '', mes] = chave.split('-');
   const indice = Number(mes) - 1;
