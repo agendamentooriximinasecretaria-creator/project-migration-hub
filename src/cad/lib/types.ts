@@ -23,7 +23,15 @@ export type VisitStatus =
   | 'cancelado';
 export type AppointmentStatus = 'agendado' | 'realizado' | 'reagendado' | 'cancelado';
 
+export type BillingCycle = 'monthly' | 'annual' | 'exempt';
+
 export interface Organization {
+  plan_name?: string;
+  monthly_fee?: number;
+  billing_cycle?: BillingCycle;
+  due_day?: number | null;
+  max_users?: number;
+  contract_notes?: string | null;
   id: string;
   name: string;
   acronym: string | null;
