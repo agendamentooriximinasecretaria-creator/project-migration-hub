@@ -495,6 +495,12 @@ export type Database = {
       }
       organizations: {
         Row: {
+          billing_cycle: string
+          contract_notes: string | null
+          due_day: number | null
+          max_users: number
+          monthly_fee: number
+          plan_name: string
           acronym: string | null
           city: string | null
           created_at: string
@@ -508,6 +514,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          billing_cycle?: string
+          contract_notes?: string | null
+          due_day?: number | null
+          max_users?: number
+          monthly_fee?: number
+          plan_name?: string
           acronym?: string | null
           city?: string | null
           created_at?: string
@@ -520,6 +532,12 @@ export type Database = {
           status?: string
         }
         Update: {
+          billing_cycle?: string
+          contract_notes?: string | null
+          due_day?: number | null
+          max_users?: number
+          monthly_fee?: number
+          plan_name?: string
           acronym?: string | null
           city?: string | null
           created_at?: string
@@ -1038,6 +1056,22 @@ export type Database = {
       }
       fn_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      fn_master_update_organization: {
+        Args: {
+          p_id: string
+          p_name: string
+          p_acronym: string | null
+          p_city: string | null
+          p_state: string | null
+          p_plan_name: string
+          p_monthly_fee: number
+          p_billing_cycle: string
+          p_due_day: number
+          p_max_users: number
+          p_contract_notes: string | null
+        }
+        Returns: string
+      }
       fn_master_metrics: {
         Args: Record<PropertyKey, never>
         Returns: {
