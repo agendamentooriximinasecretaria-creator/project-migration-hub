@@ -1,11 +1,26 @@
 import { z } from 'zod';
 
+const cadCommercialFields = {
+  plan_name: z.string().trim().min(2).max(60),
+  monthly_fee: z.coerce.number().finite().min(0).max(99_999_999.99),
+  billing_cycle: z.enum(['monthly', 'annual', 'exempt']),
+  due_day: z.coerce.number().int().min(1).max(31),
+  max_users: z.coerce.number().int().min(1).max(1_000_000),
+  contract_notes: z.string().trim().max(4000).nullable(),
+};
+
 export const cadOrganizationSchema = z.object({
   name: z.string().trim().min(3).max(160),
   slug: z.string().trim().min(3).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   acronym: z.string().trim().max(24).optional(),
   city: z.string().trim().max(120).optional(),
   state: z.string().trim().length(2).transform((value) => value.toUpperCase()),
+  plan_name: z.string().trim().min(2).max(60).default('Padrão'),
+  monthly_fee: z.coerce.number().finite().min(0).max(99_999_999.99).default(0),
+  billing_cycle: z.enum(['monthly', 'annual', 'exempt']).default('monthly'),
+  due_day: z.coerce.number().int().min(1).max(31).default(10),
+  max_users: z.coerce.number().int().min(1).max(1_000_000).default(10),
+  contract_notes: z.string().trim().max(4000).optional(),
   admin_full_name: z.string().trim().min(3).max(160),
   admin_email: z.email().trim().toLowerCase(),
   admin_password: z.string().min(12).max(128),
@@ -26,6 +41,7 @@ export const cadOrganizationUpdateSchema = z.object({
   acronym: z.string().trim().max(24).nullable(),
   city: z.string().trim().max(120).nullable(),
   state: z.string().trim().length(2).transform((value) => value.toUpperCase()).nullable(),
+  ...cadCommercialFields,
 });
 
 export type CadOrganizationUpdateInput = z.infer<typeof cadOrganizationUpdateSchema>;
