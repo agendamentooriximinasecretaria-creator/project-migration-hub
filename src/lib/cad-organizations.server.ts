@@ -41,7 +41,7 @@ export async function listAuthorizedCadOrganizations(caller: SupabaseClient<Data
   await exigirSuperAdmin(caller);
   const { data, error } = await cadUsersClient(caller)
     .from('organizations')
-    .select('id, slug, name, acronym, city, state, status, is_template, created_at')
+    .select('id, slug, name, acronym, city, state, status, is_template, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, created_at')
     .order('created_at', { ascending: false });
   if (error) {
     throw new Error('Não foi possível listar as organizações. Verifique se a etapa de schema SaaS foi aplicada.');
@@ -153,6 +153,12 @@ export async function createAuthorizedCadOrganization(
         city: data.city?.trim() || null,
         state: data.state,
         status: 'active',
+        plan_name: data.plan_name,
+        monthly_fee: data.monthly_fee,
+        billing_cycle: data.billing_cycle,
+        due_day: data.due_day,
+        max_users: data.max_users,
+        contract_notes: data.contract_notes?.trim() || null,
       })
       .select('*')
       .single();
@@ -322,20 +328,34 @@ export async function updateAuthorizedCadOrganization(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
-  const { data, error } = await cadUsersClient(caller)
+
+  const cadCaller = cadUsersClient(caller);
+  const { data: updatedId, error: updateError } = await cadCaller.rpc('fn_master_update_organization', {
+    p_id: input.id,
+    p_name: input.name,
+    p_acronym: input.acronym?.trim() || null,
+    p_city: input.city?.trim() || null,
+    p_state: input.state?.trim().toUpperCase() || null,
+    p_plan_name: input.plan_name,
+    p_monthly_fee: input.monthly_fee,
+    p_billing_cycle: input.billing_cycle,
+    p_due_day: input.due_day,
+    p_max_users: input.max_users,
+    p_contract_notes: input.contract_notes?.trim() || null,
+  });
+
+  if (updateError || updatedId !== input.id) {
+    throw new Error(updateError?.message || 'Não foi possível atualizar os dados e condições comerciais da organização.');
+  }
+
+  const { data, error } = await cadCaller
     .from('organizations')
-    .update({
-      name: input.name,
-      acronym: input.acronym?.trim() || null,
-      city: input.city?.trim() || null,
-      state: input.state?.trim().toUpperCase() || null,
-    })
+    .select('id, slug, name, acronym, city, state, status, is_template, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, created_at')
     .eq('id', input.id)
-    .select('id, slug, name, acronym, city, state, status, created_at')
     .single();
 
   if (error || !data) {
-    throw new Error('Não foi possível atualizar os dados da organização. Verifique as permissões.');
+    throw new Error('Os dados foram atualizados, mas não foi possível recarregar a organização.');
   }
   return data;
 }
