@@ -366,11 +366,11 @@ export function VisitsPage() {
                             <span className="text-xs text-muted-foreground">Entrevistador(a):</span>
                             <div className="min-w-[190px] flex-1">
                               <Select
-                                value={v.interviewer_id ?? ''}
-                                onValueChange={(memberId) => atribuir.mutate({ id: v.case_id, memberId: memberId || null })}
+                                value={v.interviewer_id ?? '__sem_entrevistador__'}
+                                onValueChange={(memberId) => atribuir.mutate({ id: v.case_id, memberId: memberId === '__sem_entrevistador__' ? null : memberId })}
                                 disabled={atribuir.isPending}
                                 options={[
-                                  { value: '', label: 'Sem entrevistador' },
+                                  { value: '__sem_entrevistador__', label: 'Sem entrevistador' },
                                   ...(equipe ?? []).filter((m) => m.active).map((m) => ({ value: m.id, label: m.full_name })),
                                 ]}
                               />
