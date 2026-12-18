@@ -141,6 +141,7 @@ export function CaseFormPage() {
   const [params] = useSearchParams();
   const navegar = useNavigate();
   const tipoQuery = (params.get('tipo') as CaseType | null) ?? 'inclusao';
+  const cidadaoIdQuery = params.get('cidadaoId');
 
   const { data: existente, isLoading: carregando } = useCase(id);
   const { data: equipe } = useTeam();
@@ -151,7 +152,7 @@ export function CaseFormPage() {
   const { data: lookupLogradouro } = useLookups('street_type');
   const { data: lookupHorario } = useLookups('appointment_time');
 
-  const criar = useCreateCase();
+  const criar = useCreateCase({ silentSuccess: true });
   const atualizar = useUpdateCase();
   const duplicidade = useFindDuplicates();
   const [duplicatas, setDuplicatas] = useState<DuplicateMatch[]>([]);
@@ -163,6 +164,7 @@ export function CaseFormPage() {
 
   /* busca de cidadão já cadastrado */
   const [buscaCidadao, setBuscaCidadao] = useState('');
+  const buscaCidadaoRef = useRef<HTMLInputElement | null>(null);
   const [buscaCidadaoAplicada, setBuscaCidadaoAplicada] = useState('');
   const { data: cidadasEncontrados } = useCitizens(buscaCidadaoAplicada, 1, 8);
   const [cidadaoVinculado, setCidadaoVinculado] = useState<Citizen | null>(null);
@@ -270,6 +272,21 @@ export function CaseFormPage() {
     }
   }
 
+  useEffect(() => {
+    if (!cidadaoIdQuery || editando) return;
+    let ativo = true;
+    api.getCitizen(cidadaoIdQuery)
+      .then((cidadao) => {
+        if (ativo) void vincularCidadao(cidadao);
+      })
+      .catch(() => {
+        if (ativo) toast.error('Não foi possível carregar o cidadão selecionado. Verifique seu acesso e tente novamente.');
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [cidadaoIdQuery, editando]);
+
   function iniciarNovoCidadao() {
     vinculacaoAtual.current += 1;
     setCidadaoVinculado(null);
@@ -299,17 +316,63 @@ export function CaseFormPage() {
     }
   }
 
-  async function aoEnviar(input: CaseFormInput) {
-    const values = { ...paraValues(input), ...(cidadaoVinculado ? {citizen_id:cidadaoVinculado.id} : {}) };
+  async function aoEnviar(input: CaseFormInput, continuarNaFila = false) {
+    const values = { ...paraValues(input), ...(cidadaoVinculado ? { citizen_id: cidadaoVinculado.id } : {}) };
     try {
       const salvo = editando && id ? await atualizar.mutateAsync({ id, values }) : await criar.mutateAsync(values);
+
       if (salvo.id.startsWith('pendente-')) {
-        navegar(tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes');
+        toast.info('Sem conexão: atendimento salvo na fila e será sincronizado quando a internet voltar.');
+        if (!continuarNaFila) navegar(tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes');
         return;
       }
+
+      if (!editando) {
+        toast.success(continuarNaFila
+          ? `Atendimento registrado com sucesso! Protocolo: ${salvo.protocol}`
+          : `Caso ${salvo.protocol} criado com sucesso.`);
+      }
+
+      if (continuarNaFila && !editando) {
+        reset({
+          case_type: input.case_type,
+          reference_year_id: input.reference_year_id || '',
+          full_name: '',
+          cpf: '',
+          nis: '',
+          birth_date: '',
+          mobile: '',
+          phone: '',
+          street_type: '',
+          street: '',
+          number: '',
+          complement: '',
+          neighborhood: '',
+          appointment_date: input.appointment_date || hojeISO(),
+          appointment_time: '',
+          situation: '',
+          visit_status: 'agendado',
+          observation: '',
+          result: '',
+          result_detail: '',
+          assigned_to: '',
+          reception_id: '',
+        });
+        vinculacaoAtual.current += 1;
+        setCidadaoVinculado(null);
+        setEnderecoCarregado(false);
+        setBuscaCidadao('');
+        setBuscaCidadaoAplicada('');
+        setDuplicatas([]);
+        setAnalisou(false);
+        setBairroNovoConfirmado(null);
+        window.setTimeout(() => buscaCidadaoRef.current?.focus(), 0);
+        return;
+      }
+
       navegar(`/casos/${salvo.id}`);
     } catch {
-      // mensagem já exibida pelo hook
+      // A mensagem de erro é exibida pela mutation.
     }
   }
 
@@ -337,7 +400,7 @@ export function CaseFormPage() {
         }
       />
 
-      <form onSubmit={handleSubmit(aoEnviar)} className="space-y-4" noValidate>
+      <form onSubmit={handleSubmit((input) => aoEnviar(input, false))} className="space-y-4" noValidate>
         {/* ETAPA 0 — tipo */}
         <Card className="border-brand-200 dark:border-slate-700">
           <CardContent className="flex flex-wrap items-end gap-4 p-4">
@@ -391,6 +454,7 @@ export function CaseFormPage() {
                 <div className="relative">
                   <UserSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
+                    ref={buscaCidadaoRef}
                     value={buscaCidadao}
                     onChange={(e) => setBuscaCidadao(e.target.value)}
                     placeholder="Buscar cidadão por nome, CPF ou NIS…"
@@ -715,8 +779,19 @@ export function CaseFormPage() {
             <Button type="button" variant="outline" onClick={() => navegar(editando ? `/casos/${id}` : tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes')}>
               Cancelar
             </Button>
-            <Button type="submit" carregando={preparando}>
-              <RefreshCw className="h-4 w-4" /> {editando ? 'Salvar alterações' : 'Criar atendimento'}
+            {!editando ? (
+              <Button
+                type="button"
+                variant="outline"
+                carregando={preparando}
+                disabled={preparando}
+                onClick={() => void handleSubmit((input) => aoEnviar(input, true))()}
+              >
+                <ClipboardList className="h-4 w-4" /> Salvar e Agendar Próximo
+              </Button>
+            ) : null}
+            <Button type="submit" carregando={preparando} disabled={preparando}>
+              <RefreshCw className="h-4 w-4" /> {editando ? 'Salvar alterações' : 'Salvar atendimento'}
             </Button>
           </div>
         </div>
