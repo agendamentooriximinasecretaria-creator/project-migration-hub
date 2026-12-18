@@ -54,7 +54,9 @@ export async function createAuthorizedCadOrganization(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
-  const cadCaller = cadUsersClient(caller);
+  // The caller is validated above. Organization writes intentionally use the
+  // server-only service-role client because authenticated has no INSERT/UPDATE
+  // grants on organizations; the service key never reaches the browser.
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   const cadAdmin = cadUsersClient(supabaseAdmin);
 
@@ -66,7 +68,7 @@ export async function createAuthorizedCadOrganization(
   let organizationId: string | null = null;
   let authUserId: string | null = null;
   try {
-    const { data: organization, error: organizationError } = await cadCaller
+    const { data: organization, error: organizationError } = await cadAdmin
       .from('organizations')
       .insert({
         name: data.name, slug: data.slug, acronym: data.acronym?.trim() || null,
@@ -168,7 +170,9 @@ export async function updateAuthorizedCadOrganizationStatus(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
-  const { data, error } = await cadUsersClient(caller)
+  // Keep the elevated write server-side and only after exigirSuperAdmin succeeds.
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const { data, error } = await cadUsersClient(supabaseAdmin)
     .from('organizations')
     .update({ status })
     .eq('id', id)
@@ -185,7 +189,9 @@ export async function updateAuthorizedCadOrganization(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
-  const { data, error } = await cadUsersClient(caller)
+  // Keep the elevated write server-side and only after exigirSuperAdmin succeeds.
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const { data, error } = await cadUsersClient(supabaseAdmin)
     .from('organizations')
     .update({
       name: input.name,
