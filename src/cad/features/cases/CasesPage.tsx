@@ -17,7 +17,7 @@ import {
 import { PageHeader } from '@/cad/components/PageHeader';
 import { SituationBadge, TempoEsperaBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
-import { useCases, useDeleteCase, useNeighborhoods, useReferenceYears, useRestoreCase, useTeam } from '@/cad/features/hooks';
+import { useAssignCase, useCases, useDeleteCase, useNeighborhoods, useReferenceYears, useRestoreCase, useTeam } from '@/cad/features/hooks';
 import { CASE_TYPE_LABEL, RESULT_LABEL, SITUATIONS, VISIT_STATUSES } from '@/cad/lib/constants';
 import { cn, formatarCpf, formatarData, formatarTelefone, hojeISO } from '@/cad/lib/utils';
 import { exportarCsv, exportarExcel } from '@/cad/lib/export';
@@ -47,6 +47,7 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
 
   const excluirMut = useDeleteCase();
   const restaurarMut = useRestoreCase();
+  const atribuirMut = useAssignCase();
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -286,7 +287,23 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                       {idsAtrasados.has(c.id) ? <Badge className="ml-1 bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
                       </td>
                       <td className="table-cell text-xs">{c.result ? RESULT_LABEL[c.result] ?? c.result : 'Em aberto'}</td>
-                      <td className="table-cell text-xs">{c.assigned_member?.full_name ?? '—'}</td>
+                      <td className="table-cell">
+                        {canManage ? (
+                          <div className="min-w-[180px]">
+                            <Select
+                              value={c.assigned_to ?? ''}
+                              onValueChange={(memberId) => atribuirMut.mutate({ id: c.id, memberId: memberId || null })}
+                              disabled={atribuirMut.isPending || Boolean(c.deleted_at)}
+                              options={[
+                                { value: '', label: 'Sem entrevistador' },
+                                ...(equipe ?? []).filter((m) => m.active).map((m) => ({ value: m.id, label: m.full_name })),
+                              ]}
+                            />
+                          </div>
+                        ) : (
+                          <span className="text-xs">{c.assigned_member?.full_name ?? '—'}</span>
+                        )}
+                      </td>
                       <td className="table-cell">
                         <div className="flex justify-end gap-1">
                           <Button variant="ghost" size="icon" asChild aria-label="Ver caso">
@@ -350,6 +367,19 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                       {c.result ? <Badge>{RESULT_LABEL[c.result] ?? c.result}</Badge> : null}
                     </div>
                   </Link>
+                  {canManage && !c.deleted_at ? (
+                    <div className="mt-2 max-w-xs">
+                      <Select
+                        value={c.assigned_to ?? ''}
+                        onValueChange={(memberId) => atribuirMut.mutate({ id: c.id, memberId: memberId || null })}
+                        disabled={atribuirMut.isPending}
+                        options={[
+                          { value: '', label: 'Sem entrevistador' },
+                          ...(equipe ?? []).filter((m) => m.active).map((m) => ({ value: m.id, label: m.full_name })),
+                        ]}
+                      />
+                    </div>
+                  ) : null}
                   {canManage && !c.deleted_at ? (
                     <Button
                       variant="ghost"
