@@ -563,7 +563,7 @@ export type Database = {
           organization_type: 'public' | 'private'
           name: string
           monthly_fee: number
-          billing_cycle: string
+          billing_cycle: 'monthly' | 'annual' | 'exempt'
           due_day: number
           max_users: number
           description: string | null
@@ -576,7 +576,7 @@ export type Database = {
           organization_type: 'public' | 'private'
           name: string
           monthly_fee?: number
-          billing_cycle?: string
+          billing_cycle?: 'monthly' | 'annual' | 'exempt'
           due_day?: number
           max_users?: number
           description?: string | null
@@ -589,7 +589,7 @@ export type Database = {
           organization_type?: 'public' | 'private'
           name?: string
           monthly_fee?: number
-          billing_cycle?: string
+          billing_cycle?: 'monthly' | 'annual' | 'exempt'
           due_day?: number
           max_users?: number
           description?: string | null
