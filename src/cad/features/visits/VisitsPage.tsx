@@ -323,7 +323,7 @@ export function VisitsPage() {
         </Card>
       ) : null}
 
-      {/* O que precisa da sua atenção agora */>
+      {/* O que precisa da sua atenção agora */}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Button
           variant={status === 'todos' ? 'default' : 'outline'}
