@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, LogIn, ShieldCheck, LockKe
 import { Button, Input, Label } from '@/cad/components/ui';
 import { supabase, modoDemo } from '@/cad/lib/supabase';
 import { useAuth } from './AuthProvider';
-import { tenantSlugFromHostname } from '@/cad/lib/tenant-domain';
+import { presentationHrefFromHostname, tenantSlugFromHostname } from '@/cad/lib/tenant-domain';
 import type { Database } from '@/integrations/supabase/types';
 
 function traduzirErro(mensagem: string): string {
@@ -22,8 +22,7 @@ export function LoginPage() {
   const [tenantSlug, setTenantSlug] = useState<string | null>(null);
   const [tenantBrand, setTenantBrand] = useState<Database['public']['Functions']['fn_get_public_organization_branding']['Returns'][number] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const isTenantHost = typeof window !== 'undefined' && Boolean(tenantSlugFromHostname(window.location.hostname));
-  const presentationHref = isTenantHost ? 'https://cadvisita.app' : '/';
+  const presentationHref = typeof window !== 'undefined' ? presentationHrefFromHostname(window.location.hostname) : '/';
 
   useEffect(() => {
     const slug = typeof window !== 'undefined' ? tenantSlugFromHostname(window.location.hostname) : null;

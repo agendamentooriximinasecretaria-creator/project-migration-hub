@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rootEntryViewForHostname, tenantSlugFromHostname } from './tenant-domain';
+import { presentationHrefFromHostname, rootEntryViewForHostname, tenantSlugFromHostname } from './tenant-domain';
 
 describe('subdomínio institucional', () => {
   it('extrai o slug do município', () => expect(tenantSlugFromHostname('oriximina.cadvisita.app')).toBe('oriximina'));
@@ -41,5 +41,16 @@ describe('entrada pela rota raiz', () => {
     expect(rootEntryViewForHostname('cadvisita.app', {
       loading: true, authenticated: false, isMaster: false,
     })).toBe('loading');
+  });
+});
+
+
+describe('retorno da tela de login', () => {
+  it('volta à landing no domínio comercial', () => {
+    expect(presentationHrefFromHostname('cadvisita.app')).toBe('/');
+  });
+  it('volta ao domínio comercial quando o login está em um subdomínio municipal', () => {
+    expect(presentationHrefFromHostname('oriximina.cadvisita.app')).toBe('https://cadvisita.app');
+    expect(presentationHrefFromHostname('terrasanta.cadvisita.app')).toBe('https://cadvisita.app');
   });
 });

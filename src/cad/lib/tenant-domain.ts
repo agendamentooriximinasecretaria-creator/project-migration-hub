@@ -20,3 +20,8 @@ export function rootEntryViewForHostname(
   if (state.loading) return 'loading';
   return state.authenticated ? 'landing-connected' : 'landing';
 }
+
+
+export function presentationHrefFromHostname(hostname: string): string {
+  return tenantSlugFromHostname(hostname) ? 'https://cadvisita.app' : '/';
+}
