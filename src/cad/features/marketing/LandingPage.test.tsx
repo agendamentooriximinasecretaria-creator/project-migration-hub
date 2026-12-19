@@ -21,7 +21,7 @@ describe('landing page comercial do CADvisita.app', () => {
   });
   it('exibe atalho para o painel quando há sessão ativa', () => {
     render(<LandingPage connectedDestination="/dashboard" />);
-    expect(screen.getByText(/você já está conectado ao cadvisita\\.app/i)).toBeInTheDocument();
+    expect(screen.getByText(/você já está conectado ao cadvisita\.app/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /ir para o painel/i })).toHaveAttribute('href', '/dashboard');
   });
   it('atualiza o estimador de cadência quando a quantidade de famílias muda', () => {
