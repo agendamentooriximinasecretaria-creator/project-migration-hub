@@ -15,10 +15,11 @@ import { useRouter } from '@tanstack/react-router';
 import type { Session } from '@supabase/supabase-js';
 import { modoDemo, supabase } from '@/cad/lib/supabase';
 import { USUARIO_DEMO } from '@/cad/demo/localDb';
-import { definirContextoOffline, estaOnline } from '@/cad/features/offline';
+import { contarPendenciasLocais, definirContextoOffline, estaOnline } from '@/cad/features/offline';
 import { idbStorage } from '@/cad/lib/queryPersistence';
 import type { AppRole, Organization, UserWithRole } from '@/cad/lib/types';
 import { analisarEventoAuth } from '@/cad/features/auth/authTransition';
+import { encerrarSessaoLocal, executarLogoutComConfirmacao } from './logoutProtection';
 
 const SESSAO_DEMO = {
   access_token: 'demo',
@@ -319,15 +320,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (!supabase) return;
-    setCarregando(true);
-    definirContextoOffline(null, null);
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
-    await supabase.auth.signOut({ scope: 'local' });
-    perfilRef.current = null;
-    setPerfil(null);
-    await router.navigate({ to: '/login', replace: true });
+
+    await executarLogoutComConfirmacao(
+      contarPendenciasLocais(),
+      (mensagem) => window.confirm(mensagem),
+      async () => {
+        setCarregando(true);
+        definirContextoOffline(null, null);
+        await queryClient.cancelQueries();
+        queryClient.clear();
+        await idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
+        await encerrarSessaoLocal(supabase.auth);
+        perfilRef.current = null;
+        setPerfil(null);
+        await router.navigate({ to: '/login', replace: true });
+      },
+    );
   }, [queryClient, router]);
 
   const recarregarPerfil = useCallback(async () => {

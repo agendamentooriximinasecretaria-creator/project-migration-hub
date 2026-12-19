@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, LogIn, ShieldCheck, LockKe
 import { Button, Input, Label } from '@/cad/components/ui';
 import { supabase, modoDemo } from '@/cad/lib/supabase';
 import { useAuth } from './AuthProvider';
+import { deveEncerrarSessaoPorTenantMismatch, encerrarSessaoLocal } from './logoutProtection';
 import { presentationHrefFromHostname, tenantSlugFromHostname } from '@/cad/lib/tenant-domain';
 import type { Database } from '@/integrations/supabase/types';
 
@@ -39,8 +40,8 @@ export function LoginPage() {
 
   useEffect(() => {
     if (!sessao || carregando) return;
-    if (tenantSlug && perfil?.organization?.slug !== tenantSlug) {
-      void supabase?.auth.signOut();
+    if (deveEncerrarSessaoPorTenantMismatch(tenantSlug, perfil?.organization?.slug)) {
+      if (supabase) void encerrarSessaoLocal(supabase.auth);
       setErro('Este acesso pertence a outro município. Entre pelo endereço institucional da sua organização.');
       return;
     }
