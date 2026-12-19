@@ -674,14 +674,12 @@ export function MasterPage() {
                   <div className="space-y-1"><Label htmlFor="org-max-users">Limite de operadores</Label><Input id="org-max-users" type="number" min={1} step={1} value={form.max_users} onChange={(event) => atualizar('max_users', Number(event.target.value) || 1)} required /></div>
                 </div>
                 <div className="mt-3 space-y-1"><Label htmlFor="org-contract-notes">Observações contratuais</Label><Textarea id="org-contract-notes" value={form.contract_notes} onChange={(event) => atualizar('contract_notes', event.target.value)} rows={3} maxLength={4000} /></div>
-              </div>
               </div> : null}
               {passoCadastro === 3 ? <div className="border-t border-border pt-3">
                 <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Primeiro administrador da organização</p>
                 <div className="space-y-1"><Label htmlFor="admin-name">Nome completo</Label><Input id="admin-name" value={form.admin_full_name} onChange={(e) => atualizar('admin_full_name', e.target.value)} required minLength={3} maxLength={160} /></div>
                 <div className="mt-3 space-y-1"><Label htmlFor="admin-email">E-mail de acesso</Label><Input id="admin-email" type="email" value={form.admin_email} onChange={(e) => atualizar('admin_email', e.target.value)} required /></div>
                 <div className="mt-3 space-y-1"><Label htmlFor="admin-password">Senha inicial</Label><Input id="admin-password" type="password" value={form.admin_password} onChange={(e) => atualizar('admin_password', e.target.value)} required minLength={12} autoComplete="new-password" /><p className="text-xs text-muted-foreground">Mínimo de 12 caracteres. A senha não é armazenada no cadastro da organização.</p></div>
-              </div>
               </div> : null}
               {notice ? <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p> : null}
               {createMutation.isError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{createMutation.error instanceof Error ? createMutation.error.message : 'Falha ao criar organização.'}</p> : null}
