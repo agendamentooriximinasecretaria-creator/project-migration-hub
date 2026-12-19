@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, Power, PowerOff } from 'lucide-react';
+import { Pencil, Plus, Power, PowerOff, Sparkles } from 'lucide-react';
 import type { BillingCycle, OrganizationPlan, OrganizationType } from '@/cad/lib/types';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Modal, Select, Textarea } from '@/cad/components/ui';
 import {
   createCadOrganizationPlan,
   listCadOrganizationPlans,
   updateCadOrganizationPlan,
+  seedDefaultCadOrganizationPlans,
 } from '@/lib/cad-organizations.functions';
 
 type PlanForm = {
@@ -86,7 +87,9 @@ export function MasterPlansPanel() {
   const listar = useServerFn(listCadOrganizationPlans);
   const criar = useServerFn(createCadOrganizationPlan);
   const atualizar = useServerFn(updateCadOrganizationPlan);
+  const inserirModelos = useServerFn(seedDefaultCadOrganizationPlans);
   const [form, setForm] = useState<PlanForm>(FORM_INICIAL);
+  const [seedConfirmOpen, setSeedConfirmOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -101,6 +104,19 @@ export function MasterPlansPanel() {
       setNotice(`Plano "${result.name}" criado.`);
       setForm(FORM_INICIAL);
       setOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ['master', 'organization-plans'] });
+    },
+  });
+
+  const seedMutation = useMutation({
+    mutationFn: () => inserirModelos(),
+    onSuccess: async (result) => {
+      setNotice(
+        result.createdCount > 0
+          ? `${result.createdCount} modelo(s) inserido(s); ${result.skippedCount} já existia(m).`
+          : 'Todos os modelos padrão já estavam cadastrados. Nenhum plano foi alterado.',
+      );
+      setSeedConfirmOpen(false);
       await queryClient.invalidateQueries({ queryKey: ['master', 'organization-plans'] });
     },
   });
@@ -195,9 +211,19 @@ export function MasterPlansPanel() {
                 Cadastre modelos globais de preços e licenças para clientes públicos e privados.
               </p>
             </div>
-            <Button type="button" onClick={abrirNovo}>
-              <Plus className="mr-1 h-4 w-4" /> Novo plano
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={seedMutation.isPending || plans.isLoading}
+                onClick={() => { seedMutation.reset(); setSeedConfirmOpen(true); }}
+              >
+                <Sparkles className="mr-1 h-4 w-4" /> Inserir Modelos Padrão do Catálogo
+              </Button>
+              <Button type="button" onClick={abrirNovo}>
+                <Plus className="mr-1 h-4 w-4" /> Novo plano
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -208,7 +234,28 @@ export function MasterPlansPanel() {
               {plans.error instanceof Error ? plans.error.message : 'Não foi possível carregar o catálogo de planos.'}
             </p>
           ) : null}
-          {!plans.isLoading && !plans.isError ? (
+          {seedMutation.isError ? (
+            <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+              {seedMutation.error instanceof Error ? seedMutation.error.message : 'Não foi possível inserir os modelos padrão.'}
+            </p>
+          ) : null}
+          {!plans.isLoading && !plans.isError && plans.data?.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-brand-300 bg-brand-50/70 p-6 dark:border-brand-800 dark:bg-brand-950/30">
+              <div className="flex items-start gap-3">
+                <Sparkles className="mt-1 h-6 w-6 shrink-0 text-brand-700 dark:text-brand-300" />
+                <div className="min-w-0">
+                  <p className="font-semibold text-foreground">Seu catálogo ainda está vazio.</p>
+                  <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                    Carregue os quatro modelos públicos e o plano corporativo privado de uma só vez. Os planos que já existirem serão preservados.
+                  </p>
+                  <Button type="button" className="mt-4" onClick={() => setSeedConfirmOpen(true)}>
+                    <Sparkles className="mr-1 h-4 w-4" /> Inserir modelos padrão agora
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {!plans.isLoading && !plans.isError && (plans.data?.length ?? 0) > 0 ? (
             <>
               {renderPlans(publicPlans, 'public')}
               {renderPlans(privatePlans, 'private')}
@@ -219,6 +266,32 @@ export function MasterPlansPanel() {
           </p>
         </CardContent>
       </Card>
+
+      <Modal
+        open={seedConfirmOpen}
+        onOpenChange={(next) => { if (!seedMutation.isPending) setSeedConfirmOpen(next); }}
+        title="Inserir modelos padrão do catálogo?"
+        description="Serão adicionados apenas os modelos ausentes. Planos com o mesmo segmento e nome já cadastrados não terão preços, limites ou contratos alterados."
+      >
+        <div className="space-y-4">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+            <li>4 modelos para prefeituras e órgãos públicos, incluindo isenção institucional.</li>
+            <li>1 modelo para empresas privadas.</li>
+            <li>Operação idempotente: pode ser executada novamente sem duplicar modelos.</li>
+          </ul>
+          {seedMutation.isError ? (
+            <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+              {seedMutation.error instanceof Error ? seedMutation.error.message : 'Não foi possível inserir os modelos.'}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" disabled={seedMutation.isPending} onClick={() => setSeedConfirmOpen(false)}>Cancelar</Button>
+            <Button type="button" disabled={seedMutation.isPending} onClick={() => seedMutation.mutate()}>
+              {seedMutation.isPending ? 'Inserindo…' : 'Confirmar inclusão'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         open={open}
