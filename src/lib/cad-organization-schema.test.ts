@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cadOrganizationPlanCreateSchema,
+  cadOrganizationPlanUpdateSchema,
   cadOrganizationSchema,
   cadOrganizationUpdateSchema,
 } from './cad-organization-schema';
@@ -22,6 +24,7 @@ describe('cadOrganizationSchema — plano e licenças', () => {
     if (!parsed.success) throw parsed.error;
 
     expect(parsed.data.organization_type).toBe('public');
+    expect(parsed.data.plan_id).toBeNull();
     expect(parsed.data.plan_name).toBe('Padrão');
     expect(parsed.data.monthly_fee).toBe(0);
     expect(parsed.data.billing_cycle).toBe('monthly');
@@ -106,6 +109,7 @@ describe('cadOrganizationUpdateSchema — edição comercial', () => {
       city: 'Terra Santa',
       state: 'pa',
       organization_type: 'public',
+      plan_id: null,
       plan_name: 'Básico 20 usuários',
       monthly_fee: 850,
       billing_cycle: 'monthly',
@@ -130,6 +134,7 @@ describe('cadOrganizationUpdateSchema — edição comercial', () => {
       city: null,
       state: null,
       organization_type: 'public',
+      plan_id: null,
       plan_name: 'Básico',
       monthly_fee: 100,
       billing_cycle: 'monthly',
@@ -139,5 +144,65 @@ describe('cadOrganizationUpdateSchema — edição comercial', () => {
     });
 
     expect(parsed.success).toBe(false);
+  });
+});
+
+
+describe('cadOrganizationPlanCreateSchema — catálogo global', () => {
+  const basePlan = {
+    organization_type: 'public',
+    name: 'Público Profissional',
+    monthly_fee: '1290.00',
+    billing_cycle: 'monthly',
+    due_day: '10',
+    max_users: '25',
+    description: 'Equipe municipal com recursos ampliados.',
+  };
+
+  it('converte preços e licenças e cria plano ativo por padrão', () => {
+    const parsed = cadOrganizationPlanCreateSchema.safeParse(basePlan);
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) throw parsed.error;
+    expect(parsed.data.monthly_fee).toBe(1290);
+    expect(parsed.data.max_users).toBe(25);
+    expect(parsed.data.is_active).toBe(true);
+  });
+
+  it('aceita planos privados e cobrança anual', () => {
+    const parsed = cadOrganizationPlanCreateSchema.safeParse({
+      ...basePlan,
+      organization_type: 'private',
+      name: 'Privado Business',
+      billing_cycle: 'annual',
+      monthly_fee: 12000,
+    });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) throw parsed.error;
+    expect(parsed.data.organization_type).toBe('private');
+    expect(parsed.data.billing_cycle).toBe('annual');
+  });
+
+  it('rejeita segmento, ciclo, preço ou limite inválido', () => {
+    const parsed = cadOrganizationPlanCreateSchema.safeParse({
+      ...basePlan,
+      organization_type: 'other',
+      billing_cycle: 'quarterly',
+      monthly_fee: -1,
+      max_users: 0,
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it('valida a edição completa e o identificador do plano', () => {
+    const parsed = cadOrganizationPlanUpdateSchema.safeParse({
+      id: '8c4a87dd-46f9-48ef-b915-a0e8f96390a2',
+      ...basePlan,
+      monthly_fee: 1500,
+      is_active: false,
+    });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) throw parsed.error;
+    expect(parsed.data.is_active).toBe(false);
+    expect(parsed.data.monthly_fee).toBe(1500);
   });
 });
