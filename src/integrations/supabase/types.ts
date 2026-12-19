@@ -232,6 +232,27 @@ export type Database = {
           },
         ]
       }
+      citizen_dependents: {
+        Row: {
+          id: string; organization_id: string; citizen_id: string; full_name: string; kinship: string;
+          cpf: string | null; nis: string | null; birth_date: string | null; is_pcd: boolean; is_pregnant: boolean;
+          created_at: string; updated_at: string;
+        }
+        Insert: {
+          id?: string; organization_id: string; citizen_id: string; full_name: string; kinship: string;
+          cpf?: string | null; nis?: string | null; birth_date?: string | null; is_pcd?: boolean; is_pregnant?: boolean;
+          created_at?: string; updated_at?: string;
+        }
+        Update: {
+          id?: string; organization_id?: string; citizen_id?: string; full_name?: string; kinship?: string;
+          cpf?: string | null; nis?: string | null; birth_date?: string | null; is_pcd?: boolean; is_pregnant?: boolean;
+          created_at?: string; updated_at?: string;
+        }
+        Relationships: [
+          { foreignKeyName: "citizen_dependents_organization_id_fkey"; columns: ["organization_id"]; isOneToOne: false; referencedRelation: "organizations"; referencedColumns: ["id"]; },
+          { foreignKeyName: "citizen_dependents_citizen_id_fkey"; columns: ["citizen_id"]; isOneToOne: false; referencedRelation: "citizens"; referencedColumns: ["id"]; }
+        ]
+      }
       citizens: {
         Row: {
           active: boolean
@@ -245,6 +266,8 @@ export type Database = {
           notes: string | null
           organization_id: string
           phone: string | null
+          social_benefits: string[]
+          cadunico_last_updated_at: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -260,6 +283,8 @@ export type Database = {
           notes?: string | null
           organization_id: string
           phone?: string | null
+          social_benefits?: string[]
+          cadunico_last_updated_at?: string | null
           updated_at?: string
         }
         Update: {
@@ -274,6 +299,8 @@ export type Database = {
           notes?: string | null
           organization_id?: string
           phone?: string | null
+          social_benefits?: string[]
+          cadunico_last_updated_at?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -513,6 +540,11 @@ export type Database = {
           slug: string
           state: string | null
           status: string
+          prefeitura_cnpj: string | null
+          social_assistance_fund_name: string | null
+          cadunico_total_families: number | null
+          cadunico_manager_name: string | null
+          social_assistance_secretary_name: string | null
         }
         ComputedFields: never
         Insert: {
@@ -534,6 +566,11 @@ export type Database = {
           slug: string
           state?: string | null
           status?: string
+          prefeitura_cnpj?: string | null
+          social_assistance_fund_name?: string | null
+          cadunico_total_families?: number | null
+          cadunico_manager_name?: string | null
+          social_assistance_secretary_name?: string | null
         }
         Update: {
           organization_type?: 'public' | 'private'
@@ -554,6 +591,11 @@ export type Database = {
           slug?: string
           state?: string | null
           status?: string
+          prefeitura_cnpj?: string | null
+          social_assistance_fund_name?: string | null
+          cadunico_total_families?: number | null
+          cadunico_manager_name?: string | null
+          social_assistance_secretary_name?: string | null
         }
         Relationships: []
       }
@@ -608,6 +650,7 @@ export type Database = {
           id: string
           organization_id: string | null
           phone: string | null
+          monthly_visit_goal: number
           updated_at: string
         }
         ComputedFields: never
@@ -619,6 +662,7 @@ export type Database = {
           id: string
           organization_id?: string | null
           phone?: string | null
+          monthly_visit_goal?: number
           updated_at?: string
         }
         Update: {
@@ -629,6 +673,7 @@ export type Database = {
           id?: string
           organization_id?: string | null
           phone?: string | null
+          monthly_visit_goal?: number
           updated_at?: string
         }
         Relationships: [
@@ -907,6 +952,13 @@ export type Database = {
           notes: string | null
           result: string
           visit_id: string
+          latitude: number | null
+          longitude: number | null
+          accuracy: number | null
+          captured_at: string | null
+          signature_base64: string | null
+          signed_by_name: string | null
+          signed_by_cpf: string | null
         }
         ComputedFields: never
         Insert: {
@@ -917,6 +969,13 @@ export type Database = {
           notes?: string | null
           result: string
           visit_id: string
+          latitude?: number | null
+          longitude?: number | null
+          accuracy?: number | null
+          captured_at?: string | null
+          signature_base64?: string | null
+          signed_by_name?: string | null
+          signed_by_cpf?: string | null
         }
         Update: {
           created_at?: string
@@ -926,6 +985,13 @@ export type Database = {
           notes?: string | null
           result?: string
           visit_id?: string
+          latitude?: number | null
+          longitude?: number | null
+          accuracy?: number | null
+          captured_at?: string | null
+          signature_base64?: string | null
+          signed_by_name?: string | null
+          signed_by_cpf?: string | null
         }
         Relationships: [
           {

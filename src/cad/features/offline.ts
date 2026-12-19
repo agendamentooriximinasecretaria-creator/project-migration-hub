@@ -307,8 +307,8 @@ async function executarOperacao(op: Operacao): Promise<void> {
       break;
     }
     case 'registerVisitResult': {
-      const p = op.payload as { visitId: string; result: string; notes: string | null };
-      await api.registerVisitResult(p.visitId, p.result, p.notes);
+      const p = op.payload as { visitId: string; result: string; notes: string | null; capture?: Parameters<typeof api.registerVisitResult>[3] };
+      await api.registerVisitResult(p.visitId, p.result, p.notes, p.capture);
       break;
     }
     case 'assignCase': {

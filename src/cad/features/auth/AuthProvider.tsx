@@ -134,7 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const organizacaoAtiva =
       papel === 'super_admin'
         ? true
-        : Boolean(perfilData.organization_id && organizacao?.status === 'active');
+        : Boolean(perfilData.organization_id && ['active', 'suspended'].includes(organizacao?.status ?? ''));
     const organizationId =
       perfilData.active && papel !== 'super_admin' && organizacaoAtiva
         ? perfilData.organization_id
@@ -217,7 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [carregarPerfil]);
 
   // Revalida o vínculo quando o app volta ao primeiro plano, recupera a rede e a cada minuto.
-  // Uma suspensão limpa o cache local e encerra a sessão neste navegador.
+  // Organizações suspensas continuam autenticadas em modo somente leitura.
   useEffect(() => {
     const userId = sessao?.user.id;
     if (modoDemo || !supabase || !userId) return;
@@ -271,7 +271,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .maybeSingle();
 
         if (!ativo || organizacaoError) return;
-        if (!organizacaoAtual || organizacaoAtual.status !== 'active') {
+        if (!organizacaoAtual || !['active', 'suspended'].includes(organizacaoAtual.status ?? '')) {
           await revogarAcessoLocal();
         }
       } catch {
@@ -343,14 +343,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const valor = useMemo<ContextoAuth>(() => {
     const role = perfil?.role ?? null;
+    const access = accessForRole(role, perfil?.active ?? false);
+    const organizationSuspended = perfil?.organization?.status === 'suspended';
     return {
       sessao,
       perfil,
       carregando,
       erroPerfil,
       role,
-      ...accessForRole(role, perfil?.active ?? false),
-      podeGerenciar: accessForRole(role, perfil?.active ?? false).canManage,
+      ...access,
+      canWrite: access.canWrite && !organizationSuspended,
+      canManage: access.canManage && !organizationSuspended,
+      podeGerenciar: access.canManage && !organizationSuspended,
       ehMaster: (perfil?.active ?? false) && role === 'super_admin' && perfil?.organization_id === null,
       entrar,
       sair,

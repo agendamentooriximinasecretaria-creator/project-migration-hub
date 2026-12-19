@@ -58,6 +58,11 @@ export interface Organization {
   status?: 'active' | 'suspended' | null;
   is_template?: boolean;
   logo_url?: string | null;
+  prefeitura_cnpj?: string | null;
+  social_assistance_fund_name?: string | null;
+  cadunico_total_families?: number | null;
+  cadunico_manager_name?: string | null;
+  social_assistance_secretary_name?: string | null;
   created_at: string;
 }
 
@@ -70,6 +75,7 @@ export interface Profile {
   active: boolean;
   created_at: string;
   updated_at: string;
+  monthly_visit_goal: number;
 }
 
 export interface UserRole {
@@ -93,6 +99,7 @@ export interface TeamMember {
   role_title: string | null;
   active: boolean;
   created_at: string;
+  monthly_visit_goal?: number | null;
 }
 
 export interface Citizen {
@@ -106,8 +113,16 @@ export interface Citizen {
   mobile: string | null;
   notes: string | null;
   active: boolean;
+  social_benefits: string[];
+  cadunico_last_updated_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface CitizenDependent {
+  id: string; organization_id: string; citizen_id: string; full_name: string; kinship: string;
+  cpf: string | null; nis: string | null; birth_date: string | null; is_pcd: boolean; is_pregnant: boolean;
+  created_at: string; updated_at: string;
 }
 
 export interface CitizenAddress {
@@ -230,6 +245,13 @@ export interface VisitResult {
   notes: string | null;
   created_by: string | null;
   created_by_name: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  accuracy?: number | null;
+  captured_at?: string | null;
+  signature_base64?: string | null;
+  signed_by_name?: string | null;
+  signed_by_cpf?: string | null;
   created_at: string;
 }
 
@@ -376,6 +398,8 @@ export interface CitizenFormValues {
   number: string;
   complement: string;
   neighborhood: string;
+  social_benefits?: string[] | undefined;
+  cadunico_last_updated_at?: string | undefined;
 }
 
 export interface ImportPreviewRow {

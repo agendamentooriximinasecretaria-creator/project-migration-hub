@@ -43,7 +43,8 @@ import {
   useVisits,
 } from '@/cad/features/hooks';
 import { RESULTS, RESULT_LABEL, VISIT_STATUS_LABEL, VISIT_STATUSES } from '@/cad/lib/constants';
-import { exportarOrdemVisitaPdf, exportarRoteiroVisitasExcel, exportarRoteiroVisitasPdf } from '@/cad/lib/export';
+import { exportarComprovanteVisitaPdf, exportarOrdemVisitaPdf, exportarRoteiroVisitasExcel, exportarRoteiroVisitasPdf } from '@/cad/lib/export';
+import { SignaturePad } from '@/cad/components/SignaturePad';
 import { cn, formatarCpf, formatarData, formatarDataHora, formatarTelefone, idade, hojeISO } from '@/cad/lib/utils';
 import type { Visit, VisitStatus } from '@/cad/lib/types';
 
@@ -79,6 +80,11 @@ export function VisitsPage() {
   const [resultado, setResultado] = useState('');
   const [detalhe, setDetalhe] = useState('');
   const [responsavel, setResponsavel] = useState('');
+  const [localizacao, setLocalizacao] = useState<{ latitude: number; longitude: number; accuracy: number; captured_at: string } | null>(null);
+  const [statusLocalizacao, setStatusLocalizacao] = useState<'aguardando' | 'capturada' | 'indisponivel'>('indisponivel');
+  const [assinatura, setAssinatura] = useState<string | null>(null);
+  const [assinanteNome, setAssinanteNome] = useState('');
+  const [assinanteCpf, setAssinanteCpf] = useState('');
   const [pagina, setPagina] = useState(1);
   const POR_PAGINA = 30;
 
@@ -102,6 +108,33 @@ export function VisitsPage() {
     [resultados],
   );
 
+  const abrirResultado = (visita: Visit) => {
+    setResultadoAberto(visita);
+    setResultado(visita.result_item?.result ?? '');
+    setDetalhe(visita.result_item?.notes ?? '');
+    setAssinatura(visita.result_item?.signature_base64 ?? null);
+    setAssinanteNome(visita.result_item?.signed_by_name ?? visita.case_item?.citizen?.full_name ?? '');
+    setAssinanteCpf(visita.result_item?.signed_by_cpf ?? formatarCpf(visita.case_item?.citizen?.cpf));
+  };
+
+  useEffect(() => {
+    if (!resultadoAberto) return;
+    let ativo = true;
+    setLocalizacao(null);
+    setStatusLocalizacao('aguardando');
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { setStatusLocalizacao('indisponivel'); return; }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (!ativo) return;
+        setLocalizacao({ latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy, captured_at: new Date(position.timestamp).toISOString() });
+        setStatusLocalizacao('capturada');
+      },
+      () => { if (ativo) setStatusLocalizacao('indisponivel'); },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
+    );
+    return () => { ativo = false; };
+  }, [resultadoAberto?.id]);
+
   const hoje = hojeISO();
   const todas = visitas ?? [];
   const meuEntrevistador = useMemo(
@@ -115,6 +148,34 @@ export function VisitsPage() {
       : todas.filter((v) => (v.case_item?.address?.neighborhood ?? '').trim().toLocaleLowerCase('pt-BR') === bairro.toLocaleLowerCase('pt-BR')),
     [todas, bairro],
   );
+  const rotasGoogleMaps = useMemo(() => {
+    if (!meuEntrevistador || dataInicio !== hoje || dataFim !== hoje) return [];
+    const visitasDeHoje = todas.filter((v) => v.interviewer_id === meuEntrevistador.id && v.scheduled_date === hoje && v.status !== 'cancelado');
+    const comEndereco = visitasDeHoje.flatMap((visita) => {
+      const endereco = visita.case_item?.address;
+      return endereco?.street && endereco.neighborhood ? [{ visita, endereco }] : [];
+    });
+    const grupos = new Map<string, typeof comEndereco>();
+    if (comEndereco.length > 9) {
+      comEndereco.forEach((item) => {
+        const bairroVisita = item.endereco.neighborhood ?? 'Sem bairro';
+        grupos.set(bairroVisita, [...(grupos.get(bairroVisita) ?? []), item]);
+      });
+    } else if (comEndereco.length) grupos.set('Rota de hoje', comEndereco);
+    const lotes = Array.from(grupos.entries()).flatMap(([bairroRota, itens]) => {
+      const partes: typeof comEndereco[] = [];
+      for (let i = 0; i < itens.length; i += 10) partes.push(itens.slice(i, i + 10));
+      return partes.map((itensParte, i) => {
+        const enderecos = itensParte.map(({ endereco }) => [endereco.street_type, endereco.street, endereco.number, endereco.neighborhood, endereco.city, endereco.state].filter(Boolean).join(', '));
+        const destino = enderecos[enderecos.length - 1];
+        if (!destino) return null;
+        const params = new URLSearchParams({ api: '1', origin: 'Current Location', destination: destino, travelmode: 'driving' });
+        if (enderecos.length > 1) params.set('waypoints', enderecos.slice(0, -1).join('|'));
+        return { label: `${bairroRota}${partes.length > 1 ? ` (${i + 1}/${partes.length})` : ''}`, url: `https://www.google.com/maps/dir/?${params.toString()}` };
+      });
+    }).filter((item): item is { label: string; url: string } => item !== null);
+    return lotes;
+  }, [todas, meuEntrevistador, dataInicio, dataFim, hoje]);
   const totalPaginas = Math.max(1, Math.ceil(visitasFiltradas.length / POR_PAGINA));
   const visiveis = visitasFiltradas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
 
@@ -189,6 +250,11 @@ export function VisitsPage() {
         descricao="Organize os roteiros de campo, localize endereços e registre o resultado das visitas."
         acoes={
           <>
+            {rotasGoogleMaps.map((rota) => (
+              <Button key={rota.label} size="sm" variant="outline" asChild>
+                <a href={rota.url} target="_blank" rel="noreferrer"><MapPin className="h-4 w-4" /> Rota Maps · {rota.label}</a>
+              </Button>
+            ))}
             <Button
               size="sm"
               variant="outline"
@@ -403,10 +469,12 @@ export function VisitsPage() {
                           <p className="text-xs text-muted-foreground">Realizada em {formatarDataHora(v.actual_date)}</p>
                         ) : null}
                         {v.result_item ? (
-                          <p className="mt-1 text-sm">
-                            Resultado: <strong>{RESULT_LABEL[v.result_item.result] ?? v.result_item.result}</strong>
-                            {v.result_item.notes ? ` — ${v.result_item.notes}` : ''}
-                          </p>
+                          <div className="mt-1 space-y-1 text-sm">
+                            <p>Resultado: <strong>{RESULT_LABEL[v.result_item.result] ?? v.result_item.result}</strong>{v.result_item.notes ? ` — ${v.result_item.notes}` : ''}</p>
+                            {v.result_item.latitude != null && v.result_item.longitude != null ? (
+                              <a className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 underline" href={`https://www.google.com/maps?q=${v.result_item.latitude},${v.result_item.longitude}`} target="_blank" rel="noreferrer">Ver local da visita no mapa</a>
+                            ) : null}
+                          </div>
                         ) : null}
                       </div>
                       <div className="flex flex-wrap gap-2 sm:justify-end">
@@ -431,12 +499,11 @@ export function VisitsPage() {
                           <Printer className="h-3.5 w-3.5" /> Ordem de visita
                         </Button>
                         {canWrite ? <>
+                          {v.result_item ? <Button size="sm" variant="outline" onClick={() => void exportarComprovanteVisitaPdf(v).catch(() => toast.error('Não foi possível gerar o comprovante.'))}><Printer className="h-3.5 w-3.5" /> Comprovante PDF</Button> : null}
                           {v.status !== 'realizado' && v.status !== 'cancelado' ? (
                             <>
                               <Button size="sm" onClick={() => {
-                                setResultadoAberto(v);
-                                setResultado(v.result_item?.result ?? '');
-                                setDetalhe(v.result_item?.notes ?? '');
+                                abrirResultado(v);
                               }}>
                                 <CheckCircle2 className="h-3.5 w-3.5" /> Concluir visita
                               </Button>
@@ -463,9 +530,7 @@ export function VisitsPage() {
                             </>
                           ) : (
                             <Button variant="outline" size="sm" onClick={() => {
-                              setResultadoAberto(v);
-                              setResultado(v.result_item?.result ?? '');
-                              setDetalhe(v.result_item?.notes ?? '');
+                              abrirResultado(v);
                             }}>
                               <ClipboardList className="h-3.5 w-3.5" /> Ver / corrigir resultado
                             </Button>
@@ -494,6 +559,9 @@ export function VisitsPage() {
             {resultadoAberto?.scheduled_time ? ` às ${resultadoAberto.scheduled_time}` : ''}
             {resultadoAberto?.case_item?.address ? ` · ${[resultadoAberto.case_item.address.street_type, resultadoAberto.case_item.address.street, resultadoAberto.case_item.address.number, resultadoAberto.case_item.address.neighborhood, resultadoAberto.case_item.address.complement].filter(Boolean).join(', ')}` : ''}
           </div>
+          <div className="rounded-lg border border-border px-3 py-2 text-xs" role="status">
+            {statusLocalizacao === 'aguardando' ? 'Tentando capturar a localização do dispositivo…' : statusLocalizacao === 'capturada' && localizacao ? `📍 Localização capturada (precisão: ±${Math.round(localizacao.accuracy)} m)` : 'Localização não disponível (não impede o registro).'}
+          </div>
           <div className="space-y-1.5">
             <Label>Resultado *</Label>
             <Select value={resultado} onValueChange={setResultado} options={opResultados} placeholder="Selecione…" />
@@ -502,6 +570,17 @@ export function VisitsPage() {
             <Label htmlFor="obs-resultado">Detalhe / observação</Label>
             <Textarea id="obs-resultado" value={detalhe} onChange={(e) => setDetalhe(e.target.value)} placeholder="Ex.: casa fechada, vizinho informou que viajou…" />
           </div>
+          <details className="rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-sm font-medium">Coletar assinatura do responsável (opcional)</summary>
+            <div className="mt-3 space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1"><Label htmlFor="assinante-nome">Nome de quem assinou</Label><Input id="assinante-nome" value={assinanteNome} maxLength={255} onChange={(event) => setAssinanteNome(event.target.value)} /></div>
+                <div className="space-y-1"><Label htmlFor="assinante-cpf">CPF de quem assinou</Label><Input id="assinante-cpf" value={assinanteCpf} maxLength={14} onChange={(event) => setAssinanteCpf(event.target.value)} /></div>
+              </div>
+              <SignaturePad onConfirm={setAssinatura} onClear={() => setAssinatura(null)} />
+              {assinatura ? <p className="text-xs font-medium text-emerald-700">Assinatura confirmada para este registro.</p> : null}
+            </div>
+          </details>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setResultadoAberto(null)}>Cancelar</Button>
             <Button
@@ -509,7 +588,16 @@ export function VisitsPage() {
               disabled={!resultado}
               onClick={async () => {
                 if (!resultadoAberto) return;
-                await registrar.mutateAsync({ visitId: resultadoAberto.id, result: resultado, notes: detalhe.trim() || null });
+                await registrar.mutateAsync({
+                  visitId: resultadoAberto.id, result: resultado, notes: detalhe.trim() || null,
+                  capture: {
+                    latitude: localizacao?.latitude ?? null, longitude: localizacao?.longitude ?? null,
+                    accuracy: localizacao?.accuracy ?? null, captured_at: localizacao?.captured_at ?? null,
+                    signature_base64: assinatura,
+                    signed_by_name: assinatura ? assinanteNome.trim() || resultadoAberto.case_item?.citizen?.full_name || null : null,
+                    signed_by_cpf: assinatura ? assinanteCpf.trim() || null : null,
+                  },
+                });
                 setResultadoAberto(null);
               }}
             >

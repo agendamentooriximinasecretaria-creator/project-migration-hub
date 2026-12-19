@@ -123,6 +123,8 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
   ) : navegacaoOperacional;
 
 
+  const organizacaoSuspensa = perfil?.organization?.status === 'suspended';
+
   return (
     <div className="min-h-dvh bg-background lg:flex">
       <aside className="hidden w-64 shrink-0 border-r border-border bg-card px-3 py-4 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
@@ -303,6 +305,11 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
           </DropdownMenu>
         </header>
 
+        {organizacaoSuspensa ? (
+          <div className="border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200" role="status">
+            <strong>Modo somente leitura.</strong> A instituição está suspensa. Você pode consultar os dados, mas gravações, cadastros e alterações estão bloqueados. Regularize a situação com a administração do CADvisita.
+          </div>
+        ) : null}
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
           {children ?? <Outlet />}
         </main>

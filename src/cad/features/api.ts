@@ -235,6 +235,8 @@ async function salvarCidadaoEpidEndereco(
         phone: values.phone || null,
         mobile: values.mobile || null,
         notes: 'notes' in values ? values.notes || null : null,
+        social_benefits: 'social_benefits' in values ? values.social_benefits ?? [] : [],
+        cadunico_last_updated_at: 'cadunico_last_updated_at' in values ? values.cadunico_last_updated_at || null : null,
       })
       .select('id')
       .single();
@@ -251,6 +253,8 @@ async function salvarCidadaoEpidEndereco(
         phone: values.phone || null,
         mobile: values.mobile || null,
         ...('notes' in values ? { notes: values.notes || null } : {}),
+        ...('social_benefits' in values ? { social_benefits: values.social_benefits ?? [] } : {}),
+        ...('cadunico_last_updated_at' in values ? { cadunico_last_updated_at: values.cadunico_last_updated_at || null } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq('id', citizenId);
@@ -503,17 +507,20 @@ export async function getCitizen360(id: string) {
   const { data: casosData } = await sb.from('service_cases').select(JOIN_CASE).eq('citizen_id', id).order('appointment_date', { ascending: false });
   const casos = await anexarEnderecos((casosData ?? []) as unknown as ServiceCase[]);
   const caseIds = casos.map((c) => c.id);
-  const [apptRes, visitRes, eventRes] = await Promise.all([
+  const [apptRes, visitRes, eventRes, dependentRes] = await Promise.all([
     caseIds.length ? sb.from('appointments').select('*').in('case_id', caseIds).order('scheduled_date', { ascending: false }) : Promise.resolve({ data: [] as Appointment[] }),
-    caseIds.length ? sb.from('visits').select('*').in('case_id', caseIds).order('scheduled_date', { ascending: false }) : Promise.resolve({ data: [] as Visit[] }),
+    caseIds.length ? sb.from('visits').select('*, result_item:visit_results(id, result, notes, latitude, longitude, accuracy, captured_at, signature_base64, signed_by_name, signed_by_cpf, created_at)').in('case_id', caseIds).order('scheduled_date', { ascending: false }) : Promise.resolve({ data: [] as Visit[] }),
     caseIds.length ? sb.from('case_events').select('*').in('case_id', caseIds).order('created_at', { ascending: false }) : Promise.resolve({ data: [] as CaseEvent[] }),
+    sb.from('citizen_dependents').select('*').eq('citizen_id', id).order('full_name'),
   ]);
+  if (dependentRes.error) throw new Error(dependentRes.error.message);
   return {
     citizen,
     addresses: (enderecos ?? []) as CitizenAddress[],
     cases: casos,
     appointments: (apptRes.data ?? []) as Appointment[],
     visits: (visitRes.data ?? []) as Visit[],
+    dependents: (dependentRes.data ?? []) as import('@/cad/lib/types').CitizenDependent[],
     events: (eventRes.data ?? []) as CaseEvent[],
   };
 }
@@ -538,9 +545,44 @@ export async function updateCitizen(id: string, values: CitizenFormValues): Prom
 
 export async function listTeam(): Promise<TeamMember[]> {
   if (modoDemo) return demo.demoListTeam();
-  const { data, error } = await exigirSupabase().from('team_members').select('*').order('full_name');
+  const sb = exigirSupabase();
+  const { data, error } = await sb.from('team_members').select('*').order('full_name');
   if (error) throw new Error(error.message);
-  return (data ?? []) as TeamMember[];
+  const members = (data ?? []) as TeamMember[];
+  const profileIds = Array.from(new Set(members.flatMap((member) => member.profile_id ? [member.profile_id] : [])));
+  if (!profileIds.length) return members;
+  const { data: profiles, error: profilesError } = await sb.from('profiles').select('id, monthly_visit_goal').in('id', profileIds);
+  if (profilesError) throw new Error(profilesError.message);
+  const goals = new Map((profiles ?? []).map((profile) => [profile.id, profile.monthly_visit_goal]));
+  return members.map((member) => ({ ...member, monthly_visit_goal: member.profile_id ? goals.get(member.profile_id) ?? 60 : null }));
+}
+
+export async function updateMonthlyVisitGoal(profileId: string, goal: number): Promise<void> {
+  if (!Number.isInteger(goal) || goal < 0 || goal > 10000) throw new Error('A meta deve estar entre 0 e 10.000 visitas.');
+  const { error } = await exigirSupabase().from('profiles').update({ monthly_visit_goal: goal }).eq('id', profileId);
+  if (error) throw new Error(error.message);
+}
+
+export async function saveCitizenDependent(
+  citizenId: string,
+  values: Pick<import('@/cad/lib/types').CitizenDependent, 'full_name' | 'kinship' | 'cpf' | 'nis' | 'birth_date' | 'is_pcd' | 'is_pregnant'>,
+  dependentId?: string,
+): Promise<void> {
+  if (modoDemo) throw new Error('A composição familiar requer conexão com o município.');
+  const sb = exigirSupabase();
+  const organizationId = await orgId();
+  const payload = { ...values, citizen_id: citizenId, organization_id: organizationId, updated_at: new Date().toISOString() };
+  const query = dependentId
+    ? sb.from('citizen_dependents').update(payload).eq('id', dependentId).eq('citizen_id', citizenId)
+    : sb.from('citizen_dependents').insert(payload);
+  const { error } = await query;
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteCitizenDependent(dependentId: string): Promise<void> {
+  if (modoDemo) throw new Error('A composição familiar requer conexão com o município.');
+  const { error } = await exigirSupabase().from('citizen_dependents').delete().eq('id', dependentId);
+  if (error) throw new Error(error.message);
 }
 
 export async function createTeamMember(dados: { full_name: string; role_title?: string  | undefined}): Promise<TeamMember> {
@@ -667,7 +709,7 @@ export async function updateAppointment(id: string, dados: Partial<Pick<Appointm
 /* --------------------------------------------------------------- visitas --- */
 
 const JOIN_VISIT =
-  '*, case_item:service_cases!visits_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, phone, mobile, birth_date)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, created_at)';
+  '*, case_item:service_cases!visits_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, phone, mobile, birth_date)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, latitude, longitude, accuracy, captured_at, signature_base64, signed_by_name, signed_by_cpf, created_at)';
 
 export async function listVisits(filters: {
   status?: VisitStatus | 'todos' | undefined;
@@ -731,10 +773,15 @@ export async function updateVisit(id: string, dados: Partial<Pick<Visit, 'status
   if (dados.status) await sb.from('service_cases').update({ visit_status: dados.status }).eq('id', data.case_id);
 }
 
-export async function registerVisitResult(visitId: string, result: string, notes: string | null): Promise<VisitResult> {
+export async function registerVisitResult(
+  visitId: string,
+  result: string,
+  notes: string | null,
+  capture?: Partial<Pick<VisitResult, 'latitude' | 'longitude' | 'accuracy' | 'captured_at' | 'signature_base64' | 'signed_by_name' | 'signed_by_cpf'>>,
+): Promise<VisitResult> {
   if (modoDemo) return demo.demoRegisterVisitResult(visitId, result, notes);
   const sb = exigirSupabase();
-  const { data, error } = await sb.from('visit_results').insert({ visit_id: visitId, result, notes }).select('*').single();
+  const { data, error } = await sb.from('visit_results').insert({ visit_id: visitId, result, notes, ...(capture ?? {}) }).select('*').single();
   if (error) throw new Error(error.message);
   await sb.from('visits').update({ status: 'realizado', actual_date: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', visitId);
   return data as VisitResult;
@@ -1011,7 +1058,7 @@ export async function getOrganization(): Promise<Organization> {
   if (modoDemo) return demo.demoGetOrganization();
   const sb = exigirSupabase();
   const organizationId = await orgId();
-  const { data, error } = await sb.from('organizations').select('id, name, acronym, city, state, slug, status, is_template, created_at').eq('id', organizationId).single();
+  const { data, error } = await sb.from('organizations').select('id, name, acronym, city, state, slug, status, is_template, logo_url, prefeitura_cnpj, social_assistance_fund_name, cadunico_total_families, cadunico_manager_name, social_assistance_secretary_name, created_at').eq('id', organizationId).single();
   if (error) throw new Error(error.message);
   return data as Organization;
 }

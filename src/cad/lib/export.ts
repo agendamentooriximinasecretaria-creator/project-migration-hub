@@ -407,3 +407,45 @@ export async function exportarOrdemVisitaPdf(
   doc.text('Emitido em ' + new Date().toLocaleString('pt-BR'), 12, 286);
   doc.save('ordem-visita-' + nomeArquivoSeguro(visita.case_item?.protocol || visita.id) + '.pdf');
 }
+
+export async function exportarComprovanteVisitaPdf(visita: Visit): Promise<void> {
+  const resultado = visita.result_item;
+  if (!resultado) throw new Error('Esta visita ainda não possui resultado registrado.');
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const nome = visita.case_item?.citizen?.full_name ?? 'Cidadão';
+  const protocolo = visita.case_item?.protocol ?? 'Não informado';
+  const dataHora = resultado.created_at ? new Date(resultado.created_at).toLocaleString('pt-BR') : 'Não informada';
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+  doc.text('COMPROVANTE DE VISITA DOMICILIAR', 14, 18);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+  doc.text('Emitido pelo CADvisita.app', 14, 26);
+  autoTable(doc, {
+    startY: 34, theme: 'grid', head: [['Identificação', 'Registro']],
+    body: [
+      ['Cidadão / responsável familiar', nome], ['Protocolo', protocolo],
+      ['Resultado', RESULT_LABEL[resultado.result] ?? resultado.result],
+      ['Data e hora do registro', dataHora], ['Observações', resultado.notes ?? '—'],
+      ['Entrevistador(a)', visita.member?.full_name ?? '—'],
+    ],
+    styles: { fontSize: 9, cellPadding: 3 }, headStyles: { fillColor: [19, 81, 180] },
+    columnStyles: { 0: { cellWidth: 55, fontStyle: 'bold' } },
+  });
+  const fimTabela = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 95;
+  let y = fimTabela + 16;
+  if (resultado.signature_base64) {
+    doc.setFont('helvetica', 'bold'); doc.text('Assinatura do cidadão / responsável', 14, y); y += 5;
+    try { doc.addImage(resultado.signature_base64, 'PNG', 14, y, 80, 24); y += 29; }
+    catch { doc.setFont('helvetica', 'normal'); doc.text('Assinatura registrada; não foi possível renderizar a imagem.', 14, y + 4); y += 10; }
+    doc.setFont('helvetica', 'normal');
+    doc.text('Nome: ' + (resultado.signed_by_name ?? nome), 14, y + 2);
+    doc.text('CPF: ' + (resultado.signed_by_cpf ?? 'Não informado'), 14, y + 8);
+  } else {
+    doc.setFont('helvetica', 'normal'); doc.text('Assinatura do cidadão: não coletada.', 14, y);
+  }
+  if (resultado.latitude != null && resultado.longitude != null) {
+    doc.text('Coordenadas GPS: ' + resultado.latitude.toFixed(6) + ', ' + resultado.longitude.toFixed(6), 14, 278);
+  }
+  doc.setFontSize(8); doc.setTextColor(110);
+  doc.text('Este comprovante reproduz os dados registrados no sistema municipal.', 14, 288);
+  doc.save('comprovante-visita-' + nomeArquivoSeguro(protocolo) + '.pdf');
+}

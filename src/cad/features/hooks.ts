@@ -211,6 +211,22 @@ export function useCreateCitizen() {
   });
 }
 
+export function useSaveCitizenDependent() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: (input: { citizenId: string; values: Pick<import('@/cad/lib/types').CitizenDependent, 'full_name' | 'kinship' | 'cpf' | 'nis' | 'birth_date' | 'is_pcd' | 'is_pregnant'>; dependentId?: string }) => api.saveCitizenDependent(input.citizenId, input.values, input.dependentId),
+    onSuccess: () => { toast.success('Membro da família salvo.'); invalidar(); }, onError: erroToast,
+  });
+}
+export function useDeleteCitizenDependent() {
+  const invalidar = useInvalidar();
+  return useMutation({ mutationFn: api.deleteCitizenDependent, onSuccess: () => { toast.success('Membro removido.'); invalidar(); }, onError: erroToast });
+}
+export function useUpdateMonthlyVisitGoal() {
+  const invalidar = useInvalidar();
+  return useMutation({ mutationFn: (input: { profileId: string; goal: number }) => api.updateMonthlyVisitGoal(input.profileId, input.goal), onSuccess: () => { toast.success('Meta mensal atualizada.'); invalidar(); }, onError: erroToast });
+}
+
 export function useUpdateCitizen() {
   const invalidar = useInvalidar();
   return useMutation({
@@ -389,11 +405,11 @@ export function useUpdateVisit() {
 export function useRegisterVisitResult() {
   const invalidar = useInvalidar();
   return useMutation({
-    mutationFn: ({ visitId, result, notes }: { visitId: string; result: string; notes: string | null }) =>
+    mutationFn: ({ visitId, result, notes, capture }: { visitId: string; result: string; notes: string | null; capture?: Parameters<typeof api.registerVisitResult>[3] }) =>
       executarOffline(
         'registerVisitResult',
-        { visitId, result, notes },
-        () => api.registerVisitResult(visitId, result, notes),
+        { visitId, result, notes, capture },
+        () => api.registerVisitResult(visitId, result, notes, capture),
         () => resultadoPendente(),
       ),
     onSuccess: (resultado) => {
