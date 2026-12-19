@@ -27,7 +27,7 @@ describe('bloqueio de sessão por município', () => {
 
 describe('proteção do logout com operações offline', () => {
   it('prossegue sem confirmação quando a fila está vazia', async () => {
-    const confirmar = vi.fn(() => false);
+    const confirmar = vi.fn((_mensagem: string) => false);
     const executarLogout = vi.fn().mockResolvedValue(undefined);
 
     const resultado = await executarLogoutComConfirmacao(0, confirmar, executarLogout);
@@ -38,7 +38,7 @@ describe('proteção do logout com operações offline', () => {
   });
 
   it('informa a quantidade e prossegue quando o usuário confirma', async () => {
-    const confirmar = vi.fn(() => true);
+    const confirmar = vi.fn((_mensagem: string) => true);
     const executarLogout = vi.fn().mockResolvedValue(undefined);
 
     const resultado = await executarLogoutComConfirmacao(3, confirmar, executarLogout);
