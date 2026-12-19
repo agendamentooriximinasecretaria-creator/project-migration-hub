@@ -34,4 +34,18 @@ describe('landing page comercial do CADvisita.app', () => {
     render(<LandingPage />);
     expect(screen.getByText(/não representa fórmula oficial do IGD-M/i)).toBeInTheDocument();
   });
+
+  it('direciona todos os contatos comerciais ao WhatsApp informado', () => {
+    render(<LandingPage />);
+    const contatos = screen.getAllByRole('link', {
+      name: /abrir conversa com o whatsapp comercial do cadvisita\.app/i,
+    });
+    expect(contatos.length).toBeGreaterThan(1);
+    contatos.forEach(link => {
+      expect(link).toHaveAttribute('href', expect.stringMatching(/^https:\/\/wa\.me\/559384238790\?text=/));
+      expect(link).toHaveAttribute('target', '_blank');
+    });
+    expect(screen.getByText(/whatsapp comercial do cadvisita\.app: \+55 \(93\) 98423-8790/i)).toBeInTheDocument();
+  });
+
 });

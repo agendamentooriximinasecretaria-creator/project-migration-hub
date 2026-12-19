@@ -6,7 +6,8 @@ import {
 } from 'lucide-react';
 
 const WHATSAPP_MESSAGE = 'Olá! Gostaria de conhecer o CADvisita.app e receber uma apresentação para o meu município.';
-const WHATSAPP_URL = 'https://wa.me/?text=' + encodeURIComponent(WHATSAPP_MESSAGE);
+const WHATSAPP_PHONE = '559384238790';
+const WHATSAPP_URL = 'https://wa.me/' + WHATSAPP_PHONE + '?text=' + encodeURIComponent(WHATSAPP_MESSAGE);
 
 const navigation = [
   { href: '#recursos', label: 'Recursos' },
@@ -33,7 +34,7 @@ function BrandMark() {
 function WhatsAppLink({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className={className}
-      aria-label="Abrir WhatsApp com mensagem para solicitar contato comercial">
+      aria-label="Abrir conversa com o WhatsApp comercial do CADvisita.app">
       {children}
     </a>
   );
@@ -371,7 +372,7 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
               <div className="max-w-3xl"><span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/85 backdrop-blur"><BadgeCheck className="h-3.5 w-3.5" />Apresentação para gestores municipais</span><h2 className="mt-5 text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl">Leve a gestão social do seu município para a era digital.</h2><p className="mt-4 max-w-2xl text-sm leading-7 text-white/75 sm:text-base">Solicite uma demonstração de aproximadamente 20 minutos e conheça os fluxos de campo, cadastro, relatórios e administração da plataforma.</p></div>
               <div className="flex flex-col gap-3 sm:min-w-64"><WhatsAppLink className="inline-flex min-h-13 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-extrabold text-brand-900 shadow-card transition duration-200 hover:-translate-y-0.5 hover:bg-brand-50">Solicitar apresentação e valores <ArrowUpRight className="h-4 w-4" /></WhatsAppLink><a href="/login" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/15">Acesso de município conveniado <ArrowRight className="h-4 w-4" /></a></div>
             </div>
-            <p className="relative mt-7 text-[10px] leading-5 text-white/60">O WhatsApp será aberto com uma mensagem pronta; selecione o contato comercial do CADvisita. O número oficial de vendas ainda precisa ser configurado no ambiente do site.</p>
+            <p className="relative mt-7 text-[10px] leading-5 text-white/60">Ao continuar, você será direcionado diretamente ao WhatsApp comercial do CADvisita.app: +55 (93) 98423-8790.</p>
           </div>
         </section>
       </main>
