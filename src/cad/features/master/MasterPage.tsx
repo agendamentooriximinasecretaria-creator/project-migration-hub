@@ -28,6 +28,12 @@ type OrganizationAdminForm = { organization_id: string; organization_name: strin
 type ExemptionConfirmation = {
   action: 'grant' | 'restore';
   organization: OrganizationEditForm;
+  plan_id: string | null;
+  plan_name: string;
+  monthly_fee: number;
+  billing_cycle: BillingCycle;
+  due_day: number;
+  max_users: number;
 };
 
 type OrganizationForm = {
@@ -67,6 +73,15 @@ const CICLOS_COBRANCA = [
 const TIPOS_ORGANIZACAO = [
   { value: 'public', label: 'Órgão público / Prefeitura' },
   { value: 'private', label: 'Empresa / Organização privada' },
+];
+
+const FILTROS_COMERCIAIS: { value: MasterCommercialFilter; label: string }[] = [
+  { value: 'all', label: 'Todas as organizações' },
+  { value: 'paying-current', label: '🟢 Pagantes em dia' },
+  { value: 'exempt', label: '🛡️ Isentas / Parcerias' },
+  { value: 'due-soon', label: '🟡 Vencimento próximo · 7 dias' },
+  { value: 'overdue', label: '🔴 Em atraso financeiro' },
+  { value: 'suspended', label: '⏸️ Suspensas manualmente' },
 ];
 
 function normalizarTipoOrganizacao(value: string | null | undefined): OrganizationType {
@@ -271,6 +286,90 @@ export function MasterPage() {
     setForm((atual) => ({ ...atual, [campo]: valor }));
   }
 
+  function abrirConfirmacaoIsencao(
+    item: (typeof itens)[number],
+    action: ExemptionConfirmation['action'],
+  ) {
+    const organization: OrganizationEditForm = {
+      id: item.id,
+      name: item.name,
+      organization_type: normalizarTipoOrganizacao(item.organization_type),
+      plan_id: item.plan_id ?? null,
+      plan_name: item.plan_name ?? 'Padrão Municipal',
+      monthly_fee: Number(item.monthly_fee ?? 0),
+      billing_cycle: normalizarCiclo(item.billing_cycle),
+      due_day: Number(item.due_day ?? 10),
+      max_users: Number(item.max_users ?? 20),
+      contract_notes: item.contract_notes ?? '',
+      acronym: item.acronym ?? '',
+      city: item.city ?? '',
+      state: item.state ?? '',
+    };
+
+    if (action === 'grant') {
+      setConfirmacaoIsencao({
+        action,
+        organization,
+        plan_id: organization.plan_id,
+        plan_name: organization.plan_name,
+        monthly_fee: 0,
+        billing_cycle: 'exempt',
+        due_day: 1,
+        max_users: organization.max_users,
+      });
+      return;
+    }
+
+    const priorPlan = (planCatalog.data ?? []).find((plan) =>
+      plan.id === organization.plan_id
+      && plan.organization_type === organization.organization_type
+      && (plan.is_active || plan.id === organization.plan_id)
+      && plan.billing_cycle !== 'exempt'
+      && Number(plan.monthly_fee) > 0,
+    );
+    const restored = priorPlan ? camposDoPlano(priorPlan) : {
+      plan_id: null,
+      plan_name: 'Personalizado',
+      monthly_fee: 0,
+      billing_cycle: 'monthly' as const,
+      due_day: 10,
+      max_users: organization.max_users,
+    };
+    setConfirmacaoIsencao({ action, organization, ...restored });
+  }
+
+  function confirmarAlteracaoIsencao() {
+    if (!confirmacaoIsencao) return;
+    if (confirmacaoIsencao.action === 'grant') {
+      editMutation.mutate({
+        ...confirmacaoIsencao.organization,
+        plan_id: confirmacaoIsencao.plan_id,
+        plan_name: confirmacaoIsencao.plan_name,
+        monthly_fee: 0,
+        billing_cycle: 'exempt',
+        due_day: 1,
+        max_users: confirmacaoIsencao.max_users,
+      });
+      return;
+    }
+    if (
+      confirmacaoIsencao.monthly_fee <= 0
+      || confirmacaoIsencao.billing_cycle === 'exempt'
+      || confirmacaoIsencao.plan_name.trim().length < 2
+    ) {
+      return;
+    }
+    editMutation.mutate({
+      ...confirmacaoIsencao.organization,
+      plan_id: confirmacaoIsencao.plan_id,
+      plan_name: confirmacaoIsencao.plan_name,
+      monthly_fee: confirmacaoIsencao.monthly_fee,
+      billing_cycle: confirmacaoIsencao.billing_cycle,
+      due_day: confirmacaoIsencao.due_day,
+      max_users: confirmacaoIsencao.max_users,
+    });
+  }
+
   return (
     <>
       <PageHeader
@@ -286,9 +385,38 @@ export function MasterPage() {
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Empresas privadas</p><p className="text-2xl font-semibold">{privadas}</p></CardContent></Card>
       </div>
 
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-7">
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">MRR contratado</p><p className="text-2xl font-semibold">{metrics.isLoading || organizations.isLoading ? '—' : formatarMoeda(receitaMensalRecorrente)}</p><p className="text-xs text-muted-foreground">Mensalidades + anuidades rateadas</p></CardContent></Card>
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Licenças contratadas</p><p className="text-2xl font-semibold">{metrics.isLoading || organizations.isLoading ? '—' : `${numero(totalOperadoresAtivos)} / ${numero(totalLicencasContratadas)}`}</p><p className="text-xs text-muted-foreground">Operadores ativos / teto contratado</p></CardContent></Card>
+      <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">MRR · Receita recorrente mensal</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{metrics.isLoading || organizations.isLoading ? '—' : formatarMoeda(metricasComerciais.mrr)}</p>
+            <p className="text-xs text-muted-foreground">Somente contratos mensais ativos; anuidades fora do MRR.</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">ARR · Receita anual estimada</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{metrics.isLoading || organizations.isLoading ? '—' : formatarMoeda(metricasComerciais.arr)}</p>
+            <p className="text-xs text-muted-foreground">MRR × 12 + valores dos contratos anuais ativos.</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">Pagantes vs. isentos</p>
+            <p className="mt-1 text-xl font-semibold">{metrics.isLoading || organizations.isLoading ? '—' : `${numero(metricasComerciais.payingOrganizations)} pagantes`}</p>
+            <p className="text-xs text-emerald-700 dark:text-emerald-300">{metrics.isLoading || organizations.isLoading ? '—' : `${numero(metricasComerciais.exemptOrganizations)} isentos / parcerias`}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">Capacidade de operadores</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{metrics.isLoading || organizations.isLoading ? '—' : `${numero(metricasComerciais.activeOperators)} / ${numero(metricasComerciais.contractedOperators)}`}</p>
+            <p className="text-xs text-muted-foreground">Ativos / contratados em organizações ativas.</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Usuários cadastrados</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('users'))}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Usuários ativos</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('active_users'))}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Cidadãos cadastrados</p><p className="text-2xl font-semibold">{metrics.isLoading ? '—' : numero(totalizar('citizens'))}</p></CardContent></Card>
