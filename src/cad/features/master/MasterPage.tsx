@@ -235,7 +235,6 @@ export function MasterPage() {
   });
 
   const todosRegistros = organizations.data ?? [];
-  const modelos = todosRegistros.filter((item) => item.is_template);
   const itens = todosRegistros.filter((item) => !item.is_template);
   const publicas = itens.filter((item) => normalizarTipoOrganizacao(item.organization_type) === 'public').length;
   const privadas = itens.filter((item) => normalizarTipoOrganizacao(item.organization_type) === 'private').length;
@@ -816,21 +815,6 @@ export function MasterPage() {
             {!organizations.isLoading && !organizations.isError && itensFiltrados.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma organização corresponde aos filtros. Ajuste a busca ou cadastre um novo cliente.</p>
             ) : null}
-            {modelos.length > 0 ? (
-              <div className="mb-3 rounded-xl border border-dashed border-border bg-muted/40 p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge className="bg-sky-50 text-sky-800 ring-sky-200">Modelo de referência</Badge>
-                  <span className="text-sm font-medium">Base de catálogos do CADvisita</span>
-                </div>
-                {modelos.map((modelo) => (
-                  <div key={modelo.id} className="mt-2 text-xs text-muted-foreground">
-                    <p className="font-medium text-foreground">{modelo.name}</p>
-                    <p>{modelo.acronym || 'Sem sigla'} · {modelo.city || 'Município não informado'}{modelo.state ? ` / ${modelo.state}` : ''} · ${modelo.slug}</p>
-                    <p>Esta base serve para copiar catálogos ao criar novas prefeituras. Ela não recebe administradores, cidadãos ou atendimentos operacionais.</p>
-                  </div>
-                ))}
-              </div>
-            ) : null}
             {itens.length > 0 ? (
               <div className="divide-y divide-border">
                 {itensFiltrados.map((item) => (
@@ -974,7 +958,7 @@ export function MasterPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><Plus className="h-4 w-4" /> Nova organização</CardTitle>
-            <p className="text-sm text-muted-foreground">Cadastre uma organização pública ou privada e seu primeiro administrador. A base exibida como modelo serve apenas como referência e não é um cliente operacional.</p>
+            <p className="text-sm text-muted-foreground">Cadastre uma organização pública ou privada e seu primeiro administrador.</p>
           </CardHeader>
           <CardContent>
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (passoCadastro < 3) { setPassoCadastro((step) => (step === 1 ? 2 : 3)); return; } setNotice(''); createMutation.mutate(form); }}>
