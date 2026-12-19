@@ -1,7 +1,7 @@
 import { Badge } from '@/cad/components/ui';
 import { cadUnicoDueDate, cadUnicoValidityStatus } from '@/cad/lib/cadunico-validity';
 function formatarDataISO(value: string | null) { if (!value) return 'não informada'; const [y,m,d]=value.slice(0,10).split('-'); return y&&m&&d ? d+'/'+m+'/'+y : 'não informada'; }
-export function CadUnicoValidityBadge({ lastUpdatedAt }: { lastUpdatedAt?: string | null }) {
+export function CadUnicoValidityBadge({ lastUpdatedAt }: { lastUpdatedAt?: string | null | undefined }) {
  const status=cadUnicoValidityStatus(lastUpdatedAt), dueDate=cadUnicoDueDate(lastUpdatedAt);
  const config={
   unknown:{label:'Sem data confirmada',className:'bg-amber-50 text-amber-800 ring-amber-200'},

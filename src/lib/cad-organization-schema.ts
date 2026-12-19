@@ -25,7 +25,7 @@ export const cadOrganizationSchema = z.object({
   due_day: z.coerce.number().int().min(1).max(31).default(10),
   max_users: z.coerce.number().int().min(1).max(1_000_000).default(10),
   contract_notes: z.string().trim().max(4000).nullable().optional(),
-  seed_default_neighborhoods: z.boolean().optional().default(true),
+  seed_default_neighborhoods: z.boolean().optional(),
   admin_full_name: z.string().trim().min(3).max(160),
   admin_email: z.email().trim().toLowerCase(),
   admin_password: z.string().min(12).max(128),

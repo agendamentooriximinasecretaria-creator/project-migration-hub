@@ -74,18 +74,21 @@ export async function criarArquivoZip(files: ZipFileInput[], timestamp = new Dat
   write16(endView, 8, prepared.length); write16(endView, 10, prepared.length);
   write32(endView, 12, centralSize); write32(endView, 16, offset); write16(endView, 20, 0);
   if (offset + centralSize + end.length > 0xffffffff) throw new Error('O backup excedeu 4 GB.');
-  return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
+  const blobParts: BlobPart[] = [...localParts, ...centralParts, end].map((part) => part.slice().buffer as ArrayBuffer);
+  return new Blob(blobParts, { type: 'application/zip' });
 }
 
 export async function criarBackupMunicipalZip(backup: Record<string, unknown>, jsonFilename: string): Promise<{ filename: string; blob: Blob }> {
-  const data = (backup.data && typeof backup.data === 'object' ? backup.data : {}) as Record<string, unknown>;
-  const organization = (backup.organization && typeof backup.organization === 'object' ? backup.organization : {}) as Record<string, unknown>;
+  const dataValue = backup['data'];
+  const organizationValue = backup['organization'];
+  const data = (dataValue && typeof dataValue === 'object' ? dataValue : {}) as Record<string, unknown>;
+  const organization = (organizationValue && typeof organizationValue === 'object' ? organizationValue : {}) as Record<string, unknown>;
   const rows = (key: string) => Array.isArray(data[key]) ? data[key] : [];
   const json = (value: unknown) => JSON.stringify(value ?? [], null, 2);
   const manifest = {
     format: 'CADvisita.app municipal backup',
-    schema_version: backup.schema_version ?? 1,
-    generated_at: backup.generated_at ?? new Date().toISOString(),
+    schema_version: backup['schema_version'] ?? 1,
+    generated_at: backup['generated_at'] ?? new Date().toISOString(),
     organization,
     files: ['data/citizens/citizens.json', 'data/citizens/addresses.json', 'data/citizens/dependents.json', 'data/cases/service_cases.json', 'data/visits/appointments.json', 'data/visits/visits.json', 'data/visits/visit_results.json', 'data/audit/audit_logs.json'],
     record_counts: {

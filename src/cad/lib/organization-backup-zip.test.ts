@@ -34,7 +34,7 @@ describe('backup municipal ZIP', () => {
       { path: 'data/cidadãos/citizens.json', contents: '[]' },
     ]);
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const signature = (at: number) => (bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | bytes[at + 3] << 24) >>> 0;
+    const signature = (at: number) => (bytes[at]! | bytes[at + 1]! << 8 | bytes[at + 2]! << 16 | bytes[at + 3]! << 24) >>> 0;
     expect(signature(0)).toBe(0x04034b50);
     expect(signature(bytes.length - 22)).toBe(0x06054b50);
     const entries = lerEntradasZip(bytes);
