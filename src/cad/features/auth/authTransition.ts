@@ -15,9 +15,11 @@ export function analisarEventoAuth(
   const identidadeAlterada = userIdAnterior !== novoUserId;
   const logoutExplicito = evento === 'SIGNED_OUT';
   const bootInicial = !bootResolvido;
-  const mostrarCarregamento = bootInicial || logoutExplicito || (identidadeAlterada && novoUserId !== null);
+  const mostrarCarregamento =
+    !logoutExplicito && (bootInicial || (identidadeAlterada && novoUserId !== null));
   const revalidarPerfil =
-    bootInicial || logoutExplicito || identidadeAlterada || evento === 'SIGNED_IN' || evento === 'USER_UPDATED';
+    !logoutExplicito &&
+    (bootInicial || identidadeAlterada || evento === 'SIGNED_IN' || evento === 'USER_UPDATED');
 
   return {
     limparCache: logoutExplicito || identidadeAlterada,
