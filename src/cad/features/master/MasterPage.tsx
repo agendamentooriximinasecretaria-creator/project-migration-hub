@@ -527,8 +527,16 @@ export function MasterPage() {
                 </div>
               </div>
               <div className="mt-3 space-y-1">
-                <Label htmlFor="edit-contract-notes">Observações contratuais</Label>
-                <Textarea id="edit-contract-notes" value={edicao.contract_notes} onChange={(event) => setEdicao((old) => old ? { ...old, contract_notes: event.target.value } : old)} rows={3} maxLength={4000} />
+                <Label htmlFor="edit-contract-notes">Anotações Confidenciais do Master</Label>
+                <Textarea
+                  id="edit-contract-notes"
+                  value={edicao.contract_notes}
+                  onChange={(event) => setEdicao((old) => old ? { ...old, contract_notes: event.target.value } : old)}
+                  rows={4}
+                  maxLength={4000}
+                  placeholder="Ex.: Acordado com Secretário João isenção até março/2027; contato financeiro: (93) 99999-9999."
+                />
+                <p className="text-xs text-amber-800 dark:text-amber-300">Visível somente para o Master Global. Ninguém do município tem acesso a este campo.</p>
               </div>
             </div>
             {editMutation.isError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{editMutation.error instanceof Error ? editMutation.error.message : 'Não foi possível atualizar a organização.'}</p> : null}
@@ -614,8 +622,150 @@ export function MasterPage() {
         </div>
       </Modal>
 
+      <Modal
+        open={confirmacaoIsencao !== null}
+        onOpenChange={(open) => {
+          if (!open && !editMutation.isPending) setConfirmacaoIsencao(null);
+        }}
+        title={confirmacaoIsencao?.action === 'grant' ? 'Conceder Isenção Institucional' : 'Retornar para Faturamento Comercial'}
+        description={confirmacaoIsencao?.action === 'grant'
+          ? 'O contrato ficará com valor R$ 0,00 e ciclo isento. A organização deixa de receber avisos de vencimento e permanece com o status operacional atual.'
+          : 'Selecione um plano comercial ativo ou informe condições personalizadas. A cobrança só será restaurada com valor positivo.'}
+      >
+        {confirmacaoIsencao ? (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-border bg-muted/50 p-3">
+              <p className="font-semibold">{confirmacaoIsencao.organization.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {confirmacaoIsencao.action === 'grant'
+                  ? 'A isenção não altera o status ativo/suspenso nem o limite de operadores.'
+                  : 'A reativação comercial não reativa uma organização suspensa manualmente.'}
+              </p>
+            </div>
+            {confirmacaoIsencao.action === 'restore' ? (
+              <>
+                <div className="space-y-1">
+                  <Label>Plano comercial</Label>
+                  <Select
+                    value={confirmacaoIsencao.plan_id ?? '__custom__'}
+                    onValueChange={(value) => {
+                      if (value === '__custom__') {
+                        setConfirmacaoIsencao((old) => old ? {
+                          ...old,
+                          plan_id: null,
+                          plan_name: old.plan_name === 'Personalizado' ? old.plan_name : 'Personalizado',
+                        } : old);
+                        return;
+                      }
+                      const selectedPlan = (planCatalog.data ?? []).find((plan) =>
+                        plan.id === value
+                        && plan.organization_type === confirmacaoIsencao.organization.organization_type
+                        && plan.billing_cycle !== 'exempt'
+                        && Number(plan.monthly_fee) > 0,
+                      );
+                      if (selectedPlan) {
+                        const selectedFields = camposDoPlano(selectedPlan);
+                        setConfirmacaoIsencao((old) => old ? { ...old, ...selectedFields } : old);
+                      }
+                    }}
+                    options={[
+                      ...(planCatalog.data ?? [])
+                        .filter((plan) =>
+                          plan.organization_type === confirmacaoIsencao.organization.organization_type
+                          && (plan.is_active || plan.id === confirmacaoIsencao.plan_id)
+                          && plan.billing_cycle !== 'exempt'
+                          && Number(plan.monthly_fee) > 0,
+                        )
+                        .map((plan) => ({
+                          value: plan.id,
+                          label: `${plan.name} · ${formatarMoeda(Number(plan.monthly_fee))}${descricaoCiclo(normalizarCiclo(plan.billing_cycle))} · ${plan.max_users} operadores`,
+                        })),
+                      { value: '__custom__', label: 'Condições personalizadas' },
+                    ]}
+                  />
+                </div>
+                {confirmacaoIsencao.plan_id === null ? (
+                  <div className="space-y-1">
+                    <Label htmlFor="exemption-restore-plan-name">Nome do plano personalizado</Label>
+                    <Input
+                      id="exemption-restore-plan-name"
+                      value={confirmacaoIsencao.plan_name}
+                      onChange={(event) => setConfirmacaoIsencao((old) => old ? { ...old, plan_name: event.target.value } : old)}
+                      minLength={2}
+                      maxLength={60}
+                      required
+                    />
+                  </div>
+                ) : null}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="exemption-restore-fee">Valor contratado (R$)</Label>
+                    <Input
+                      id="exemption-restore-fee"
+                      type="number"
+                      min={0.01}
+                      step="0.01"
+                      value={confirmacaoIsencao.monthly_fee}
+                      onChange={(event) => setConfirmacaoIsencao((old) => old ? { ...old, monthly_fee: Number(event.target.value) || 0 } : old)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Ciclo de cobrança</Label>
+                    <Select
+                      value={confirmacaoIsencao.billing_cycle === 'annual' ? 'annual' : 'monthly'}
+                      onValueChange={(value) => setConfirmacaoIsencao((old) => old ? {
+                        ...old,
+                        billing_cycle: value === 'annual' ? 'annual' : 'monthly',
+                      } : old)}
+                      options={[{ value: 'monthly', label: 'Mensal' }, { value: 'annual', label: 'Anual' }]}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="exemption-restore-due">Dia de vencimento</Label>
+                    <Input id="exemption-restore-due" type="number" min={1} max={31} value={confirmacaoIsencao.due_day} onChange={(event) => setConfirmacaoIsencao((old) => old ? { ...old, due_day: Number(event.target.value) || 1 } : old)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="exemption-restore-users">Limite de operadores</Label>
+                    <Input id="exemption-restore-users" type="number" min={1} value={confirmacaoIsencao.max_users} onChange={(event) => setConfirmacaoIsencao((old) => old ? { ...old, max_users: Number(event.target.value) || 1 } : old)} />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                Valor contratado: <strong>R$ 0,00</strong> · ciclo: <strong>Isento / parceria</strong> · vencimento: <strong>não aplicável</strong>.
+                <p className="mt-1 text-xs">O limite de operadores e as anotações confidenciais serão preservados.</p>
+              </div>
+            )}
+            {editMutation.isError ? (
+              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {editMutation.error instanceof Error ? editMutation.error.message : 'Não foi possível atualizar a isenção.'}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" disabled={editMutation.isPending} onClick={() => setConfirmacaoIsencao(null)}>Cancelar</Button>
+              <Button
+                type="button"
+                disabled={editMutation.isPending || (confirmacaoIsencao.action === 'restore' && (
+                  confirmacaoIsencao.monthly_fee <= 0
+                  || confirmacaoIsencao.billing_cycle === 'exempt'
+                  || confirmacaoIsencao.plan_name.trim().length < 2
+                  || confirmacaoIsencao.due_day < 1
+                  || confirmacaoIsencao.due_day > 31
+                  || confirmacaoIsencao.max_users < 1
+                ))}
+                onClick={confirmarAlteracaoIsencao}
+              >
+                {editMutation.isPending ? 'Salvando…' : confirmacaoIsencao.action === 'grant' ? 'Confirmar isenção' : 'Confirmar retorno à cobrança'}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
       <div className="mb-5"><MasterPlansPanel /></div>
       <Card className="mb-5"><CardHeader className="flex flex-row items-center justify-between gap-3"><div><CardTitle className="flex items-center gap-2"><CreditCard className="h-4 w-4"/> Dados de cobrança Pix</CardTitle><p className="text-sm text-muted-foreground">Dados globais usados apenas nas mensagens copiadas pelo Master. Não inicia cobranças nem confirma pagamentos.</p></div><Button type="button" size="sm" variant="outline" onClick={()=>setPixConfigAberta(true)}>Configurar dados</Button></CardHeader><CardContent className="flex flex-wrap gap-x-5 gap-y-2 text-sm"><span><strong>Beneficiário:</strong> {pixSettings.data?.recipient_name||'Não configurado'}</span><span><strong>Chave Pix:</strong> {pixSettings.data?.pix_key?'Configurada':'Não configurada'}</span><span><strong>Banco:</strong> {pixSettings.data?.bank_name||'Não informado'}</span><span><strong>Contato:</strong> {pixSettings.data?.billing_contact||'Não informado'}</span></CardContent></Card>
+      <MasterCommercialSimulator />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.2fr_0.8fr]">
         <Card>
@@ -624,7 +774,7 @@ export function MasterPage() {
             <p className="text-sm text-muted-foreground">Gerencie clientes públicos e privados, planos, licenças e situação de cada contrato. Os dados operacionais permanecem isolados por organização.</p>
           </CardHeader>
           <CardContent>
-            <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-3">
+            <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-2">
               <Input
                 value={buscaOrganizacao}
                 onChange={(event) => setBuscaOrganizacao(event.target.value)}
@@ -639,15 +789,21 @@ export function MasterPage() {
                   ...TIPOS_ORGANIZACAO,
                 ]}
               />
-              <Select
-                value={filtroSituacao}
-                onValueChange={(value) => setFiltroSituacao(value === 'active' || value === 'suspended' ? value : 'all')}
-                options={[
-                  { value: 'all', label: 'Todas as situações' },
-                  { value: 'active', label: 'Ativas' },
-                  { value: 'suspended', label: 'Suspensas' },
-                ]}
-              />
+            </div>
+            <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtros comerciais das organizações">
+              {FILTROS_COMERCIAIS.map((filter) => (
+                <button
+                  key={filter.value}
+                  type="button"
+                  aria-pressed={filtroComercial === filter.value}
+                  onClick={() => setFiltroComercial(filter.value)}
+                  className={filtroComercial === filter.value
+                    ? 'rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground shadow-sm'
+                    : 'rounded-full border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground'}
+                >
+                  {filter.label}
+                </button>
+              ))}
             </div>
             <p className="mb-3 text-xs text-muted-foreground">Exibindo {itensFiltrados.length} de {itens.length} organizações cadastradas.</p>
              <p className="mb-3 text-[11px] text-muted-foreground">Régua estimada pelo calendário do contrato; pagamentos recebidos não são conciliados automaticamente.</p>
@@ -690,12 +846,27 @@ export function MasterPage() {
                         </Badge>
                         <Badge>Plano {item.plan_name ?? 'Padrão Municipal'}</Badge>
                         <span className="text-xs text-muted-foreground">
-                          {item.billing_cycle === 'exempt'
-                            ? 'Isento / parceria'
-                            : `${formatarMoeda(Number(item.monthly_fee ?? 0))}${descricaoCiclo((item.billing_cycle ?? 'monthly') as BillingCycle)}${item.due_day ? ` · Venc. dia ${item.due_day}` : ''}`}
+                          {isOrganizationExempt(normalizarCiclo(item.billing_cycle), Number(item.monthly_fee ?? 0))
+                            ? 'Sem faturamento'
+                            : `${formatarMoeda(Number(item.monthly_fee ?? 0))}${descricaoCiclo(normalizarCiclo(item.billing_cycle))}${item.due_day ? ` · Venc. dia ${item.due_day}` : ''}`}
                         </span>
-                        {(() => { const v=statusVencimentoOrganizacao(Number(item.due_day??0),normalizarCiclo(item.billing_cycle),Number(item.monthly_fee??0)); return <Badge title={v.explicacao} className={v.classe}>{v.rotulo}</Badge>; })()}
+                        {(() => {
+                          const exempt = isOrganizationExempt(normalizarCiclo(item.billing_cycle), Number(item.monthly_fee ?? 0));
+                          const billing = statusVencimentoOrganizacao(Number(item.due_day ?? 0), normalizarCiclo(item.billing_cycle), Number(item.monthly_fee ?? 0));
+                          return exempt
+                            ? <Badge title={billing.explicacao} className="bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"><ShieldCheck className="mr-1 h-3.5 w-3.5" />Isento / Parceria (Acesso Livre)</Badge>
+                            : <Badge title={billing.explicacao} className={billing.classe}>{billing.rotulo}</Badge>;
+                        })()}
                       </div>
+                      {item.contract_notes?.trim() ? (
+                        <details className="mt-2 rounded-lg border border-amber-200/70 bg-amber-50/50 p-2 text-xs dark:border-amber-900/60 dark:bg-amber-950/20">
+                          <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-200">
+                            <StickyNote className="h-3.5 w-3.5" /> Anotações confidenciais do Master
+                          </summary>
+                          <p className="mt-2 whitespace-pre-wrap leading-5 text-amber-950/90 dark:text-amber-100/90">{item.contract_notes}</p>
+                          <p className="mt-1 text-[10px] text-amber-800/80 dark:text-amber-300/80">Campo privado do Master Global.</p>
+                        </details>
+                      ) : null}
                       {(() => {
                         const metric = indicadores.find((entry) => entry.organization_id === item.id);
                         const ativos = Number(metric?.active_users ?? 0);
@@ -712,11 +883,26 @@ export function MasterPage() {
                         );
                       })()}
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
                       <Button type="button" size="sm" variant="outline" disabled={item.status!=='active'||Number(item.monthly_fee??0)<=0||normalizarCiclo(item.billing_cycle)==='exempt'||!pixSettings.data?.pix_key||!pixSettings.data?.recipient_name} onClick={async()=>{
                         const p=pixSettings.data;const message=[`Assunto: cobrança CADvisita.app — ${item.name}`,'','Prezados(as),',`Segue a cobrança da ${item.billing_cycle==='annual'?'anuidade':'mensalidade'} do plano ${item.plan_name??'contratado'} do CADvisita.app.`,`Valor: ${formatarMoeda(Number(item.monthly_fee??0))}.`,`Vencimento contratual: dia ${item.due_day??'não informado'}${item.billing_cycle==='annual'?' (ciclo anual; confirmar mês no contrato)':''}.`,`Organização: ${item.name}.`,'',`Beneficiário: ${p?.recipient_name??''}`,p?.recipient_document?`CPF/CNPJ: ${p.recipient_document}`:'',`Chave Pix: ${p?.pix_key??''}`,p?.bank_name?`Banco: ${p.bank_name}`:'',p?.bank_branch?`Agência: ${p.bank_branch}`:'',p?.bank_account?`Conta: ${p.bank_account}`:'',p?.billing_contact?`Enviar comprovante para: ${p.billing_contact}`:'','','Após o pagamento, encaminhe o comprovante para conferência. Esta mensagem é apenas um aviso de cobrança; não representa confirmação de pagamento.'].filter(Boolean).join('\n');
                         try{await navigator.clipboard.writeText(message);toast.success('Texto de cobrança copiado.');}catch{toast.error('Não foi possível acessar a área de transferência.');}
                       }}><Copy className="mr-1 h-4 w-4"/> Copiar cobrança Pix</Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={editMutation.isPending}
+                        onClick={() => abrirConfirmacaoIsencao(
+                          item,
+                          isOrganizationExempt(normalizarCiclo(item.billing_cycle), Number(item.monthly_fee ?? 0)) ? 'restore' : 'grant',
+                        )}
+                      >
+                        <ShieldCheck className="mr-1 h-4 w-4" />
+                        {isOrganizationExempt(normalizarCiclo(item.billing_cycle), Number(item.monthly_fee ?? 0))
+                          ? 'Retornar para Faturamento'
+                          : 'Alternar Isenção'}
+                      </Button>
                       <Badge className={item.status === 'active' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}>
                         {item.status === 'active' ? 'Ativa' : 'Suspensa'}
                       </Badge>
@@ -854,7 +1040,18 @@ export function MasterPage() {
                   <div className="space-y-1"><Label htmlFor="org-due-day">Dia do vencimento</Label><Input id="org-due-day" type="number" min={1} max={31} step={1} value={form.due_day} onChange={(event) => atualizar('due_day', Number(event.target.value) || 1)} required /></div>
                   <div className="space-y-1"><Label htmlFor="org-max-users">Limite de operadores</Label><Input id="org-max-users" type="number" min={1} step={1} value={form.max_users} onChange={(event) => atualizar('max_users', Number(event.target.value) || 1)} required /></div>
                 </div>
-                <div className="mt-3 space-y-1"><Label htmlFor="org-contract-notes">Observações contratuais</Label><Textarea id="org-contract-notes" value={form.contract_notes} onChange={(event) => atualizar('contract_notes', event.target.value)} rows={3} maxLength={4000} /></div>
+                <div className="mt-3 space-y-1">
+                  <Label htmlFor="org-contract-notes">Anotações Confidenciais do Master</Label>
+                  <Textarea
+                    id="org-contract-notes"
+                    value={form.contract_notes}
+                    onChange={(event) => atualizar('contract_notes', event.target.value)}
+                    rows={3}
+                    maxLength={4000}
+                    placeholder="Ex.: Condições especiais acordadas com a gestão municipal."
+                  />
+                  <p className="text-xs text-amber-800 dark:text-amber-300">Visível somente para o Master Global. Ninguém do município tem acesso a este campo.</p>
+                </div>
               </div> : null}
               {passoCadastro === 3 ? <div className="border-t border-border pt-3">
                 <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Primeiro administrador da organização</p>
