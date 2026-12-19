@@ -57,12 +57,21 @@ describe('revalidação silenciosa da sessão', () => {
     });
   });
 
-  it('limpa cache e permite carregamento no logout explícito', () => {
+  it('encerra o estado de autenticação no logout sem iniciar carregamento ou revalidar perfil', () => {
     expect(analisarEventoAuth('SIGNED_OUT', 'user-1', null)).toEqual({
       limparCache: true,
-      mostrarCarregamento: true,
-      revalidarPerfil: true,
-      silencioso: false,
+      mostrarCarregamento: false,
+      revalidarPerfil: false,
+      silencioso: true,
+    });
+  });
+
+  it('mantém o logout sem carregamento mesmo durante a resolução inicial', () => {
+    expect(analisarEventoAuth('SIGNED_OUT', 'user-1', null, false)).toEqual({
+      limparCache: true,
+      mostrarCarregamento: false,
+      revalidarPerfil: false,
+      silencioso: true,
     });
   });
 });
