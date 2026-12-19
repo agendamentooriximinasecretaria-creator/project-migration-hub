@@ -43,7 +43,7 @@ import {
 } from './ui';
 
 const ITENS_PRINCIPAIS = [
-  { para: '/', rotulo: 'Visão geral', icone: LayoutDashboard, exato: true },
+  { para: '/dashboard', rotulo: 'Visão geral', icone: LayoutDashboard, exato: true },
   { para: '/cidadaos', rotulo: 'Cadastro de cidadãos', icone: UsersRound },
   { para: '/inclusoes', rotulo: 'Inclusão técnica', icone: ClipboardList },
   { para: '/atualizacoes', rotulo: 'Atualização cadastral', icone: RefreshCw },

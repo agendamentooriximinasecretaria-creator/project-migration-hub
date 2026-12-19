@@ -19,9 +19,14 @@ describe('landing page comercial do CADvisita.app', () => {
     expect(screen.getByRole('link', { name: /já sou município conveniado/i })).toHaveAttribute('href', '/login');
     expect(screen.getByRole('link', { name: /acesso restrito do município/i })).toHaveAttribute('href', '/login');
   });
+  it('exibe atalho para o painel quando há sessão ativa', () => {
+    render(<LandingPage connectedDestination="/dashboard" />);
+    expect(screen.getByText(/você já está conectado ao cadvisita\\.app/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /ir para o painel/i })).toHaveAttribute('href', '/dashboard');
+  });
   it('atualiza o estimador de cadência quando a quantidade de famílias muda', () => {
     render(<LandingPage />);
-    fireEvent.change(screen.getByLabelText(/quantidade estimada de famílias/i), { target: { value: '3600' } });
+    fireEvent.change(screen.getByLabelText(/famílias estimadas para acompanhamento/i), { target: { value: '3600' } });
     expect(screen.getByText('200')).toBeInTheDocument();
     expect(screen.getByText(/famílias \/ mês/i)).toBeInTheDocument();
   });

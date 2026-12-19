@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button, Input, Card, Label } from '@/cad/components/ui';
 import {
@@ -122,10 +122,13 @@ export function ResetPassword() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-8">
-      <Card className="w-full max-w-md space-y-5 p-6 sm:p-7">
+    <main className="relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-background px-4 py-8">
+      <div className="pointer-events-none absolute -left-28 top-0 -z-10 h-80 w-80 rounded-full bg-brand-500/10 blur-[90px]" />
+      <div className="pointer-events-none absolute -right-24 bottom-0 -z-10 h-80 w-80 rounded-full bg-accent-500/10 blur-[90px]" />
+      <Card className="w-full max-w-md space-y-5 border-border/70 bg-card/95 p-6 shadow-pop backdrop-blur-md sm:p-8">
+        <a href="/login" className="inline-flex items-center gap-1.5 rounded-lg py-1 text-xs font-bold text-muted-foreground transition-colors hover:text-foreground" aria-label="Voltar para o Login"><ArrowLeft className="h-3.5 w-3.5" />Voltar para o Login</a>
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-white">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 text-white shadow-card">
             <ShieldCheck className="h-6 w-6" aria-hidden="true" />
           </div>
           <div>
@@ -186,9 +189,7 @@ export function ResetPassword() {
 
         {status === 'saved' ? <p role="status" className="text-sm text-emerald-700">{message}</p> : null}
 
-        <a href="/login" className="block text-sm text-brand-700 underline">
-          {status === 'saved' ? 'Ir para entrar' : 'Voltar para o login'}
-        </a>
+        
       </Card>
     </main>
   );

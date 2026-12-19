@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import {
   Activity, ArrowRight, ArrowUpRight, BadgeCheck, BarChart3, Check, CheckCircle2,
-  Clock3, CloudOff, Database, Download, FileArchive, FileCheck2, Fingerprint,
-  LockKeyhole, MapPin, Navigation, ShieldCheck, Users, Wifi, Workflow,
+  Clock3, CloudOff, Database, Download, ExternalLink, FileArchive, FileCheck2, Fingerprint,
+  LockKeyhole, LogIn, MapPin, Navigation, ShieldCheck, Users, Wifi, Workflow,
 } from 'lucide-react';
 
 const WHATSAPP_MESSAGE = 'Olá! Gostaria de conhecer o CADvisita.app e receber uma apresentação para o meu município.';
@@ -53,70 +53,89 @@ function SectionHeading({ eyebrow, title, description, centered = false }: {
 
 function FieldTabletMockup() {
   return (
-    <div className="relative mx-auto w-full max-w-[690px]">
-      <div className="absolute -left-8 top-16 h-32 w-32 rounded-full bg-accent-300/30 blur-3xl" />
-      <div className="absolute -right-8 bottom-8 h-40 w-40 rounded-full bg-brand-300/35 blur-3xl" />
-      <div className="relative rounded-[2rem] border border-white/70 bg-card p-2 shadow-pop sm:p-3">
-        <div className="overflow-hidden rounded-[1.45rem] border border-border bg-background">
-          <div className="flex items-center justify-between border-b border-border bg-card px-4 py-3 sm:px-5">
+    <div className="relative mx-auto w-full max-w-[700px]">
+      <div className="absolute -left-12 top-8 -z-10 h-48 w-48 rounded-full bg-brand-500/15 blur-[70px]" />
+      <div className="absolute -right-12 bottom-0 -z-10 h-52 w-52 rounded-full bg-accent-500/15 blur-[75px]" />
+      <div className="relative rounded-[2rem] border border-white/80 bg-gradient-to-br from-card via-card to-brand-50/70 p-2 shadow-pop ring-1 ring-border/50 dark:from-card dark:to-brand-900/20 sm:rounded-[2.4rem] sm:p-3">
+        <div className="overflow-hidden rounded-[1.5rem] border border-border/70 bg-background shadow-inner sm:rounded-[1.8rem]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-card/95 px-3.5 py-3 backdrop-blur sm:px-5">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-brand-800 text-white shadow-card"><ShieldCheck className="h-[18px] w-[18px]" /></span>
+              <div><p className="text-xs font-extrabold text-foreground">CADvisita.app</p><p className="text-[10px] text-muted-foreground">Município demonstrativo · Operador de campo</p></div>
+            </div>
             <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-700 text-white"><ShieldCheck className="h-4 w-4" /></span>
-              <div><p className="text-xs font-bold text-foreground">CADvisita.app</p><p className="text-[10px] text-muted-foreground">Aplicativo de campo</p></div>
+              <span className="hidden items-center gap-1.5 rounded-full border border-accent-200 bg-accent-50 px-2.5 py-1.5 text-[9px] font-bold text-accent-800 sm:inline-flex"><Wifi className="h-3 w-3" /> Conexão ativa</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-200 bg-accent-50 px-2.5 py-1.5 text-[9px] font-bold text-accent-800"><CheckCircle2 className="h-3 w-3" /> Fila pronta · 0 pendências</span>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-200 bg-accent-50 px-2.5 py-1 text-[10px] font-bold text-accent-800">
-              <span className="h-1.5 w-1.5 rounded-full bg-accent-500" />Modo de demonstração
-            </span>
           </div>
-          <div className="grid gap-3 p-3 sm:grid-cols-[1.06fr_.94fr] sm:gap-4 sm:p-5">
+          <div className="grid gap-3 p-3 sm:gap-4 sm:p-5 lg:grid-cols-[1.08fr_.92fr]">
             <div className="space-y-3">
-              <div className="rounded-2xl border border-border bg-card p-3.5 shadow-card">
-                <div className="flex items-start justify-between gap-2">
-                  <div><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Visita domiciliar</p><p className="mt-1 text-sm font-bold text-foreground">Família demonstrativa</p><p className="mt-0.5 text-xs text-muted-foreground">Protocolo CV-000248 · Bairro Centro</p></div>
-                  <span className="rounded-xl bg-brand-50 p-2 text-brand-700"><Users className="h-4 w-4" /></span>
-                </div>
-                <div className="mt-4 overflow-hidden rounded-xl border border-border bg-muted p-3">
-                  <div className="relative h-36 overflow-hidden rounded-lg bg-card">
-                    <div className="absolute inset-x-0 top-1/3 border-t border-dashed border-border" />
-                    <div className="absolute inset-x-0 top-2/3 border-t border-dashed border-border" />
-                    <div className="absolute inset-y-0 left-1/3 border-l border-dashed border-border" />
-                    <div className="absolute inset-y-0 left-2/3 border-l border-dashed border-border" />
-                    <div className="absolute left-[12%] top-[18%] h-14 w-24 rotate-12 rounded-lg border border-brand-100 bg-brand-50/80" />
-                    <div className="absolute bottom-[13%] right-[11%] h-12 w-28 -rotate-6 rounded-lg border border-accent-100 bg-accent-50/80" />
-                    <div className="absolute left-[49%] top-[28%] flex -translate-x-1/2 items-center justify-center"><span className="absolute h-12 w-12 rounded-full bg-brand-300/40" /><span className="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-brand-700 text-white shadow-pop"><MapPin className="h-4 w-4" /></span></div>
-                    <div className="absolute bottom-2 left-2 rounded-lg border border-border bg-card/95 px-2 py-1 text-[9px] font-semibold text-foreground shadow-card">Área de atendimento</div>
-                    <div className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-accent-50 px-2 py-1 text-[9px] font-bold text-accent-800"><Navigation className="h-3 w-3" />GPS</div>
+              <div className="flex items-center justify-between gap-2">
+                <div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand-700 dark:text-brand-400">Visita domiciliar em campo</p><p className="mt-1 text-base font-extrabold tracking-tight text-foreground">Localização do atendimento</p></div>
+                <span className="rounded-xl bg-brand-50 p-2 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300"><MapPin className="h-4 w-4" /></span>
+              </div>
+              <div className="relative isolate overflow-hidden rounded-2xl border border-border/70 bg-muted/70 p-2.5 shadow-inner sm:p-3">
+                <div className="relative h-[190px] overflow-hidden rounded-xl border border-border/60 bg-accent-50/70 dark:bg-slate-900/70 sm:h-[215px]">
+                  <div className="absolute inset-0 opacity-70 [background-image:linear-gradient(0deg,transparent_0%,transparent_47%,var(--color-border)_48%,var(--color-border)_50%,transparent_51%),linear-gradient(90deg,transparent_0%,transparent_47%,var(--color-border)_48%,var(--color-border)_50%,transparent_51%)] [background-size:76px_64px]" />
+                  <div className="absolute -left-8 top-12 h-8 w-[120%] rotate-[-13deg] rounded-full border-y border-border/70 bg-card/90 shadow-sm" />
+                  <div className="absolute -left-8 top-[62%] h-7 w-[120%] rotate-[11deg] rounded-full border-y border-border/70 bg-card/90 shadow-sm" />
+                  <div className="absolute left-[24%] -top-8 h-[140%] w-7 rotate-[17deg] rounded-full border-x border-border/70 bg-card/90 shadow-sm" />
+                  <div className="absolute right-[23%] -top-8 h-[140%] w-6 rotate-[-10deg] rounded-full border-x border-border/70 bg-card/90 shadow-sm" />
+                  <div className="absolute left-[8%] top-[14%] h-9 w-16 rounded-md border border-accent-200/80 bg-accent-100/80 dark:bg-accent-900/30" />
+                  <div className="absolute bottom-[14%] left-[10%] h-7 w-20 rounded-md border border-accent-200/80 bg-accent-100/80 dark:bg-accent-900/30" />
+                  <div className="absolute right-[8%] top-[14%] h-12 w-14 rounded-md border border-brand-200/80 bg-brand-100/80 dark:bg-brand-900/30" />
+                  <div className="absolute bottom-[12%] right-[8%] h-8 w-24 rounded-md border border-brand-200/80 bg-brand-100/80 dark:bg-brand-900/30" />
+                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+                    <span className="absolute -inset-5 animate-ping rounded-full bg-brand-400/20" />
+                    <span className="absolute -inset-3 rounded-full border border-brand-500/35 bg-brand-400/15" />
+                    <span className="relative flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-card bg-brand-700 text-white shadow-pop"><MapPin className="h-4 w-4" /></span>
                   </div>
+                  <div className="absolute left-3 top-3 rounded-lg border border-border/70 bg-card/90 px-2.5 py-1.5 text-[9px] font-semibold text-foreground shadow-card backdrop-blur">Área de atendimento</div>
+                  <div className="absolute bottom-3 left-3 rounded-lg border border-border/70 bg-card/90 px-2.5 py-1.5 text-[9px] font-semibold text-foreground shadow-card backdrop-blur">-1.759° · -55.866° <span className="ml-1 text-muted-foreground">exemplo</span></div>
+                  <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-accent-200 bg-accent-50/95 px-2.5 py-1.5 text-[9px] font-bold text-accent-800 shadow-sm"><Navigation className="h-3 w-3" /> GPS disponível</div>
+                  <div className="absolute bottom-3 right-3 rounded-lg border border-border/70 bg-card/90 px-2.5 py-1.5 text-[9px] font-bold text-foreground shadow-card backdrop-blur">Precisão exemplo: 3,8 m</div>
                 </div>
-                <div className="mt-3 flex items-center gap-2 rounded-xl border border-accent-200 bg-accent-50 px-3 py-2.5">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-accent-700" />
-                  <div><p className="text-[11px] font-bold text-accent-900">Localização coletada</p><p className="text-[10px] text-accent-800">Quando autorizada e disponível no dispositivo</p></div>
-                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-xl border border-border/70 bg-card/95 p-3 shadow-card"><p className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Coordenada</p><p className="mt-1 text-xs font-bold tabular-nums text-foreground">-1.759 / -55.866</p></div>
+                <div className="rounded-xl border border-border/70 bg-card/95 p-3 shadow-card"><p className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Precisão informada</p><p className="mt-1 text-xs font-bold text-foreground">3,8 metros · exemplo</p></div>
               </div>
             </div>
-            <div className="flex flex-col gap-3">
-              <div className="rounded-2xl border border-border bg-card p-3.5 shadow-card">
-                <div className="flex items-center justify-between"><p className="text-xs font-bold text-foreground">Registro da visita</p><span className="rounded-full bg-brand-50 px-2 py-1 text-[9px] font-bold text-brand-700">Exemplo</span></div>
-                <div className="mt-3 space-y-2"><div className="h-2 w-4/5 rounded-full bg-muted" /><div className="h-2 w-3/5 rounded-full bg-muted" /><div className="h-2 w-2/3 rounded-full bg-muted" /></div>
-                <div className="mt-4 rounded-xl border border-dashed border-brand-200 bg-brand-50/60 p-3">
-                  <div className="flex items-center gap-2 text-brand-800"><FileCheck2 className="h-4 w-4" /><span className="text-[10px] font-bold">Assinatura do responsável</span></div>
-                  <div className="mt-4 flex h-16 items-center justify-center border-b border-brand-300"><span className="font-serif text-xl italic tracking-wide text-brand-800">Assinatura demonstrativa</span></div>
-                  <p className="mt-2 text-[9px] text-muted-foreground">Coleta opcional em tela sensível ao toque</p>
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-border/70 bg-card/95 p-3.5 shadow-card backdrop-blur-md">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-accent-100 to-brand-100 text-xs font-extrabold text-brand-800 dark:from-accent-900/30 dark:to-brand-900/40 dark:text-brand-200">FD</span>
+                    <div><p className="text-xs font-extrabold text-foreground">Família demonstrativa</p><p className="mt-0.5 text-[10px] text-muted-foreground">Bairro Centro · CV-2026-0084</p></div>
+                  </div>
+                  <span className="rounded-full bg-brand-50 px-2 py-1 text-[9px] font-bold text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">Ficha 360°</span>
                 </div>
+                <div className="mt-4 flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-muted-foreground"><span>Régua de acompanhamento</span><span>18 de 24 meses</span></div>
+                <div className="mt-2 grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]" aria-label="Régua ilustrativa dos 24 meses">
+                  {Array.from({ length: 24 }, (_, index) => <span key={index} className={'h-2.5 rounded-sm ' + (index < 18 ? 'bg-accent-500' : index < 23 ? 'bg-amber-400' : 'bg-rose-500')} />)}
+                </div>
+                <div className="mt-2 flex justify-between text-[9px] text-muted-foreground"><span>Atualizado</span><span>Alerta preventivo</span><span>Limite ilustrativo</span></div>
+                <div className="mt-3 flex items-center gap-2 rounded-lg bg-accent-50 px-2.5 py-2 text-[10px] font-bold text-accent-800 dark:bg-accent-900/20 dark:text-accent-200"><CheckCircle2 className="h-3.5 w-3.5" /> Acompanhamento cadastral · dados de exemplo</div>
               </div>
-              <div className="rounded-2xl border border-accent-200 bg-accent-50 p-3.5">
-                <div className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-accent-700" /><p className="text-xs font-bold text-accent-900">Registro pronto para sincronização</p></div>
-                <p className="mt-1 text-[10px] leading-4 text-accent-800">Operações compatíveis podem entrar na fila local quando a conexão estiver indisponível.</p>
+              <div className="rounded-xl border border-brand-200/70 bg-gradient-to-br from-brand-50/80 to-card p-3.5 dark:from-brand-900/20">
+                <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2 text-brand-800 dark:text-brand-200"><FileCheck2 className="h-4 w-4" /><span className="text-[10px] font-extrabold">Registro de assinatura</span></div><span className="rounded-full bg-accent-100 px-2 py-0.5 text-[9px] font-bold text-accent-800 dark:bg-accent-900/40 dark:text-accent-200">Demonstrativo</span></div>
+                <div className="mt-2 flex h-[66px] items-center justify-center rounded-lg border border-brand-200/60 bg-card/80">
+                  <svg viewBox="0 0 280 68" className="h-14 w-full max-w-[280px] text-brand-800 dark:text-brand-200" role="img" aria-label="Traço ilustrativo de assinatura manuscrita">
+                    <path d="M8 44 C18 7 30 16 27 42 S40 57 52 31 C57 21 62 17 65 39 S80 59 91 32 C101 8 108 25 104 43 S116 53 126 40 C139 22 142 17 145 33 C150 59 166 47 174 33 C185 13 195 18 189 42 C185 60 201 53 211 42 C224 27 229 17 235 29 C242 45 250 49 272 22" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.3" />
+                  </svg>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2 text-[9px] text-muted-foreground"><span>Coleta manuscrita opcional</span><span>Data/hora conforme registro</span></div>
               </div>
             </div>
           </div>
-          <div className="flex items-center justify-between border-t border-border bg-card px-4 py-2.5 text-[10px] text-muted-foreground sm:px-5">
-            <span className="inline-flex items-center gap-1.5"><Wifi className="h-3.5 w-3.5" />Sincronização ao reconectar</span><span>Interface ilustrativa · dados fictícios</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-card/90 px-4 py-2.5 text-[9px] text-muted-foreground sm:px-5">
+            <span className="inline-flex items-center gap-1.5"><CloudOff className="h-3.5 w-3.5 text-brand-700" /> Fila local para operações compatíveis</span><span>Interface conceitual · dados totalmente fictícios</span>
           </div>
         </div>
       </div>
-      <div className="absolute -bottom-5 -left-2 hidden items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-pop sm:flex">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-50 text-accent-700"><MapPin className="h-4 w-4" /></span>
-        <span><span className="block text-xs font-bold text-foreground">Registro georreferenciado</span><span className="block text-[10px] text-muted-foreground">Localização sujeita à permissão do aparelho</span></span>
+      <div className="absolute -bottom-5 -left-3 hidden items-center gap-3 rounded-2xl border border-border/70 bg-card/95 px-4 py-3 shadow-pop backdrop-blur-md sm:flex">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-200"><MapPin className="h-4 w-4" /></span>
+        <span><span className="block text-xs font-extrabold text-foreground">Registro georreferenciado</span><span className="block text-[10px] text-muted-foreground">Conforme permissão e precisão do dispositivo</span></span>
       </div>
     </div>
   );
@@ -178,18 +197,21 @@ function ReceptionMockup() {
   );
 }
 
-export function LandingPage() {
+export function LandingPage({ connectedDestination }: { connectedDestination?: string }) {
+  const [porte, setPorte] = useState('pequeno-i');
   const [familias, setFamilias] = useState(1800);
   const totalFamilias = Number.isFinite(familias) ? Math.max(0, familias) : 0;
   const acompanhamentoMensal = Math.ceil(totalFamilias / 18);
 
   return (
-    <div id="inicio" className="min-h-dvh overflow-hidden bg-background text-foreground">
-      <header className="sticky top-0 z-50 border-b border-border/80 bg-background/85 backdrop-blur-xl">
+    <div id="inicio" className="relative min-h-dvh overflow-hidden bg-background text-foreground">
+      <div className="pointer-events-none absolute -left-40 top-40 -z-0 h-[440px] w-[440px] rounded-full bg-brand-500/10 blur-[110px]" />
+      <div className="pointer-events-none absolute -right-40 top-[760px] -z-0 h-[420px] w-[420px] rounded-full bg-accent-500/10 blur-[110px]" />
+      <header className="sticky top-0 z-50 border-b border-border/60 bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <BrandMark />
           <nav className="hidden items-center gap-6 xl:flex" aria-label="Navegação principal">
-            {navigation.map(item => <a key={item.href} href={item.href} className="text-xs font-semibold text-muted-foreground transition-colors hover:text-brand-700">{item.label}</a>)}
+            {navigation.map(item => <a key={item.href} href={item.href} className="group relative py-2 text-[11px] font-bold text-muted-foreground transition-colors hover:text-brand-700 dark:hover:text-brand-300">{item.label}<span className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 rounded-full bg-brand-600 transition-transform duration-300 group-hover:scale-x-100" /></a>)}
           </nav>
           <div className="hidden items-center gap-3 sm:flex">
             <WhatsAppLink className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted">Falar com consultor <ArrowUpRight className="h-3.5 w-3.5" /></WhatsAppLink>
@@ -206,20 +228,29 @@ export function LandingPage() {
         </div>
       </header>
 
+      {connectedDestination ? (
+        <div className="relative z-10 border-b border-accent-200/70 bg-accent-50/80 px-4 py-3 backdrop-blur sm:px-6">
+          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
+            <p className="flex items-center gap-2 text-xs font-semibold text-accent-900 dark:text-accent-100"><CheckCircle2 className="h-4 w-4" />Você já está conectado ao CADvisita.app.</p>
+            <a href={connectedDestination} className="inline-flex items-center gap-1.5 text-xs font-extrabold text-accent-900 underline decoration-accent-400 underline-offset-4 transition hover:text-accent-700 dark:text-accent-100">Ir para o painel <ArrowRight className="h-3.5 w-3.5" /></a>
+          </div>
+        </div>
+      ) : null}
+
       <main>
         <section className="relative isolate px-4 pb-20 pt-14 sm:px-6 sm:pt-20 lg:px-8 lg:pb-28 lg:pt-24">
           <div className="absolute inset-x-0 top-0 -z-10 h-[620px] bg-gradient-to-b from-brand-50/90 via-background to-background" />
           <div className="mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[.92fr_1.08fr] lg:gap-10">
             <div className="max-w-2xl">
-              <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-brand-200 bg-card/75 px-3.5 py-2 text-[11px] font-semibold leading-4 text-brand-800 shadow-card backdrop-blur sm:text-xs"><ShieldCheck className="h-4 w-4 shrink-0" />Desenvolvido para gestores da Assistência Social e equipes do CadÚnico</div>
-              <h1 className="mt-7 text-[2.55rem] font-extrabold leading-[1.06] tracking-[-0.045em] text-foreground sm:text-5xl lg:text-[3.65rem]">Modernize as visitas domiciliares do seu município com <span className="text-brand-700">gestão e rastreabilidade.</span></h1>
-              <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">Uma plataforma para CRAS e equipes do Cadastro Único organizarem famílias, visitas, registros de campo, metas e relatórios em um só lugar.</p>
+              <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-brand-200 bg-card/75 px-3.5 py-2 text-[11px] font-semibold leading-4 text-brand-800 shadow-card backdrop-blur sm:text-xs"><ShieldCheck className="h-4 w-4 shrink-0" />Plataforma GovTech para gestores do CadÚnico e CRAS</div>
+              <h1 className="mt-7 text-[2.55rem] font-extrabold leading-[1.06] tracking-[-0.045em] text-foreground sm:text-5xl lg:text-[3.65rem]">Modernize as visitas domiciliares do seu município com <span className="bg-gradient-to-r from-brand-700 to-accent-700 bg-clip-text text-transparent dark:from-brand-400 dark:to-accent-300">gestão e rastreabilidade.</span></h1>
+              <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">Uma plataforma para CRAS e equipes do Cadastro Único organizarem famílias, visitas, registros de campo, acompanhamento cadastral, metas e relatórios em um só lugar.</p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <WhatsAppLink className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 py-3 text-sm font-bold text-white shadow-card transition duration-200 hover:-translate-y-0.5 hover:bg-brand-800 hover:shadow-pop">Agendar demonstração gratuita <ArrowUpRight className="h-4 w-4" /></WhatsAppLink>
-                <a href="/login" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 py-3 text-sm font-bold text-foreground transition hover:border-brand-300 hover:bg-brand-50">Já sou município conveniado <ArrowRight className="h-4 w-4" /></a>
+                <WhatsAppLink className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 py-3 text-sm font-bold text-white shadow-card transition duration-200 hover:-translate-y-0.5 hover:bg-brand-800 hover:shadow-pop">Agendar demonstração gratuita <ExternalLink className="h-4 w-4" /></WhatsAppLink>
+                <a href="/login" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 py-3 text-sm font-bold text-foreground transition hover:border-brand-300 hover:bg-brand-50"><LogIn className="h-4 w-4 text-brand-700" />Já sou município conveniado</a>
               </div>
               <div className="mt-8 grid gap-3 text-xs text-muted-foreground sm:grid-cols-2">
-                {['Controles de acesso e recursos de apoio à LGPD','Fila offline para operações compatíveis','Histórico de ações e registros por organização','Mockups ilustrativos com dados fictícios'].map(item => <span key={item} className="flex items-start gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-700" />{item}</span>)}
+                {['Controles de acesso e apoio à LGPD','Fila offline para operações compatíveis','Histórico e auditoria de operações cobertas','Mockups ilustrativos com dados fictícios'].map(item => <span key={item} className="flex items-start gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-700" />{item}</span>)}
               </div>
               <p className="mt-6 text-[10px] leading-5 text-muted-foreground">Recursos disponíveis conforme configuração, permissões, conexão e compatibilidade do dispositivo. A plataforma não substitui sistemas oficiais nem constitui certificação de conformidade legal.</p>
             </div>
@@ -303,7 +334,14 @@ export function LandingPage() {
             </div>
             <div className="rounded-3xl border border-border bg-card p-6 shadow-card sm:p-8">
               <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-brand-700">Simulador de capacidade</p><h3 className="mt-2 text-xl font-bold text-foreground">Acompanhamento preventivo</h3></div><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700"><Activity className="h-6 w-6" /></span></div>
-              <label htmlFor="familias-simulador" className="mt-7 block text-sm font-semibold text-foreground">Quantidade estimada de famílias</label>
+              <label htmlFor="porte-municipio" className="mt-7 block text-sm font-semibold text-foreground">Porte populacional</label>
+              <select id="porte-municipio" value={porte} onChange={event => setPorte(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-input bg-background px-3 text-sm font-semibold text-foreground shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/25">
+                <option value="pequeno-i">Pequeno I · até 20.000 habitantes</option>
+                <option value="pequeno-ii">Pequeno II · 20.000 a 50.000 habitantes</option>
+                <option value="medio">Médio porte · 50.000 a 100.000 habitantes</option>
+              </select>
+              <p className="mt-2 text-xs text-muted-foreground">{porte === 'pequeno-i' ? 'Pequeno I · até 20 mil habitantes' : porte === 'pequeno-ii' ? 'Pequeno II · 20 a 50 mil habitantes' : 'Médio porte · 50 a 100 mil habitantes'}</p>
+              <label htmlFor="familias-simulador" className="mt-5 block text-sm font-semibold text-foreground">Famílias estimadas para acompanhamento</label>
               <div className="mt-2 flex items-center gap-3 rounded-xl border border-input bg-background px-4 py-3 focus-within:ring-2 focus-within:ring-brand-500"><Users className="h-5 w-5 text-muted-foreground" /><input id="familias-simulador" type="number" min="0" max="200000" step="100" value={familias} onChange={event => setFamilias(event.target.value === '' ? 0 : Math.min(200000, Math.max(0, Number(event.target.value))))} className="w-full bg-transparent text-lg font-bold tabular-nums text-foreground outline-none" aria-describedby="familias-ajuda" /><span className="text-xs font-medium text-muted-foreground">famílias</span></div>
               <p id="familias-ajuda" className="mt-2 text-xs text-muted-foreground">Informe a quantidade aproximada atendida pelo município.</p>
               <div className="mt-6 rounded-2xl bg-brand-900 p-5 text-white"><p className="text-xs font-semibold text-white/70">Ritmo mensal estimado em um ciclo de 18 meses</p><div className="mt-2 flex items-end gap-2"><span className="text-4xl font-extrabold tracking-tight tabular-nums">{acompanhamentoMensal.toLocaleString('pt-BR')}</span><span className="pb-1 text-sm text-white/75">famílias / mês</span></div><p className="mt-3 text-xs leading-5 text-white/75">Estimativa matemática de distribuição do volume informado, não uma meta normativa ou garantia de resultado.</p></div>

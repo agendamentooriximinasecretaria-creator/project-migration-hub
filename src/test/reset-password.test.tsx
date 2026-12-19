@@ -30,6 +30,11 @@ describe('recuperação de senha', () => {
     auth.signOut.mockResolvedValue({ error: null });
   });
 
+  it('exibe retorno explícito para a tela de login', async () => {
+    render(<ResetPassword />);
+    expect(await screen.findByRole('link', { name: /voltar para o login/i })).toHaveAttribute('href', '/login');
+  });
+
   it('reconhece callback PKCE na query string', () => {
     expect(getPasswordRecoveryIntent('?code=abc', '').flow).toBe('recovery');
   });

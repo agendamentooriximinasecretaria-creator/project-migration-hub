@@ -32,8 +32,6 @@ function HomeEntry() {
   });
 
   if (view === 'login') return <Navigate to="/login" replace />;
-  if (view === 'admin') return <Navigate to="/admin" replace />;
-  if (view === 'dashboard') return <Navigate to="/dashboard" replace />;
   if (view === 'loading') return <main className="p-6 text-sm text-muted-foreground">Carregando acesso…</main>;
-  return <LandingPage />;
+  return <LandingPage connectedDestination={view === 'landing-connected' ? (ehMaster ? '/admin' : '/dashboard') : undefined} />;
 }

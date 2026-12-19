@@ -31,13 +31,13 @@ describe('entrada pela rota raiz', () => {
       loading: false, authenticated: false, isMaster: false,
     })).toBe('landing');
   });
-  it('preserva os redirecionamentos autenticados e o estado de carregamento', () => {
+  it('exibe a landing com atalho ao painel para quem já está conectado', () => {
     expect(rootEntryViewForHostname('cadvisita.app', {
       loading: false, authenticated: true, isMaster: false,
-    })).toBe('dashboard');
+    })).toBe('landing-connected');
     expect(rootEntryViewForHostname('cadvisita.app', {
       loading: false, authenticated: true, isMaster: true,
-    })).toBe('admin');
+    })).toBe('landing-connected');
     expect(rootEntryViewForHostname('cadvisita.app', {
       loading: true, authenticated: false, isMaster: false,
     })).toBe('loading');
