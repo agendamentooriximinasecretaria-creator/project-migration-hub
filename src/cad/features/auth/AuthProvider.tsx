@@ -60,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const authEventRecebidoRef = useRef(false);
   const bootResolvidoRef = useRef(false);
   const requisicaoPerfilRef = useRef(0);
+  const logoutIniciadoRef = useRef(false);
   perfilRef.current = perfil;
 
   const carregarPerfil = useCallback(async (sessaoAtual: Session | null, silencioso = false) => {
@@ -190,15 +191,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: inscricao } = supabase.auth.onAuthStateChange((evento, novaSessao) => {
       authEventRecebidoRef.current = true;
       const novoUserId = novaSessao?.user.id ?? null;
-      const transicao = analisarEventoAuth(evento, userIdRef.current, novoUserId, bootResolvidoRef.current);
       userIdRef.current = novoUserId;
       setSessao(novaSessao);
 
+      // O logout é um estado terminal desta sessão: não revalida perfil nem invalida
+      // rotas privadas. O AuthGate redireciona quando recebe sessao=null.
+      if (evento === 'SIGNED_OUT') {
+        requisicaoPerfilRef.current += 1;
+        perfilRef.current = null;
+        setPerfil(null);
+        setErroPerfil(null);
+        bootResolvidoRef.current = true;
+        setCarregando(false);
+
+        // No logout iniciado pelo botão, a própria função sair() já faz a limpeza.
+        // Em encerramentos externos (outra aba/sessão), este listener limpa uma vez.
+        if (!logoutIniciadoRef.current) {
+          definirContextoOffline(null, null);
+          queryClient.clear();
+          void idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
+        }
+        return;
+      }
+
+      if (evento === 'SIGNED_IN') logoutIniciadoRef.current = false;
+
+      const transicao = analisarEventoAuth(
+        evento,
+        userIdRef.current === novoUserId ? null : userIdRef.current,
+        novoUserId,
+        bootResolvidoRef.current,
+      );
       if (transicao.limparCache) {
         definirContextoOffline(null, null);
         queryClient.clear();
         void idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
-        void router.invalidate();
+        if (novoUserId) void router.invalidate();
       }
       if (transicao.mostrarCarregamento) setCarregando(true);
       if (!transicao.revalidarPerfil) return;
@@ -314,29 +342,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sair = useCallback(async () => {
     if (modoDemo) {
+      userIdRef.current = null;
+      requisicaoPerfilRef.current += 1;
       setSessao(null);
       perfilRef.current = null;
       setPerfil(null);
+      setErroPerfil(null);
+      definirContextoOffline(null, null);
+      setCarregando(false);
       return;
     }
-    if (!supabase) return;
+    if (!supabase || logoutIniciadoRef.current) return;
 
     await executarLogoutComConfirmacao(
       contarPendenciasLocais(),
       (mensagem) => window.confirm(mensagem),
       async () => {
-        setCarregando(true);
-        definirContextoOffline(null, null);
-        await queryClient.cancelQueries();
-        queryClient.clear();
-        await idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
-        await encerrarSessaoLocal(supabase.auth);
+        // A identidade desaparece da memória antes de qualquer await. Assim, a
+        // LoginPage nunca interpreta a sessão antiga como uma sessão autenticada.
+        logoutIniciadoRef.current = true;
+        userIdRef.current = null;
+        requisicaoPerfilRef.current += 1;
+        setSessao(null);
         perfilRef.current = null;
         setPerfil(null);
-        await router.navigate({ to: '/login', replace: true });
+        setErroPerfil(null);
+        bootResolvidoRef.current = true;
+        definirContextoOffline(null, null);
+        setCarregando(false);
+
+        // scope=local remove a sessão local antes da tentativa remota de revogação.
+        // Não aguardamos a rede para liberar a interface; falha remota não reautentica.
+        try {
+          void encerrarSessaoLocal(supabase.auth).catch(() => undefined);
+        } catch {
+          // O estado local do React já foi encerrado; a navegação não fica bloqueada.
+        }
+
+        try {
+          try {
+            await queryClient.cancelQueries();
+          } catch {
+            // O cancelamento de consultas não pode impedir o encerramento da sessão.
+          }
+          queryClient.clear();
+          await idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
+        } finally {
+          // A limpeza de cache nunca pode deixar o AuthGate preso em "Carregando…".
+          setCarregando(false);
+        }
       },
     );
-  }, [queryClient, router]);
+  }, [queryClient]);
 
   const recarregarPerfil = useCallback(async () => {
     if (modoDemo) {
