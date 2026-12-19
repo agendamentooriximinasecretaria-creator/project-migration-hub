@@ -1,7 +1,7 @@
 export interface InterviewerVisitProductivityInput {
   interviewer_id: string | null;
   status: string;
-  result_item?: { result: string } | null;
+  result_item?: { result: string } | null | undefined;
 }
 export interface InterviewerProductivity {
   total: number; success: number; difficulties: number; goal: number;
