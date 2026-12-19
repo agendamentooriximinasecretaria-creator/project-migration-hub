@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { cadOrganizationAdminSchema, cadOrganizationSchema, cadOrganizationStatusSchema, cadOrganizationUpdateSchema } from './cad-organization-schema';
+import { cadOrganizationAdminSchema, cadOrganizationPlanCreateSchema, cadOrganizationPlanUpdateSchema, cadOrganizationSchema, cadOrganizationStatusSchema, cadOrganizationUpdateSchema } from './cad-organization-schema';
 
 export const getCadMasterMetrics = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
@@ -46,4 +46,28 @@ export const createCadOrganizationAdmin = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const { createAuthorizedCadOrganizationAdmin } = await import('./cad-organizations.server');
     return createAuthorizedCadOrganizationAdmin(data, context.supabase);
+  });
+
+
+export const listCadOrganizationPlans = createServerFn({ method: 'GET' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { listAuthorizedCadOrganizationPlans } = await import('./cad-organization-plans.server');
+    return listAuthorizedCadOrganizationPlans(context.supabase);
+  });
+
+export const createCadOrganizationPlan = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(cadOrganizationPlanCreateSchema)
+  .handler(async ({ data, context }) => {
+    const { createAuthorizedCadOrganizationPlan } = await import('./cad-organization-plans.server');
+    return createAuthorizedCadOrganizationPlan(data, context.supabase);
+  });
+
+export const updateCadOrganizationPlan = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(cadOrganizationPlanUpdateSchema)
+  .handler(async ({ data, context }) => {
+    const { updateAuthorizedCadOrganizationPlan } = await import('./cad-organization-plans.server');
+    return updateAuthorizedCadOrganizationPlan(data, context.supabase);
   });
