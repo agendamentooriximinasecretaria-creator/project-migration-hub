@@ -87,3 +87,11 @@ export const updateCadMasterPixSettings = createServerFn({ method: 'POST' })
     const { updateAuthorizedCadMasterPixSettings } = await import('./cad-organizations.server');
     return updateAuthorizedCadMasterPixSettings(data, context.supabase);
   });
+
+
+export const seedDefaultCadOrganizationPlans = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { seedDefaultCadOrganizationPlans: seed } = await import('./cad-organization-plans.server');
+    return seed(context.supabase);
+  });

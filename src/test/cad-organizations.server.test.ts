@@ -203,3 +203,90 @@ describe('escritas administrativas de organizações', () => {
   });
 
 });
+
+
+describe('catálogo padrão de planos do Master', () => {
+  const defaultNames = [
+    'Básico Municipal (Pequeno Porte)',
+    'Intermediário Municipal (Médio Porte)',
+    'Avançado Municipal (Grande Porte)',
+    'Institucional / Cortesia / Piloto',
+    'Padrão Corporativo',
+  ];
+
+  function configurarCatalogo(existingNames: string[] = []) {
+    const inserted: Record<string, unknown>[] = [];
+    const query: any = {};
+    query.select = vi.fn(() => query);
+    query.in = vi.fn(async () => ({
+      data: existingNames.map((name, index) => ({
+        organization_type: index === 4 ? 'private' : 'public',
+        name,
+      })),
+      error: null,
+    }));
+    query.insert = vi.fn((payload: Record<string, unknown>) => {
+      inserted.push(payload);
+      const insertQuery: any = {};
+      insertQuery.select = vi.fn(() => insertQuery);
+      insertQuery.single = vi.fn(async () => ({
+        data: { organization_type: payload['organization_type'], name: payload['name'] },
+        error: null,
+      }));
+      return insertQuery;
+    });
+    serviceAdmin.from.mockReturnValue(query);
+    return { inserted };
+  }
+
+  it('bloqueia a carga antes de consultar o catálogo quando não é Super Admin', async () => {
+    const caller = makeCaller(false);
+    const { seedDefaultCadOrganizationPlans } = await import('@/lib/cad-organization-plans.server');
+    await expect(seedDefaultCadOrganizationPlans(caller as never)).rejects.toThrow('somente o Super Administrador');
+    expect(caller.rpc).toHaveBeenCalledWith('fn_is_super_admin');
+    expect(serviceAdmin.from).not.toHaveBeenCalled();
+  });
+
+  it('insere os cinco modelos públicos e privados', async () => {
+    const caller = makeCaller(true);
+    const { inserted } = configurarCatalogo();
+    const { seedDefaultCadOrganizationPlans } = await import('@/lib/cad-organization-plans.server');
+    const result = await seedDefaultCadOrganizationPlans(caller as never);
+
+    expect(result.createdCount).toBe(5);
+    expect(result.skippedCount).toBe(0);
+    expect(inserted).toHaveLength(5);
+    expect(inserted[0]).toMatchObject({
+      name: defaultNames[0],
+      organization_type: 'public',
+      monthly_fee: 1490,
+      billing_cycle: 'monthly',
+      max_users: 10,
+    });
+    expect(inserted[3]).toMatchObject({
+      name: defaultNames[3],
+      organization_type: 'public',
+      monthly_fee: 0,
+      billing_cycle: 'exempt',
+      due_day: 1,
+      max_users: 15,
+    });
+    expect(inserted[4]).toMatchObject({
+      name: 'Padrão Corporativo',
+      organization_type: 'private',
+      monthly_fee: 1990,
+      max_users: 15,
+    });
+  });
+
+  it('não duplica nem altera modelos que já existem', async () => {
+    const caller = makeCaller(true);
+    const { inserted } = configurarCatalogo(defaultNames);
+    const { seedDefaultCadOrganizationPlans } = await import('@/lib/cad-organization-plans.server');
+    const result = await seedDefaultCadOrganizationPlans(caller as never);
+
+    expect(result.createdCount).toBe(0);
+    expect(result.skippedCount).toBe(5);
+    expect(inserted).toHaveLength(0);
+  });
+});

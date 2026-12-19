@@ -118,3 +118,112 @@ export async function updateAuthorizedCadOrganizationPlan(
   }
   return data;
 }
+
+
+const DEFAULT_CAD_ORGANIZATION_PLANS: readonly CadOrganizationPlanCreateInput[] = [
+  {
+    organization_type: 'public',
+    name: 'Básico Municipal (Pequeno Porte)',
+    monthly_fee: 1490,
+    billing_cycle: 'monthly',
+    due_day: 10,
+    max_users: 10,
+    description: 'Ideal para municípios de pequeno porte com 1 unidade de CRAS e equipe de campo reduzida.',
+    is_active: true,
+  },
+  {
+    organization_type: 'public',
+    name: 'Intermediário Municipal (Médio Porte)',
+    monthly_fee: 2490,
+    billing_cycle: 'monthly',
+    due_day: 10,
+    max_users: 25,
+    description: 'Para cidades médias com múltiplos CRAS, coordenação e até 25 operadores simultâneos.',
+    is_active: true,
+  },
+  {
+    organization_type: 'public',
+    name: 'Avançado Municipal (Grande Porte)',
+    monthly_fee: 3990,
+    billing_cycle: 'monthly',
+    due_day: 10,
+    max_users: 60,
+    description: 'Para cidades de grande porte com ampla rede socioassistencial e equipes volantes.',
+    is_active: true,
+  },
+  {
+    organization_type: 'public',
+    name: 'Institucional / Cortesia / Piloto',
+    monthly_fee: 0,
+    billing_cycle: 'exempt',
+    due_day: 1,
+    max_users: 15,
+    description: 'Contrato gratuito de parceria técnica, cidades-piloto ou homologação. Acesso permanente sem faturamento.',
+    is_active: true,
+  },
+  {
+    organization_type: 'private',
+    name: 'Padrão Corporativo',
+    monthly_fee: 1990,
+    billing_cycle: 'monthly',
+    due_day: 10,
+    max_users: 15,
+    description: 'Para consultorias e empresas privadas de apoio socioassistencial.',
+    is_active: true,
+  },
+];
+
+/** Insere apenas modelos ausentes; nunca altera planos já cadastrados. */
+export async function seedDefaultCadOrganizationPlans(caller: SupabaseClient<Database>) {
+  await exigirSuperAdmin(caller);
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const { data: existing, error: lookupError } = await supabaseAdmin
+    .from('organization_plans')
+    .select('organization_type, name')
+    .in('organization_type', ['public', 'private']);
+
+  if (lookupError) {
+    throw new Error('Não foi possível consultar o catálogo atual antes de inserir os modelos padrão.');
+  }
+
+  const existingKeys = new Set(
+    (existing ?? []).map((plan) => `${plan.organization_type}:${plan.name.trim().toLocaleLowerCase('pt-BR')}`),
+  );
+  const created: { organization_type: 'public' | 'private'; name: string }[] = [];
+  let skippedCount = 0;
+
+  for (const plan of DEFAULT_CAD_ORGANIZATION_PLANS) {
+    const key = `${plan.organization_type}:${plan.name.trim().toLocaleLowerCase('pt-BR')}`;
+    if (existingKeys.has(key)) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('organization_plans')
+      .insert(plan)
+      .select('organization_type, name')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') {
+        skippedCount += 1;
+        continue;
+      }
+      throw new Error(error.message || `Não foi possível inserir o modelo "${plan.name}".`);
+    }
+    if (!data) {
+      throw new Error(`O banco não confirmou a inclusão do modelo "${plan.name}".`);
+    }
+
+    created.push({ organization_type: data.organization_type, name: data.name });
+    existingKeys.add(key);
+  }
+
+  return {
+    createdCount: created.length,
+    skippedCount,
+    totalCount: DEFAULT_CAD_ORGANIZATION_PLANS.length,
+    created,
+  };
+}
