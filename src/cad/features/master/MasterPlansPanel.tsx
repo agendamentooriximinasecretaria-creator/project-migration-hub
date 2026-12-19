@@ -136,7 +136,7 @@ export function MasterPlansPanel() {
   }
 
   function alterarAtivacao(plan: OrganizationPlan) {
-    updateMutation.mutate({ ...formFromPlan(plan), is_active: !plan.is_active });
+    updateMutation.mutate({ ...formFromPlan(plan), id: plan.id, is_active: !plan.is_active });
   }
 
   function renderPlans(items: OrganizationPlan[], type: OrganizationType) {
