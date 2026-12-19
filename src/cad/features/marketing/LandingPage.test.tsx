@@ -13,7 +13,9 @@ describe('landing page comercial do CADvisita.app', () => {
   });
   it('mantém as chamadas de acesso ligadas à rota /login', () => {
     render(<LandingPage />);
-    expect(screen.getByRole('link', { name: /acessar sistema/i })).toHaveAttribute('href', '/login');
+    const acessoLinks = screen.getAllByRole('link', { name: /acessar sistema/i });
+    expect(acessoLinks).toHaveLength(2);
+    acessoLinks.forEach(link => expect(link).toHaveAttribute('href', '/login'));
     expect(screen.getByRole('link', { name: /já sou município conveniado/i })).toHaveAttribute('href', '/login');
     expect(screen.getByRole('link', { name: /acesso restrito do município/i })).toHaveAttribute('href', '/login');
   });

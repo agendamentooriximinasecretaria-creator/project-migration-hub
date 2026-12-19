@@ -219,7 +219,7 @@ export function LandingPage() {
                 <a href="/login" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 py-3 text-sm font-bold text-foreground transition hover:border-brand-300 hover:bg-brand-50">Já sou município conveniado <ArrowRight className="h-4 w-4" /></a>
               </div>
               <div className="mt-8 grid gap-3 text-xs text-muted-foreground sm:grid-cols-2">
-                {['Controles de acesso e recursos de apoio à LGPD','Fila offline para operações compatíveis','Histórico de ações e registros por organização','Dados demonstrativos separados dos dados reais'].map(item => <span key={item} className="flex items-start gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-700" />{item}</span>)}
+                {['Controles de acesso e recursos de apoio à LGPD','Fila offline para operações compatíveis','Histórico de ações e registros por organização','Mockups ilustrativos com dados fictícios'].map(item => <span key={item} className="flex items-start gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-700" />{item}</span>)}
               </div>
               <p className="mt-6 text-[10px] leading-5 text-muted-foreground">Recursos disponíveis conforme configuração, permissões, conexão e compatibilidade do dispositivo. A plataforma não substitui sistemas oficiais nem constitui certificação de conformidade legal.</p>
             </div>
