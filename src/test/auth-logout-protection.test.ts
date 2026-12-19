@@ -51,7 +51,7 @@ describe('proteção do logout com operações offline', () => {
   });
 
   it('cancela sem executar limpeza ou logout quando o usuário rejeita', async () => {
-    const confirmar = vi.fn(() => false);
+    const confirmar = vi.fn((_mensagem: string) => false);
     const executarLogout = vi.fn().mockResolvedValue(undefined);
 
     const resultado = await executarLogoutComConfirmacao(2, confirmar, executarLogout);
