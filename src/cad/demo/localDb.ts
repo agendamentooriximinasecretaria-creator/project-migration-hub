@@ -74,6 +74,7 @@ export const USUARIO_DEMO: UserWithRole = {
   active: true,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
+  monthly_visit_goal: 60,
   role: 'admin',
 };
 
@@ -156,6 +157,7 @@ function montarBancoInicial(): BancoDemo {
       active: true,
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
+      monthly_visit_goal: 60,
     },
   ];
   const userRoles: UserRole[] = [
@@ -249,6 +251,8 @@ function montarBancoInicial(): BancoDemo {
         mobile: item.celular,
         notes: null,
         active: true,
+        social_benefits: [],
+        cadunico_last_updated_at: null,
         created_at: item.criado_em,
         updated_at: item.atualizado_em,
       };
@@ -627,6 +631,8 @@ function acharOuCriarCidadao(banco: BancoDemo, dados: {
       mobile: dados.mobile || null,
       notes: dados.notes || null,
       active: true,
+      social_benefits: [],
+      cadunico_last_updated_at: null,
       created_at: agora(),
       updated_at: agora(),
     };
@@ -1807,6 +1813,7 @@ export function demoCreateUser(dados: { full_name: string; email: string; role: 
     active: true,
     created_at: agora(),
     updated_at: agora(),
+    monthly_visit_goal: 60,
   };
   banco.profiles.push(profile);
   banco.userRoles.push({ id: uid(), user_id: profile.id, role: dados.role, created_at: agora() });

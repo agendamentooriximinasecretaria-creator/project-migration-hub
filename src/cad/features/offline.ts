@@ -202,6 +202,8 @@ export function cidadaoPendente(values: CitizenFormValues, idBase?: string): Cit
     mobile: values.mobile || null,
     notes: values.notes || null,
     active: true,
+    social_benefits: values.social_benefits ?? [],
+    cadunico_last_updated_at: values.cadunico_last_updated_at || null,
     created_at: agora(),
     updated_at: agora(),
   };

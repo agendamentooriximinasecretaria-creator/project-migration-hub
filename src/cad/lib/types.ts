@@ -75,7 +75,7 @@ export interface Profile {
   active: boolean;
   created_at: string;
   updated_at: string;
-  monthly_visit_goal: number;
+  monthly_visit_goal?: number;
 }
 
 export interface UserRole {
@@ -113,8 +113,8 @@ export interface Citizen {
   mobile: string | null;
   notes: string | null;
   active: boolean;
-  social_benefits: string[];
-  cadunico_last_updated_at: string | null;
+  social_benefits?: string[];
+  cadunico_last_updated_at?: string | null;
   created_at: string;
   updated_at: string;
 }
