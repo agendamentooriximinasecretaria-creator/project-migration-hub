@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { accessForRole } from '@/lib/cad-access';
+import { applySuspendedOrganizationWriteGate } from '@/cad/lib/organization-write-access';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import type { Session } from '@supabase/supabase-js';
@@ -352,9 +353,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       erroPerfil,
       role,
       ...access,
-      canWrite: access.canWrite && !organizationSuspended,
-      canManage: access.canManage && !organizationSuspended,
-      podeGerenciar: access.canManage && !organizationSuspended,
+      canWrite: applySuspendedOrganizationWriteGate(perfil?.organization?.status, access.canWrite),
+      canManage: applySuspendedOrganizationWriteGate(perfil?.organization?.status, access.canManage),
+      podeGerenciar: applySuspendedOrganizationWriteGate(perfil?.organization?.status, access.canManage),
       ehMaster: (perfil?.active ?? false) && role === 'super_admin' && perfil?.organization_id === null,
       entrar,
       sair,

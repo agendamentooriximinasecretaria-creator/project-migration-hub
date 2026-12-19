@@ -22,6 +22,8 @@ import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useAssignCase, useCases, useCreateTeamMember, useTeam, useUpdateTeamMember, useVisits, useUpdateMonthlyVisitGoal } from '@/cad/features/hooks';
 import { CASE_TYPE_LABEL } from '@/cad/lib/constants';
 import { formatarData } from '@/cad/lib/utils';
+import { calculateInterviewerProductivity } from '@/cad/lib/team-productivity';
+import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
 
 export function TeamPage() {
   const { canManage, canWrite } = useAuth();
@@ -44,17 +46,10 @@ export function TeamPage() {
     [casos],
   );
 
-  const produtividade = useMemo(() => {
-    const sucesso = new Set(['CADASTRO_FEITO_NA_VISITA', 'CADASTRO_REALIZADO_NO_CAD', 'ATUALIZACAO_FEITA_NA_VISITA', 'ATUALIZACAO_REALIZADA_NO_CAD']);
-    const insucesso = new Set(['CASA_FECHADA', 'ENDERECO_NAO_ENCONTRADO', 'MUDOU_DE_ENDERECO', 'VIAJANDO']);
-    return (equipe ?? []).map((membro) => {
-      const registros = visitasMes.filter((visita) => visita.interviewer_id === membro.id && visita.status === 'realizado');
-      const totalSucesso = registros.filter((visita) => visita.result_item?.result && sucesso.has(visita.result_item.result)).length;
-      const totalInsucesso = registros.filter((visita) => visita.result_item?.result && insucesso.has(visita.result_item.result)).length;
-      const meta = membro.monthly_visit_goal ?? 60;
-      return { membro, total: registros.length, sucesso: totalSucesso, insucesso: totalInsucesso, meta, percentual: meta > 0 ? Math.round((registros.length / meta) * 100) : 0, efetividade: registros.length ? Math.round((totalSucesso / registros.length) * 100) : 0 };
-    }).sort((a, b) => b.total - a.total || a.membro.full_name.localeCompare(b.membro.full_name, 'pt-BR'));
-  }, [equipe, visitasMes]);
+  const produtividade = useMemo(() => (equipe ?? []).map((membro) => ({
+    membro,
+    ...calculateInterviewerProductivity(visitasMes, membro.id, membro.monthly_visit_goal ?? 60),
+  })).sort((a, b) => b.total - a.total || a.membro.full_name.localeCompare(b.membro.full_name, 'pt-BR')), [equipe, visitasMes]);
 
   const carga = useMemo(() => {
     const mapa = new Map<string, number>();
@@ -175,18 +170,31 @@ export function TeamPage() {
           <p className="text-sm text-muted-foreground">Visitas concluídas no mês, efetividade e progresso em relação à meta individual.</p>
         </CardHeader>
         <CardContent className="space-y-3">
+          {produtividade.length > 0 ? (
+            <div className="h-[280px] w-full" role="img" aria-label="Gráfico de barras horizontais com visitas concluídas por entrevistador">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={produtividade.map((item) => ({ nome: item.membro.full_name, visitas: item.total }))} layout="vertical" margin={{ top: 4, right: 18, bottom: 4, left: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                  <XAxis type="number" allowDecimals={false} />
+                  <YAxis type="category" dataKey="nome" width={140} tick={{ fontSize: 11 }} />
+                  <ChartTooltip />
+                  <Bar dataKey="visitas" name="Visitas concluídas" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : null}
           {produtividade.length === 0 ? <EmptyState titulo="Sem entrevistadores cadastrados" /> : produtividade.map((item, index) => (
             <div key={item.membro.id} className="rounded-xl border border-border p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div><p className="text-sm font-semibold">{index + 1}. {item.membro.full_name}</p><p className="text-xs text-muted-foreground">{item.total} visita(s) concluída(s) · {item.sucesso} com sucesso · {item.insucesso} dificuldade(s) de campo</p></div>
-                <Badge>{item.efetividade}% de efetividade</Badge>
+                <div><p className="text-sm font-semibold">{index + 1}. {item.membro.full_name}</p><p className="text-xs text-muted-foreground">{item.total} visita(s) concluída(s) · {item.success} com sucesso · {item.difficulties} dificuldade(s) de campo</p></div>
+                <Badge>{item.effectivenessPercent}% de efetividade</Badge>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-3">
-                <div className="h-2 min-w-[140px] flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, item.percentual)}%` }} /></div>
-                <span className="text-xs tabular-nums">{item.total}/{item.meta} ({item.percentual}%)</span>
-                {canManage && item.membro.profile_id ? <label className="flex items-center gap-2 text-xs">Meta mensal <Input type="number" min={0} max={10000} className="h-8 w-24" defaultValue={item.meta} aria-label={`Meta mensal de ${item.membro.full_name}`} onBlur={(event) => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= 0 && value <= 10000 && value !== item.meta && item.membro.profile_id) salvarMeta.mutate({ profileId: item.membro.profile_id, goal: value }); }} /></label> : null}
+                <div className="h-2 min-w-[140px] flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, item.progressPercent)}%` }} /></div>
+                <span className="text-xs tabular-nums">{item.total}/{item.goal} ({item.progressPercent}%)</span>
+                {canManage && item.membro.profile_id ? <label className="flex items-center gap-2 text-xs">Meta mensal <Input type="number" min={0} max={10000} className="h-8 w-24" defaultValue={item.goal} aria-label={`Meta mensal de ${item.membro.full_name}`} onBlur={(event) => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= 0 && value <= 10000 && value !== item.goal && item.membro.profile_id) salvarMeta.mutate({ profileId: item.membro.profile_id, goal: value }); }} /></label> : null}
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">Em aberto: {carga.get(item.membro.id) ?? 0} · Taxa de sucesso: {item.efetividade}%</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">Em aberto: {carga.get(item.membro.id) ?? 0} · Taxa de sucesso: {item.effectivenessPercent}%</p>
             </div>
           ))}
         </CardContent>
