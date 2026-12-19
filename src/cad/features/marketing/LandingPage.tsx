@@ -65,18 +65,18 @@ function FieldTabletMockup() {
               <div><p className="text-xs font-extrabold text-foreground">CADvisita.app</p><p className="text-[10px] text-muted-foreground">Município demonstrativo · Operador de campo</p></div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="hidden items-center gap-1.5 rounded-full border border-accent-200 bg-accent-50 px-2.5 py-1.5 text-[9px] font-bold text-accent-800 sm:inline-flex"><Wifi className="h-3 w-3" /> Conexão ativa</span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-200 bg-accent-50 px-2.5 py-1.5 text-[9px] font-bold text-accent-800"><CheckCircle2 className="h-3 w-3" /> Fila pronta · 0 pendências</span>
+              <span className="hidden items-center gap-1.5 rounded-full border border-accent-200 bg-accent-50 dark:bg-accent-950/50 px-2.5 py-1.5 text-[9px] font-bold text-accent-800 dark:text-accent-300 sm:inline-flex"><Wifi className="h-3 w-3" /> Conexão ativa</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-200 bg-accent-50 dark:bg-accent-950/50 px-2.5 py-1.5 text-[9px] font-bold text-accent-800 dark:text-accent-300"><CheckCircle2 className="h-3 w-3" /> Fila pronta · 0 pendências</span>
             </div>
           </div>
           <div className="grid gap-3 p-3 sm:gap-4 sm:p-5 lg:grid-cols-[1.08fr_.92fr]">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand-700 dark:text-brand-400">Visita domiciliar em campo</p><p className="mt-1 text-base font-extrabold tracking-tight text-foreground">Localização do atendimento</p></div>
-                <span className="rounded-xl bg-brand-50 p-2 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300"><MapPin className="h-4 w-4" /></span>
+                <span className="rounded-xl bg-brand-50 p-2 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"><MapPin className="h-4 w-4" /></span>
               </div>
               <div className="relative isolate overflow-hidden rounded-2xl border border-border/70 bg-muted/70 p-2.5 shadow-inner sm:p-3">
-                <div className="relative h-[190px] overflow-hidden rounded-xl border border-border/60 bg-accent-50/70 dark:bg-slate-900/70 sm:h-[215px]">
+                <div className="relative h-[190px] overflow-hidden rounded-xl border border-border/60 bg-accent-50/70 dark:bg-accent-950/50 dark:bg-slate-900/70 sm:h-[215px]">
                   <div className="absolute inset-0 opacity-70 [background-image:linear-gradient(0deg,transparent_0%,transparent_47%,var(--color-border)_48%,var(--color-border)_50%,transparent_51%),linear-gradient(90deg,transparent_0%,transparent_47%,var(--color-border)_48%,var(--color-border)_50%,transparent_51%)] [background-size:76px_64px]" />
                   <div className="absolute -left-8 top-12 h-8 w-[120%] rotate-[-13deg] rounded-full border-y border-border/70 bg-card/90 shadow-sm" />
                   <div className="absolute -left-8 top-[62%] h-7 w-[120%] rotate-[11deg] rounded-full border-y border-border/70 bg-card/90 shadow-sm" />
@@ -93,7 +93,7 @@ function FieldTabletMockup() {
                   </div>
                   <div className="absolute left-3 top-3 rounded-lg border border-border/70 bg-card/90 px-2.5 py-1.5 text-[9px] font-semibold text-foreground shadow-card backdrop-blur">Área de atendimento</div>
                   <div className="absolute bottom-3 left-3 rounded-lg border border-border/70 bg-card/90 px-2.5 py-1.5 text-[9px] font-semibold text-foreground shadow-card backdrop-blur">-1.759° · -55.866° <span className="ml-1 text-muted-foreground">exemplo</span></div>
-                  <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-accent-200 bg-accent-50/95 px-2.5 py-1.5 text-[9px] font-bold text-accent-800 shadow-sm"><Navigation className="h-3 w-3" /> GPS disponível</div>
+                  <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-accent-200 bg-accent-50/95 dark:bg-accent-950/50 px-2.5 py-1.5 text-[9px] font-bold text-accent-800 dark:text-accent-300 shadow-sm"><Navigation className="h-3 w-3" /> GPS disponível</div>
                   <div className="absolute bottom-3 right-3 rounded-lg border border-border/70 bg-card/90 px-2.5 py-1.5 text-[9px] font-bold text-foreground shadow-card backdrop-blur">Precisão exemplo: 3,8 m</div>
                 </div>
               </div>
@@ -109,14 +109,14 @@ function FieldTabletMockup() {
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-accent-100 to-brand-100 text-xs font-extrabold text-brand-800 dark:from-accent-900/30 dark:to-brand-900/40 dark:text-brand-200">FD</span>
                     <div><p className="text-xs font-extrabold text-foreground">Família demonstrativa</p><p className="mt-0.5 text-[10px] text-muted-foreground">Bairro Centro · CV-2026-0084</p></div>
                   </div>
-                  <span className="rounded-full bg-brand-50 px-2 py-1 text-[9px] font-bold text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">Ficha 360°</span>
+                  <span className="rounded-full bg-brand-50 px-2 py-1 text-[9px] font-bold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">Ficha 360°</span>
                 </div>
                 <div className="mt-4 flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-muted-foreground"><span>Régua de acompanhamento</span><span>18 de 24 meses</span></div>
                 <div className="mt-2 grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]" aria-label="Régua ilustrativa dos 24 meses">
                   {Array.from({ length: 24 }, (_, index) => <span key={index} className={'h-2.5 rounded-sm ' + (index < 18 ? 'bg-accent-500' : index < 23 ? 'bg-amber-400' : 'bg-rose-500')} />)}
                 </div>
                 <div className="mt-2 flex justify-between text-[9px] text-muted-foreground"><span>Atualizado</span><span>Alerta preventivo</span><span>Limite ilustrativo</span></div>
-                <div className="mt-3 flex items-center gap-2 rounded-lg bg-accent-50 px-2.5 py-2 text-[10px] font-bold text-accent-800 dark:bg-accent-900/20 dark:text-accent-200"><CheckCircle2 className="h-3.5 w-3.5" /> Acompanhamento cadastral · dados de exemplo</div>
+                <div className="mt-3 flex items-center gap-2 rounded-lg bg-accent-50 px-2.5 py-2 text-[10px] font-bold text-accent-800 dark:bg-accent-950/60 dark:text-accent-300"><CheckCircle2 className="h-3.5 w-3.5" /> Acompanhamento cadastral · dados de exemplo</div>
               </div>
               <div className="rounded-xl border border-brand-200/70 bg-gradient-to-br from-brand-50/80 to-card p-3.5 dark:from-brand-900/20">
                 <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2 text-brand-800 dark:text-brand-200"><FileCheck2 className="h-4 w-4" /><span className="text-[10px] font-extrabold">Registro de assinatura</span></div><span className="rounded-full bg-accent-100 px-2 py-0.5 text-[9px] font-bold text-accent-800 dark:bg-accent-900/40 dark:text-accent-200">Demonstrativo</span></div>
@@ -135,7 +135,7 @@ function FieldTabletMockup() {
         </div>
       </div>
       <div className="absolute -bottom-5 -left-3 hidden items-center gap-3 rounded-2xl border border-border/70 bg-card/95 px-4 py-3 shadow-pop backdrop-blur-md sm:flex">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-200"><MapPin className="h-4 w-4" /></span>
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-50 text-accent-700 dark:bg-accent-950/60 dark:text-accent-300"><MapPin className="h-4 w-4" /></span>
         <span><span className="block text-xs font-extrabold text-foreground">Registro georreferenciado</span><span className="block text-[10px] text-muted-foreground">Conforme permissão e precisão do dispositivo</span></span>
       </div>
     </div>
@@ -146,15 +146,15 @@ function CitizenRecordMockup() {
   return (
     <div className="rounded-2xl border border-border bg-card p-4 shadow-card">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-50 text-sm font-extrabold text-brand-700">FD</div><div><p className="text-sm font-bold text-foreground">Família demonstrativa</p><p className="text-xs text-muted-foreground">Ficha 360° · protocolo CV-000248</p></div></div>
-        <span className="rounded-full bg-accent-50 px-2.5 py-1 text-[10px] font-bold text-accent-800">Ativa</span>
+        <div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-50 dark:bg-brand-950/50 text-sm font-extrabold text-brand-700 dark:text-brand-300">FD</div><div><p className="text-sm font-bold text-foreground">Família demonstrativa</p><p className="text-xs text-muted-foreground">Ficha 360° · protocolo CV-000248</p></div></div>
+        <span className="rounded-full bg-accent-50 dark:bg-accent-950/50 px-2.5 py-1 text-[10px] font-bold text-accent-800 dark:text-accent-300">Ativa</span>
       </div>
       <div className="mt-5 flex items-center justify-between text-[10px] font-semibold text-muted-foreground"><span>ACOMPANHAMENTO CADÚNICO</span><span>18 / 24 MESES</span></div>
       <div className="mt-2 grid grid-cols-[repeat(24,minmax(0,1fr))] gap-1" aria-label="Régua ilustrativa de 24 meses">
         {Array.from({ length: 24 }, (_, index) => <span key={index} className={'h-2.5 rounded-sm ' + (index < 18 ? 'bg-accent-500' : 'bg-amber-400')} />)}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <div className="rounded-xl bg-accent-50 p-3"><p className="text-[10px] font-semibold text-accent-800">18 meses</p><p className="mt-0.5 text-xs font-bold text-accent-900">Revisão preventiva</p></div>
+        <div className="rounded-xl bg-accent-50 dark:bg-accent-950/50 p-3"><p className="text-[10px] font-semibold text-accent-800 dark:text-accent-300">18 meses</p><p className="mt-0.5 text-xs font-bold text-accent-900 dark:text-accent-200">Revisão preventiva</p></div>
         <div className="rounded-xl bg-amber-50 p-3"><p className="text-[10px] font-semibold text-amber-800">24 meses</p><p className="mt-0.5 text-xs font-bold text-amber-900">Prazo de atenção</p></div>
       </div>
       <div className="mt-4 flex items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground"><Activity className="h-4 w-4 text-brand-700" />Histórico de visitas e atualizações em uma única ficha</div>
@@ -170,8 +170,8 @@ function TeamGoalMockup() {
   ];
   return (
     <div className="rounded-2xl border border-border bg-card p-4 shadow-card">
-      <div className="flex items-center justify-between gap-2"><div><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Painel da equipe</p><p className="mt-1 text-sm font-bold text-foreground">Acompanhamento de metas</p></div><span className="rounded-xl bg-brand-50 p-2 text-brand-700"><BarChart3 className="h-4 w-4" /></span></div>
-      <div className="mt-5 flex items-end justify-between"><div><p className="text-3xl font-extrabold tracking-tight text-foreground">74%</p><p className="text-[10px] text-muted-foreground">Meta ilustrativa do período</p></div><span className="rounded-full border border-accent-200 bg-accent-50 px-2.5 py-1 text-[10px] font-bold text-accent-800">Em acompanhamento</span></div>
+      <div className="flex items-center justify-between gap-2"><div><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Painel da equipe</p><p className="mt-1 text-sm font-bold text-foreground">Acompanhamento de metas</p></div><span className="rounded-xl bg-brand-50 dark:bg-brand-950/50 p-2 text-brand-700 dark:text-brand-300"><BarChart3 className="h-4 w-4" /></span></div>
+      <div className="mt-5 flex items-end justify-between"><div><p className="text-3xl font-extrabold tracking-tight text-foreground">74%</p><p className="text-[10px] text-muted-foreground">Meta ilustrativa do período</p></div><span className="rounded-full border border-accent-200 bg-accent-50 dark:bg-accent-950/50 px-2.5 py-1 text-[10px] font-bold text-accent-800 dark:text-accent-300">Em acompanhamento</span></div>
       <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-muted"><div className="h-full w-3/4 rounded-full bg-brand-600" /></div>
       <div className="mt-4 space-y-2.5">
         {teams.map(item => <div key={item.name}><div className="mb-1 flex justify-between text-[10px]"><span className="font-medium text-foreground">{item.name}</span><span className="text-muted-foreground">{item.value}</span></div><div className="h-1.5 rounded-full bg-muted"><div className={'h-full rounded-full bg-accent-500 ' + item.width} /></div></div>)}
@@ -189,11 +189,11 @@ function ReceptionMockup() {
   ];
   return (
     <div className="rounded-2xl border border-border bg-card p-4 shadow-card">
-      <div className="flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Rotina do CRAS</p><p className="mt-1 text-sm font-bold text-foreground">Atendimentos do dia</p></div><span className="rounded-xl bg-accent-50 p-2 text-accent-800"><Workflow className="h-4 w-4" /></span></div>
+      <div className="flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Rotina do CRAS</p><p className="mt-1 text-sm font-bold text-foreground">Atendimentos do dia</p></div><span className="rounded-xl bg-accent-50 dark:bg-accent-950/50 p-2 text-accent-800 dark:text-accent-300"><Workflow className="h-4 w-4" /></span></div>
       <div className="mt-4 space-y-2">
-        {visits.map(item => <div key={item.name} className="flex items-center gap-3 rounded-xl border border-border p-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-[10px] font-bold text-brand-700">{item.initials}</span><div className="min-w-0 flex-1"><p className="text-xs font-bold text-foreground">{item.name}</p><p className="truncate text-[10px] text-muted-foreground">{item.detail}</p></div><span className={'shrink-0 rounded-full px-2 py-1 text-[9px] font-bold ' + (item.active ? 'bg-accent-50 text-accent-800' : 'bg-muted text-muted-foreground')}>{item.status}</span></div>)}
+        {visits.map(item => <div key={item.name} className="flex items-center gap-3 rounded-xl border border-border p-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 dark:bg-brand-950/50 text-[10px] font-bold text-brand-700 dark:text-brand-300">{item.initials}</span><div className="min-w-0 flex-1"><p className="text-xs font-bold text-foreground">{item.name}</p><p className="truncate text-[10px] text-muted-foreground">{item.detail}</p></div><span className={'shrink-0 rounded-full px-2 py-1 text-[9px] font-bold ' + (item.active ? 'bg-accent-50 text-accent-800 dark:bg-accent-950/60 dark:text-accent-300' : 'bg-muted text-muted-foreground')}>{item.status}</span></div>)}
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-2"><div className="rounded-xl bg-brand-50 p-3"><Download className="h-4 w-4 text-brand-700" /><p className="mt-2 text-[10px] font-bold text-brand-900">Comprovantes em PDF</p></div><div className="rounded-xl bg-accent-50 p-3"><FileArchive className="h-4 w-4 text-accent-800" /><p className="mt-2 text-[10px] font-bold text-accent-900">Backup municipal ZIP</p></div></div>
+      <div className="mt-4 grid grid-cols-2 gap-2"><div className="rounded-xl bg-brand-50 dark:bg-brand-950/50 p-3"><Download className="h-4 w-4 text-brand-700 dark:text-brand-300" /><p className="mt-2 text-[10px] font-bold text-brand-900 dark:text-brand-100">Comprovantes em PDF</p></div><div className="rounded-xl bg-accent-50 dark:bg-accent-950/50 p-3"><FileArchive className="h-4 w-4 text-accent-800 dark:text-accent-300" /><p className="mt-2 text-[10px] font-bold text-accent-900 dark:text-accent-200">Backup municipal ZIP</p></div></div>
     </div>
   );
 }
@@ -230,7 +230,7 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
       </header>
 
       {connectedDestination ? (
-        <div className="relative z-10 border-b border-accent-200/70 bg-accent-50/80 px-4 py-3 backdrop-blur sm:px-6">
+        <div className="relative z-10 border-b border-accent-200/70 bg-accent-50/80 dark:bg-accent-950/50 px-4 py-3 backdrop-blur sm:px-6">
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
             <p className="flex items-center gap-2 text-xs font-semibold text-accent-900 dark:text-accent-100"><CheckCircle2 className="h-4 w-4" />Você já está conectado ao CADvisita.app.</p>
             <a href={connectedDestination} className="inline-flex items-center gap-1.5 text-xs font-extrabold text-accent-900 underline decoration-accent-400 underline-offset-4 transition hover:text-accent-700 dark:text-accent-100">Ir para o painel <ArrowRight className="h-3.5 w-3.5" /></a>
@@ -240,15 +240,15 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
 
       <main>
         <section className="relative isolate px-4 pb-20 pt-14 sm:px-6 sm:pt-20 lg:px-8 lg:pb-28 lg:pt-24">
-          <div className="absolute inset-x-0 top-0 -z-10 h-[620px] bg-gradient-to-b from-brand-50/90 via-background to-background" />
+          <div className="absolute inset-x-0 top-0 -z-10 h-[620px] bg-gradient-to-b from-brand-50/90 via-background to-background dark:from-brand-950/50 dark:via-background dark:to-background" />
           <div className="mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[.92fr_1.08fr] lg:gap-10">
             <div className="max-w-2xl">
-              <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-brand-200 bg-brand-50/95 px-3.5 py-2 text-[11px] font-semibold leading-4 text-brand-700 shadow-card backdrop-blur sm:text-xs dark:border-brand-700 dark:bg-brand-950/85 dark:text-brand-100"><ShieldCheck className="h-4 w-4 shrink-0" />Plataforma GovTech para gestores do CadÚnico e CRAS</div>
+              <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-brand-200 bg-brand-50/95 px-3.5 py-2 text-[11px] font-semibold leading-4 text-brand-700 shadow-card backdrop-blur sm:text-xs dark:border-brand-500/30 dark:bg-brand-950/80 dark:text-brand-200"><ShieldCheck className="h-4 w-4 shrink-0 text-brand-700 dark:text-brand-400" /><span>Plataforma GovTech para gestores do CadÚnico e CRAS</span></div>
               <h1 className="mt-7 text-[2.55rem] font-extrabold leading-[1.06] tracking-[-0.045em] text-foreground sm:text-5xl lg:text-[3.65rem]">Modernize as visitas domiciliares do seu município com <span className="bg-gradient-to-r from-brand-700 to-accent-700 bg-clip-text text-transparent dark:from-brand-400 dark:to-accent-300">gestão e rastreabilidade.</span></h1>
               <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">Uma plataforma para CRAS e equipes do Cadastro Único organizarem famílias, visitas, registros de campo, acompanhamento cadastral, metas e relatórios em um só lugar.</p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <WhatsAppLink className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 py-3 text-sm font-bold text-white shadow-card transition duration-200 hover:-translate-y-0.5 hover:bg-brand-800 hover:shadow-pop">Agendar demonstração gratuita <ExternalLink className="h-4 w-4" /></WhatsAppLink>
-                <a href="/login" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 py-3 text-sm font-bold text-foreground transition hover:border-brand-300 hover:bg-brand-50"><LogIn className="h-4 w-4 text-brand-700" />Já sou município conveniado</a>
+                <a href="/login" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 py-3 text-sm font-bold text-foreground transition hover:border-brand-300 hover:bg-brand-50 dark:hover:border-brand-700 dark:hover:bg-brand-950/40"><LogIn className="h-4 w-4 text-brand-700" />Já sou município conveniado</a>
               </div>
               <div className="mt-8 grid gap-3 text-xs text-muted-foreground sm:grid-cols-2">
                 {['Controles de acesso e apoio à LGPD','Fila offline para operações compatíveis','Histórico e auditoria de operações cobertas','Mockups ilustrativos com dados fictícios'].map(item => <span key={item} className="flex items-start gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-700" />{item}</span>)}
@@ -265,7 +265,7 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
               { icon: CloudOff, title: 'Continuidade em campo', desc: 'Fila local para operações compatíveis e sincronização ao reconectar.' },
               { icon: FileCheck2, title: 'Histórico organizado', desc: 'Registros de cidadãos, atendimentos e visitas em um só ambiente.' },
               { icon: LockKeyhole, title: 'Acesso por organização', desc: 'Perfis, permissões e políticas de isolamento no banco de dados.' },
-            ].map((item, index) => <div key={item.title} className={'flex items-start gap-3 py-4 sm:px-5 ' + (index > 0 ? 'border-t border-border sm:border-l sm:border-t-0' : '')}><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><item.icon className="h-5 w-5" /></span><div><p className="text-sm font-bold text-foreground">{item.title}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{item.desc}</p></div></div>)}
+            ].map((item, index) => <div key={item.title} className={'flex items-start gap-3 py-4 sm:px-5 ' + (index > 0 ? 'border-t border-border sm:border-l sm:border-t-0' : '')}><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300"><item.icon className="h-5 w-5" /></span><div><p className="text-sm font-bold text-foreground">{item.title}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{item.desc}</p></div></div>)}
           </div>
         </section>
 
@@ -274,7 +274,7 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
             <SectionHeading eyebrow="Plataforma integrada" title="Da visita domiciliar à gestão municipal, sem perder o contexto." description="Quatro frentes conectadas para reduzir retrabalho, dar visibilidade à operação e apoiar decisões com informações organizadas." centered />
             <div className="mt-12 grid gap-5 lg:grid-cols-2">
               <article id="campo" className="scroll-mt-24 overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-pop sm:p-8">
-                <span className="inline-flex rounded-full bg-brand-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-brand-700">01 · Campo</span>
+                <span className="inline-flex rounded-full bg-brand-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">01 · Campo</span>
                 <h3 className="mt-4 text-xl font-bold text-foreground sm:text-2xl">Operação de campo organizada</h3>
                 <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">Registre visitas com localização quando disponível, assinatura opcional e roteiros que abrem no Google Maps.</p>
                 <ul className="mt-5 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">{['Coleta de localização por GPS, sujeita à permissão do aparelho','Assinatura manuscrita opcional em tela','Roteiros de visitas com abertura no Google Maps','Fila offline para operações suportadas'].map(item => <li key={item} className="flex gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-accent-700" />{item}</li>)}</ul>
@@ -282,7 +282,7 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
               </article>
 
               <article id="cadunico" className="scroll-mt-24 overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-pop sm:p-8">
-                <span className="inline-flex rounded-full bg-accent-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-accent-800">02 · Cadastro</span>
+                <span className="inline-flex rounded-full bg-accent-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-accent-800 dark:bg-accent-950/60 dark:text-accent-300">02 · Cadastro</span>
                 <h3 className="mt-4 text-xl font-bold text-foreground sm:text-2xl">Ficha 360° e acompanhamento CadÚnico</h3>
                 <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">Consulte histórico da família e acompanhe prazos de atualização com alertas preventivos na rotina da equipe.</p>
                 <ul className="mt-5 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">{['Linha do tempo de visitas e atendimentos','Sinalização de revisão a partir de 18 meses','Atenção ao marco de 24 meses','Cadastro de dependentes e benefícios informados'].map(item => <li key={item} className="flex gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-accent-700" />{item}</li>)}</ul>
@@ -291,7 +291,7 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
               </article>
 
               <article id="gestao" className="scroll-mt-24 overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-pop sm:p-8">
-                <span className="inline-flex rounded-full bg-brand-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-brand-700">03 · Gestão</span>
+                <span className="inline-flex rounded-full bg-brand-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">03 · Gestão</span>
                 <h3 className="mt-4 text-xl font-bold text-foreground sm:text-2xl">Metas, produtividade e indicadores</h3>
                 <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">Acompanhe a produção por entrevistador e equipe e prepare relatórios gerenciais para apoiar a prestação de contas.</p>
                 <ul className="mt-5 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">{['Produtividade por profissional e equipe','Metas e resultados por período','Exportação de relatórios em PDF e planilha','Informações de apoio ao acompanhamento do IGD-PBF'].map(item => <li key={item} className="flex gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-accent-700" />{item}</li>)}</ul>
@@ -300,7 +300,7 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
               </article>
 
               <article className="overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-pop sm:p-8">
-                <span className="inline-flex rounded-full bg-accent-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-accent-800">04 · Recepção</span>
+                <span className="inline-flex rounded-full bg-accent-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-accent-800 dark:bg-accent-950/60 dark:text-accent-300">04 · Recepção</span>
                 <h3 className="mt-4 text-xl font-bold text-foreground sm:text-2xl">Rotina do CRAS mais fluida</h3>
                 <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">Organize agendamentos, acompanhe pendências e gere comprovantes e cópias estruturadas dos dados operacionais.</p>
                 <ul className="mt-5 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">{['Agenda e histórico por família','Comprovantes de visita em PDF','Busca e acompanhamento de pendências','Backup municipal ZIP dos conjuntos previstos'].map(item => <li key={item} className="flex gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-accent-700" />{item}</li>)}</ul>
@@ -315,13 +315,13 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
           <div className="mx-auto max-w-7xl">
             <SectionHeading eyebrow="Evolução da rotina" title="Menos papel solto. Mais informação acessível à equipe." description="Uma comparação prática entre controles dispersos e uma operação registrada em um ambiente digital compartilhado." />
             <div className="mt-10 overflow-hidden rounded-3xl border border-border bg-card shadow-card">
-              <div className="grid md:grid-cols-2"><div className="border-b border-border bg-muted/70 p-5 md:border-b-0 md:border-r sm:p-7"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Gestão tradicional em papel</p><h3 className="mt-2 text-xl font-bold text-foreground">Informação fragmentada</h3></div><div className="bg-brand-50/70 p-5 sm:p-7"><p className="text-xs font-bold uppercase tracking-wider text-brand-700">Com CADvisita.app</p><h3 className="mt-2 text-xl font-bold text-brand-900">Registros centralizados</h3></div></div>
+              <div className="grid md:grid-cols-2"><div className="border-b border-border bg-muted/70 p-5 md:border-b-0 md:border-r sm:p-7"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Gestão tradicional em papel</p><h3 className="mt-2 text-xl font-bold text-foreground">Informação fragmentada</h3></div><div className="bg-brand-50/70 p-5 sm:p-7 dark:bg-brand-950/40"><p className="text-xs font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">Com CADvisita.app</p><h3 className="mt-2 text-xl font-bold text-brand-900 dark:text-brand-100">Registros centralizados</h3></div></div>
               {[
                 ['Fichas físicas podem se perder ou ficar desatualizadas','Consulta digital de cidadãos e histórico de atendimentos'],
                 ['Dificuldade para comprovar detalhes de uma visita','Registro de localização e assinatura opcional, quando coletados'],
                 ['Prazos de atualização exigem conferência manual','Sinalização preventiva configurada para 18 e 24 meses'],
                 ['Consolidação de números exige reunir várias planilhas','Indicadores e exportações a partir dos registros do sistema'],
-              ].map(item => <div key={item[0]} className="grid border-t border-border md:grid-cols-2"><div className="flex items-start gap-3 p-5 md:border-r md:border-border sm:px-7"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">—</span><p className="text-sm leading-6 text-muted-foreground">{item[0]}</p></div><div className="flex items-start gap-3 bg-brand-50/35 p-5 sm:px-7"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-800"><Check className="h-3.5 w-3.5" /></span><p className="text-sm font-medium leading-6 text-foreground">{item[1]}</p></div></div>)}
+              ].map(item => <div key={item[0]} className="grid border-t border-border md:grid-cols-2"><div className="flex items-start gap-3 p-5 md:border-r md:border-border sm:px-7"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">—</span><p className="text-sm leading-6 text-muted-foreground">{item[0]}</p></div><div className="flex items-start gap-3 bg-brand-50/35 p-5 sm:px-7 dark:bg-brand-950/20"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-800 dark:bg-accent-950/60 dark:text-accent-300"><Check className="h-3.5 w-3.5" /></span><p className="text-sm font-medium leading-6 text-foreground">{item[1]}</p></div></div>)}
             </div>
             <p className="mt-3 text-[10px] leading-5 text-muted-foreground">A plataforma melhora a organização dos registros, mas não garante por si só a comprovação de todos os fatos nem substitui conferência, validação ou responsabilidade administrativa.</p>
           </div>
@@ -334,7 +334,7 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
               <div className="mt-6 flex items-start gap-3 rounded-2xl border border-border bg-muted/60 p-4"><Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" /><p className="text-xs leading-5 text-muted-foreground">O cenário usa uma divisão linear de 18 meses como referência operacional. Não representa fórmula oficial do IGD-M, não estima repasses federais e não garante pontuação ou desbloqueio de cadastros.</p></div>
             </div>
             <div className="rounded-3xl border border-border bg-card p-6 shadow-card sm:p-8">
-              <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-brand-700">Simulador de capacidade</p><h3 className="mt-2 text-xl font-bold text-foreground">Acompanhamento preventivo</h3></div><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700"><Activity className="h-6 w-6" /></span></div>
+              <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">Simulador de capacidade</p><h3 className="mt-2 text-xl font-bold text-foreground">Acompanhamento preventivo</h3></div><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300"><Activity className="h-6 w-6" /></span></div>
               <label htmlFor="porte-municipio" className="mt-7 block text-sm font-semibold text-foreground">Porte populacional</label>
               <select id="porte-municipio" value={porte} onChange={event => setPorte(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-input bg-background px-3 text-sm font-semibold text-foreground shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/25">
                 <option value="pequeno-i">Pequeno I · até 20.000 habitantes</option>
@@ -359,9 +359,9 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
                 { icon: LockKeyhole, title: 'Isolamento por organização', text: 'Políticas RLS e validações de vínculo organizacional são usadas para separar o acesso aos dados entre municípios.' },
                 { icon: Database, title: 'Exportação de dados', text: 'Backup ZIP com conjuntos operacionais previstos e arquivos JSON estruturados para facilitar a guarda municipal.' },
                 { icon: Fingerprint, title: 'Trilha de auditoria', text: 'Registros de auditoria das operações cobertas pelo sistema ajudam a consultar alterações e atividades registradas.' },
-              ].map(item => <article key={item.title} className="rounded-2xl border border-border bg-card p-6 shadow-card"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700"><item.icon className="h-6 w-6" /></span><h3 className="mt-5 text-lg font-bold text-foreground">{item.title}</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">{item.text}</p></article>)}
+              ].map(item => <article key={item.title} className="rounded-2xl border border-border bg-card p-6 shadow-card"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300"><item.icon className="h-6 w-6" /></span><h3 className="mt-5 text-lg font-bold text-foreground">{item.title}</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">{item.text}</p></article>)}
             </div>
-            <div className="mt-7 rounded-2xl border border-brand-200 bg-brand-50/80 p-5 sm:flex sm:items-start sm:gap-4"><ShieldCheck className="h-6 w-6 shrink-0 text-brand-700" /><div><p className="font-bold text-brand-900">A LGPD depende também da gestão do município.</p><p className="mt-1 text-sm leading-6 text-brand-900/80">O sistema oferece recursos de controle e organização, mas não certifica automaticamente a conformidade legal. A prefeitura deve definir bases legais, perfis, retenção, transparência, contratos e procedimentos de atendimento aos titulares.</p></div></div>
+            <div className="mt-7 rounded-2xl border border-brand-200 bg-brand-50/80 p-5 dark:border-brand-800 dark:bg-brand-950/40 sm:flex sm:items-start sm:gap-4"><ShieldCheck className="h-6 w-6 shrink-0 text-brand-700 dark:text-brand-400" /><div><p className="font-bold text-brand-900 dark:text-brand-100">A LGPD depende também da gestão do município.</p><p className="mt-1 text-sm leading-6 text-brand-900/80 dark:text-brand-200/80">O sistema oferece recursos de controle e organização, mas não certifica automaticamente a conformidade legal. A prefeitura deve definir bases legais, perfis, retenção, transparência, contratos e procedimentos de atendimento aos titulares.</p></div></div>
           </div>
         </section>
 
@@ -370,7 +370,7 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
             <div className="absolute -right-20 -top-24 h-80 w-80 rounded-full border border-white/10" /><div className="absolute -right-8 -top-12 h-56 w-56 rounded-full border border-white/10" />
             <div className="relative grid items-center gap-8 lg:grid-cols-[1fr_auto]">
               <div className="max-w-3xl"><span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/85 backdrop-blur"><BadgeCheck className="h-3.5 w-3.5" />Apresentação para gestores municipais</span><h2 className="mt-5 text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl">Leve a gestão social do seu município para a era digital.</h2><p className="mt-4 max-w-2xl text-sm leading-7 text-white/75 sm:text-base">Solicite uma demonstração de aproximadamente 20 minutos e conheça os fluxos de campo, cadastro, relatórios e administração da plataforma.</p></div>
-              <div className="flex flex-col gap-3 sm:min-w-64"><WhatsAppLink className="inline-flex min-h-13 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-extrabold text-brand-900 shadow-card transition duration-200 hover:-translate-y-0.5 hover:bg-brand-50">Solicitar apresentação e valores <ArrowUpRight className="h-4 w-4" /></WhatsAppLink><a href="/login" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/15">Acesso de município conveniado <ArrowRight className="h-4 w-4" /></a></div>
+              <div className="flex flex-col gap-3 sm:min-w-64"><WhatsAppLink className="inline-flex min-h-13 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-extrabold text-brand-900 shadow-card transition duration-200 hover:-translate-y-0.5 hover:bg-brand-50 dark:hover:bg-brand-900 dark:hover:text-brand-100">Solicitar apresentação e valores <ArrowUpRight className="h-4 w-4" /></WhatsAppLink><a href="/login" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/15">Acesso de município conveniado <ArrowRight className="h-4 w-4" /></a></div>
             </div>
             <p className="relative mt-7 text-[10px] leading-5 text-white/60">Ao continuar, você será direcionado diretamente ao WhatsApp comercial do CADvisita.app: +55 (93) 98423-8790.</p>
           </div>
@@ -379,7 +379,7 @@ export function LandingPage({ connectedDestination }: { connectedDestination?: s
 
       <footer className="border-t border-border bg-card px-4 py-10 sm:px-6 lg:px-8">
         <div className="mx-auto grid max-w-7xl gap-8 md:grid-cols-[1.3fr_.7fr_1fr]">
-          <div><BrandMark /><p className="mt-4 max-w-sm text-xs leading-6 text-muted-foreground">Plataforma de apoio à organização de visitas domiciliares, atendimentos e gestão municipal do Cadastro Único.</p><span className="mt-4 inline-flex items-center gap-2 rounded-full border border-accent-200 bg-accent-50 px-3 py-1.5 text-[10px] font-bold text-accent-800"><ShieldCheck className="h-3.5 w-3.5" />GovTech · Brasil</span></div>
+          <div><BrandMark /><p className="mt-4 max-w-sm text-xs leading-6 text-muted-foreground">Plataforma de apoio à organização de visitas domiciliares, atendimentos e gestão municipal do Cadastro Único.</p><span className="mt-4 inline-flex items-center gap-2 rounded-full border border-accent-200 bg-accent-50 dark:bg-accent-950/50 px-3 py-1.5 text-[10px] font-bold text-accent-800 dark:text-accent-300"><ShieldCheck className="h-3.5 w-3.5" />GovTech · Brasil</span></div>
           <div><p className="text-xs font-bold uppercase tracking-wider text-foreground">Acesso</p><div className="mt-4 flex flex-col gap-3 text-xs text-muted-foreground"><a href="/login" className="transition hover:text-brand-700">Acesso restrito do município</a><a href="/login" className="transition hover:text-brand-700">Painel Global Master</a><a href="#solicitar-demonstracao" className="transition hover:text-brand-700">Solicitar Termos de Uso</a></div></div>
           <div><p className="text-xs font-bold uppercase tracking-wider text-foreground">Informações institucionais</p><div className="mt-4 flex flex-col gap-3 text-xs text-muted-foreground"><a href="#seguranca" className="transition hover:text-brand-700">Privacidade e LGPD</a><a href="#recursos" className="transition hover:text-brand-700">Recursos da plataforma</a><WhatsAppLink className="inline-flex items-center gap-1.5 text-left transition hover:text-brand-700">Contato comercial <ArrowUpRight className="h-3 w-3" /></WhatsAppLink></div></div>
         </div>

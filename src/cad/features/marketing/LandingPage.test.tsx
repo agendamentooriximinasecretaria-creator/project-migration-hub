@@ -48,4 +48,27 @@ describe('landing page comercial do CADvisita.app', () => {
     expect(screen.getByText(/whatsapp comercial do cadvisita\.app: \+55 \(93\) 98423-8790/i)).toBeInTheDocument();
   });
 
+
+  it('mantém contraste explícito da Hero, comparativo e aviso LGPD no tema escuro', () => {
+    const { container } = render(<LandingPage />);
+    const badgeText = screen.getByText('Plataforma GovTech para gestores do CadÚnico e CRAS');
+    const badge = badgeText.parentElement;
+    expect(badge).toHaveClass('dark:bg-brand-950/80');
+    expect(badge).toHaveClass('dark:text-brand-200');
+    expect(badge?.querySelector('svg')).toHaveClass('dark:text-brand-400');
+
+    const heroGlow = Array.from(container.querySelectorAll('div'))
+      .find(element => element.classList.contains('dark:from-brand-950/50'));
+    expect(heroGlow).toBeDefined();
+
+    const conveniado = screen.getByRole('link', { name: /já sou município conveniado/i });
+    expect(conveniado).toHaveClass('dark:hover:bg-brand-950/40');
+    expect(screen.getByText('01 · Campo')).toHaveClass('dark:bg-brand-950/60');
+    expect(screen.getByText('02 · Cadastro')).toHaveClass('dark:bg-accent-950/60');
+
+    const lgpdHeading = screen.getByText('A LGPD depende também da gestão do município.');
+    expect(lgpdHeading).toHaveClass('dark:text-brand-100');
+    expect(lgpdHeading.parentElement?.parentElement).toHaveClass('dark:bg-brand-950/40');
+  });
+
 });

@@ -35,6 +35,7 @@
 --color-brand-700: #0e3f8f;
 --color-brand-800: #0d3574;
 --color-brand-900: #0b2c60;
+--color-brand-950: #061a36;
 }
 @theme {
 --color-accent-50: #effcf9;
@@ -47,6 +48,7 @@
 --color-accent-700: #0f6c66;
 --color-accent-800: #115653;
 --color-accent-900: #124745;
+--color-accent-950: #042b2a;
 }
 @layer base {
   :root {
