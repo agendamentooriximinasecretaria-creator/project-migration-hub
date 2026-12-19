@@ -42,7 +42,7 @@ describe('landing page comercial do CADvisita.app', () => {
     });
     expect(contatos.length).toBeGreaterThan(1);
     contatos.forEach(link => {
-      expect(link).toHaveAttribute('href', expect.stringMatching(/^https:\/\/wa\.me\/559384238790\?text=/));
+      expect(link).toHaveAttribute('href', expect.stringMatching(/^https:\/\/web\.whatsapp\.com\/send\?phone=559384238790&text=/));
       expect(link).toHaveAttribute('target', '_blank');
     });
     expect(screen.getByText(/whatsapp comercial do cadvisita\.app: \+55 \(93\) 98423-8790/i)).toBeInTheDocument();

@@ -7,7 +7,7 @@ import {
 
 const WHATSAPP_MESSAGE = 'Olá! Gostaria de conhecer o CADvisita.app e receber uma apresentação para o meu município.';
 const WHATSAPP_PHONE = '559384238790';
-const WHATSAPP_URL = 'https://wa.me/' + WHATSAPP_PHONE + '?text=' + encodeURIComponent(WHATSAPP_MESSAGE);
+const WHATSAPP_URL = 'https://web.whatsapp.com/send?phone=' + WHATSAPP_PHONE + '&text=' + encodeURIComponent(WHATSAPP_MESSAGE);
 
 const navigation = [
   { href: '#recursos', label: 'Recursos' },
