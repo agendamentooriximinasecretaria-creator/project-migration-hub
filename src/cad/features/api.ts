@@ -511,7 +511,7 @@ export async function getCitizenCurrentAddress(id: string): Promise<CitizenAddre
 }
 
 export async function getCitizen360(id: string) {
-  if (modoDemo) return demo.demoGetCitizen360(id);
+  if (modoDemo) return { ...(await demo.demoGetCitizen360(id)), dependents: [] };
   const sb = exigirSupabase();
   const citizen = await getCitizen(id);
   const { data: enderecos } = await sb.from('citizen_addresses').select('*').eq('citizen_id', id).order('created_at', { ascending: false });
@@ -1007,11 +1007,11 @@ export async function updateOrganization(
   const valores = {
     name: nome,
     acronym: dados.acronym?.trim() || null,
-    ...(dados.prefeitura_cnpj !== undefined ? { prefeitura_cnpj: dados.prefeitura_cnpj.trim() || null } : {}),
-    ...(dados.social_assistance_fund_name !== undefined ? { social_assistance_fund_name: dados.social_assistance_fund_name.trim() || null } : {}),
+    ...(dados.prefeitura_cnpj !== undefined ? { prefeitura_cnpj: (dados.prefeitura_cnpj ?? '').trim() || null } : {}),
+    ...(dados.social_assistance_fund_name !== undefined ? { social_assistance_fund_name: (dados.social_assistance_fund_name ?? '').trim() || null } : {}),
     ...(dados.cadunico_total_families !== undefined ? { cadunico_total_families: dados.cadunico_total_families } : {}),
-    ...(dados.cadunico_manager_name !== undefined ? { cadunico_manager_name: dados.cadunico_manager_name.trim() || null } : {}),
-    ...(dados.social_assistance_secretary_name !== undefined ? { social_assistance_secretary_name: dados.social_assistance_secretary_name.trim() || null } : {}),
+    ...(dados.cadunico_manager_name !== undefined ? { cadunico_manager_name: (dados.cadunico_manager_name ?? '').trim() || null } : {}),
+    ...(dados.social_assistance_secretary_name !== undefined ? { social_assistance_secretary_name: (dados.social_assistance_secretary_name ?? '').trim() || null } : {}),
   };
 
   if (modoDemo) {
@@ -1093,7 +1093,7 @@ export async function updateOrganizationLogo(logoUrl: string | null): Promise<vo
 }
 
 
-async function carregarTodasAsPaginas<T>(carregar: (inicio: number, fim: number) => Promise<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+async function carregarTodasAsPaginas<T>(carregar: (inicio: number, fim: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
   const todos: T[] = [];
   const tamanho = 1000;
   for (let inicio = 0; ; inicio += tamanho) {

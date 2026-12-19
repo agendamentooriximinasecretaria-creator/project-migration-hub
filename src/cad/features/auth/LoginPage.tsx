@@ -21,6 +21,7 @@ export function LoginPage() {
   const navegar = useNavigate();
   const [tenantSlug, setTenantSlug] = useState<string | null>(null);
   const [tenantBrand, setTenantBrand] = useState<Database['public']['Functions']['fn_get_public_organization_branding']['Returns'][number] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
     const slug = typeof window !== 'undefined' ? tenantSlugFromHostname(window.location.hostname) : null;
@@ -48,7 +49,6 @@ export function LoginPage() {
   const [email, setEmail] = useState(modoDemo ? 'demo@cad.local' : '');
   const [senha, setSenha] = useState(modoDemo ? 'demo' : '');
   const [mostrarSenha, setMostrarSenha] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState('');
   const [enviando, setEnviando] = useState(false);
 

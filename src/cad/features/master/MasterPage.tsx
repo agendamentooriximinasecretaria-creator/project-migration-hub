@@ -615,7 +615,7 @@ export function MasterPage() {
           </CardHeader>
           <CardContent>
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (passoCadastro < 3) { setPassoCadastro((step) => (step === 1 ? 2 : 3)); return; } setNotice(''); createMutation.mutate(form); }}>
-              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Badge variant={passoCadastro === 1 ? 'default' : 'secondary'}>1 · Institucional</Badge><Badge variant={passoCadastro === 2 ? 'default' : 'secondary'}>2 · Plano e comercial</Badge><Badge variant={passoCadastro === 3 ? 'default' : 'secondary'}>3 · Administrador</Badge></div>
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Badge className={passoCadastro === 1 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}>1 · Institucional</Badge><Badge className={passoCadastro === 2 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}>2 · Plano e comercial</Badge><Badge className={passoCadastro === 3 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}>3 · Administrador</Badge></div>
               {passoCadastro === 1 ? <div className="space-y-3">
               <div className="space-y-1">
                 <Label>Tipo de organização</Label>

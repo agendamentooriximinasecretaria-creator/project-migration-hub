@@ -105,7 +105,7 @@ export function CitizensPage() {
                             {iniciais(c.full_name)}
                           </span>
                           <span className="font-semibold">{c.full_name}</span>
-                          {c.cadunico_last_updated_at ? <Badge className="ml-2" variant={cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'expired' ? 'destructive' : 'secondary'}>{cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'updated' ? 'Atualizado' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'Alerta de revisão' : 'Vencido'}</Badge> : <Badge className="ml-2" variant="outline">Sem data confirmada</Badge>}
+                          {c.cadunico_last_updated_at ? <Badge className={`ml-2 ${cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'expired' ? 'border-red-300 bg-red-50 text-red-800' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800'}`}>{cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'updated' ? 'Atualizado' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'Alerta de revisão' : 'Vencido'}</Badge> : <Badge className="ml-2 border border-border text-muted-foreground">Sem data confirmada</Badge>}
                           {cadUnicoDueWithinDays(c.cadunico_last_updated_at) ? <Badge className="ml-1">Vence em até 60 dias</Badge> : null}
                         </div>
                       </td>

@@ -59,7 +59,8 @@ export function CitizenDetailPage() {
     );
   }
 
-  const { citizen, addresses, cases, events, dependents = [], visits = [] } = data;
+  const { citizen, addresses, cases, events, visits = [] } = data;
+  const dependents: CitizenDependent[] = 'dependents' in data ? data.dependents : [];
   const enderecoAtual = addresses.find((a) => a.is_current) ?? addresses[0] ?? null;
   const enderecosAnteriores = addresses.filter((a) => a.id !== enderecoAtual?.id);
   const validadeCad = cadUnicoValidityStatus(citizen.cadunico_last_updated_at);
@@ -109,13 +110,13 @@ export function CitizenDetailPage() {
               />
             ) : null}
             {canWrite ? (
-              <Button variant="outline" asChild>
+              <Button className="border border-border text-muted-foreground" asChild>
                 <Link to={`/casos/novo?cidadaoId=${encodeURIComponent(citizen.id)}&tipo=atualizacao`}>
                   <Plus className="h-4 w-4" /> Agendar Visita / Atendimento
                 </Link>
               </Button>
             ) : null}
-            <Button variant="outline" onClick={exportarFicha}>
+            <Button className="border border-border text-muted-foreground" onClick={exportarFicha}>
               <Download className="h-4 w-4" /> Exportar PDF
             </Button>
             {canWrite ? (
@@ -284,12 +285,12 @@ export function CitizenDetailPage() {
               <div className="sm:col-span-2 rounded-xl border border-border p-3">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Situação de atualização do CadÚnico</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <Badge variant={validadeCad === 'expired' ? 'destructive' : validadeCad === 'review' ? 'secondary' : 'outline'}>{validadeCad === 'updated' ? 'Atualizado' : validadeCad === 'review' ? 'Alerta de revisão' : validadeCad === 'expired' ? 'Vencido (24 meses ou mais)' : 'Sem data confirmada'}</Badge>
+                  <Badge className={validadeCad === 'expired' ? 'border-red-300 bg-red-50 text-red-800' : validadeCad === 'review' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800'}>{validadeCad === 'updated' ? 'Atualizado' : validadeCad === 'review' ? 'Alerta de revisão' : validadeCad === 'expired' ? 'Vencido (24 meses ou mais)' : 'Sem data confirmada'}</Badge>
                   {cadUnicoDueWithinDays(citizen.cadunico_last_updated_at) ? <Badge>Vence em até 60 dias</Badge> : null}
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">Última data informada: {citizen.cadunico_last_updated_at ? formatarData(citizen.cadunico_last_updated_at) : 'não informada'} · Vencimento estimado: {cadUnicoDueDate(citizen.cadunico_last_updated_at) ? formatarData(cadUnicoDueDate(citizen.cadunico_last_updated_at)) : 'indisponível'}.</p>
               </div>
-              {citizen.social_benefits?.length ? <div className="sm:col-span-2"><p className="text-xs uppercase tracking-wide text-muted-foreground">Benefícios sociais informados</p><div className="mt-2 flex flex-wrap gap-1.5">{citizen.social_benefits.map((benefit) => <Badge key={benefit} variant="secondary">{({ BOLSA_FAMILIA: 'Bolsa Família', BPC_LOAS: 'BPC / LOAS', TARIFA_SOCIAL_ENERGIA: 'Tarifa Social de Energia', AUXILIO_GAS: 'Auxílio Gás', BENEFICIO_EVENTUAL: 'Benefício Eventual' } as Record<string, string>)[benefit] ?? benefit}</Badge>)}</div></div> : null}
+              {citizen.social_benefits?.length ? <div className="sm:col-span-2"><p className="text-xs uppercase tracking-wide text-muted-foreground">Benefícios sociais informados</p><div className="mt-2 flex flex-wrap gap-1.5">{citizen.social_benefits.map((benefit) => <Badge key={benefit} className="bg-muted text-foreground">{({ BOLSA_FAMILIA: 'Bolsa Família', BPC_LOAS: 'BPC / LOAS', TARIFA_SOCIAL_ENERGIA: 'Tarifa Social de Energia', AUXILIO_GAS: 'Auxílio Gás', BENEFICIO_EVENTUAL: 'Benefício Eventual' } as Record<string, string>)[benefit] ?? benefit}</Badge>)}</div></div> : null}
               <div>
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Cadastrado em</p>
                 <p className="mt-1 text-sm">{formatarDataHora(citizen.created_at)}</p>
@@ -316,9 +317,9 @@ export function CitizenDetailPage() {
                       <div className="min-w-0">
                         <p className="font-semibold">{item.full_name}</p>
                         <p className="text-xs text-muted-foreground">{item.kinship}{item.birth_date ? ` · ${formatarData(item.birth_date)}` : ''}{item.cpf ? ` · CPF ${formatarCpf(item.cpf)}` : ''}</p>
-                        <div className="mt-1 flex flex-wrap gap-1.5">{item.is_pcd ? <Badge variant="secondary">PCD</Badge> : null}{item.is_pregnant ? <Badge variant="secondary">Gestante</Badge> : null}</div>
+                        <div className="mt-1 flex flex-wrap gap-1.5">{item.is_pcd ? <Badge className="bg-muted text-foreground">PCD</Badge> : null}{item.is_pregnant ? <Badge className="bg-muted text-foreground">Gestante</Badge> : null}</div>
                       </div>
-                      {canWrite ? <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => editarDependente(item)}><Edit3 className="h-3.5 w-3.5" /> Editar</Button><Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`Remover ${item.full_name} da composição familiar?`)) removerDependente.mutate(item.id); }} disabled={removerDependente.isPending}><Trash2 className="h-3.5 w-3.5" /> Remover</Button></div> : null}
+                      {canWrite ? <div className="flex gap-2"><Button size="sm" className="border border-border text-muted-foreground" onClick={() => editarDependente(item)}><Edit3 className="h-3.5 w-3.5" /> Editar</Button><Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`Remover ${item.full_name} da composição familiar?`)) removerDependente.mutate(item.id); }} disabled={removerDependente.isPending}><Trash2 className="h-3.5 w-3.5" /> Remover</Button></div> : null}
                     </div>
                   ))}
                 </div>
@@ -381,7 +382,7 @@ export function CitizenDetailPage() {
                   <FileText className="h-4 w-4" /> {cases.length} protocolo(s) de atendimento vinculados
                 </li>
               </ul>
-              <Button variant="outline" onClick={exportarFicha}>
+              <Button className="border border-border text-muted-foreground" onClick={exportarFicha}>
                 <Download className="h-4 w-4" /> Baixar ficha em PDF
               </Button>
               <p className="text-xs">O envio de arquivos digitalizados exigirá configuração do Supabase Storage.</p>
@@ -400,7 +401,7 @@ export function CitizenDetailPage() {
       <Modal open={dependenteAberto} onOpenChange={setDependenteAberto} title={dependenteId ? 'Editar membro familiar' : 'Adicionar membro familiar'} description={`Composição familiar de ${citizen.full_name}`}>
         <form className="space-y-3" onSubmit={async (event) => {
           event.preventDefault();
-          await salvarDependente.mutateAsync({ citizenId: citizen.id, dependentId: dependenteId ?? undefined, values: { ...dependente, cpf: dependente.cpf || null, nis: dependente.nis || null, birth_date: dependente.birth_date || null } });
+          await salvarDependente.mutateAsync({ citizenId: citizen.id, ...(dependenteId ? { dependentId: dependenteId } : {}), values: { ...dependente, cpf: dependente.cpf || null, nis: dependente.nis || null, birth_date: dependente.birth_date || null } });
           setDependenteAberto(false);
         }}>
           <div className="space-y-1"><Label htmlFor="dep-nome">Nome completo *</Label><Input id="dep-nome" value={dependente.full_name} minLength={2} required onChange={(event) => setDependente((old) => ({ ...old, full_name: event.target.value }))} /></div>
@@ -411,7 +412,7 @@ export function CitizenDetailPage() {
             <div className="space-y-1"><Label htmlFor="dep-nis">NIS</Label><Input id="dep-nis" value={dependente.nis} maxLength={15} onChange={(event) => setDependente((old) => ({ ...old, nis: event.target.value }))} /></div>
           </div>
           <div className="flex flex-wrap gap-4"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dependente.is_pcd} onChange={(event) => setDependente((old) => ({ ...old, is_pcd: event.target.checked }))} /> Pessoa com deficiência (PCD)</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dependente.is_pregnant} onChange={(event) => setDependente((old) => ({ ...old, is_pregnant: event.target.checked }))} /> Gestante</label></div>
-          <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setDependenteAberto(false)}>Cancelar</Button><Button type="submit" carregando={salvarDependente.isPending} disabled={dependente.full_name.trim().length < 2}>Salvar membro</Button></div>
+          <div className="flex justify-end gap-2"><Button type="button" className="border border-border text-muted-foreground" onClick={() => setDependenteAberto(false)}>Cancelar</Button><Button type="submit" carregando={salvarDependente.isPending} disabled={dependente.full_name.trim().length < 2}>Salvar membro</Button></div>
         </form>
       </Modal>
 
