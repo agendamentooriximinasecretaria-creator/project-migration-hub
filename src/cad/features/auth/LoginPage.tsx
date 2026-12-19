@@ -35,7 +35,52 @@ export function LoginPage() {
       if (!ativo || error) return;
       setTenantBrand(data?.[0] ?? null);
     });
-    return (
+    return () => { ativo = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!sessao || carregando) return;
+    if (tenantSlug && perfil?.organization?.slug !== tenantSlug) {
+      void supabase?.auth.signOut();
+      setErro('Este acesso pertence a outro município. Entre pelo endereço institucional da sua organização.');
+      return;
+    }
+    void navegar(ehMaster ? '/admin' : '/dashboard');
+  }, [sessao, carregando, ehMaster, navegar, tenantSlug, perfil?.organization?.slug]);
+
+  const [email, setEmail] = useState(modoDemo ? 'demo@cad.local' : '');
+  const [senha, setSenha] = useState(modoDemo ? 'demo' : '');
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [aviso, setAviso] = useState('');
+  const [enviando, setEnviando] = useState(false);
+
+  async function aoEnviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    setErro(null);
+    setAviso('');
+    setEnviando(true);
+    try {
+      await entrar(email.trim(), senha);
+    } catch (falha) {
+      const mensagem = falha instanceof Error ? falha.message : String(falha);
+      setErro(traduzirErro(mensagem));
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function recuperarSenha() {
+    if (!supabase || !email.trim()) {
+      setAviso('Informe seu e-mail para receber o link de recuperação.');
+      return;
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: window.location.origin + '/reset-password?flow=recovery',
+    });
+    setAviso(error ? 'Não foi possível enviar. Confira o e-mail informado.' : 'Confira seu e-mail para redefinir a senha.');
+  }
+
+  return (
     <main className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-background">
       <div className="pointer-events-none absolute -left-32 top-10 -z-10 h-96 w-96 rounded-full bg-brand-500/10 blur-[100px]" />
       <div className="pointer-events-none absolute -right-32 bottom-0 -z-10 h-[420px] w-[420px] rounded-full bg-accent-500/10 blur-[110px]" />
