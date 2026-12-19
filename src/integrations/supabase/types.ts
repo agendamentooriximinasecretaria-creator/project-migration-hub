@@ -1100,6 +1100,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      fn_get_public_organization_branding: {
+        Args: { p_slug: string }
+        Returns: { slug: string; organization_name: string; acronym: string | null; city: string | null; state: string | null; logo_url: string | null }[]
+      }
       fn_anos: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1239,6 +1243,7 @@ export type Database = {
           total: number
         }[]
       }
+      fn_log_organization_backup_export: { Args: { p_organization_id: string; p_file_name: string; p_record_count: number }; Returns: undefined }
       fn_restaurar_caso: { Args: { p_id: string }; Returns: undefined }
     }
     Enums: {

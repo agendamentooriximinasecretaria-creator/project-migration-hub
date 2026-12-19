@@ -115,6 +115,7 @@ export function MasterPage() {
   const atualizarSituacao = useServerFn(updateCadOrganizationStatus);
   const atualizarOrganizacao = useServerFn(updateCadOrganization);
   const [form, setForm] = useState<OrganizationForm>(FORM_INICIAL);
+  const [passoCadastro, setPassoCadastro] = useState<1 | 2 | 3>(1);
   const [notice, setNotice] = useState('');
   const [confirmacao, setConfirmacao] = useState<{ id: string; name: string; nextStatus: 'active' | 'suspended' } | null>(null);
   const [edicao, setEdicao] = useState<OrganizationEditForm | null>(null);
@@ -145,6 +146,7 @@ export function MasterPage() {
     onSuccess: async (result) => {
       setNotice(`Organização "${result.organization.name}" criada e primeiro administrador liberado.`);
       setForm(FORM_INICIAL);
+      setPassoCadastro(1);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] }),
         queryClient.invalidateQueries({ queryKey: ['master', 'metrics'] }),
@@ -421,7 +423,7 @@ export function MasterPage() {
         onOpenChange={(open) => { if (!open) setConfirmacao(null); }}
         title={confirmacao?.nextStatus === 'suspended' ? 'Suspender organização?' : 'Reativar organização?'}
         description={confirmacao?.nextStatus === 'suspended'
-          ? 'Os usuários dessa organização perderão acesso às telas operacionais enquanto ela estiver suspensa. Os dados não serão excluídos.'
+          ? 'Os usuários continuarão autenticados e poderão consultar os dados, mas todas as operações de cadastro, edição e exclusão ficarão bloqueadas. Os dados não serão excluídos.'
           : 'Os usuários dessa organização voltarão a acessar o sistema conforme seus perfis e permissões.'}
       >
         <div className="flex items-center justify-end gap-2">
@@ -612,7 +614,9 @@ export function MasterPage() {
             <p className="text-sm text-muted-foreground">Cadastre uma organização pública ou privada e seu primeiro administrador. A base exibida como modelo serve apenas como referência e não é um cliente operacional.</p>
           </CardHeader>
           <CardContent>
-            <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); setNotice(''); createMutation.mutate(form); }}>
+            <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (passoCadastro < 3) { setPassoCadastro((step) => (step === 1 ? 2 : 3)); return; } setNotice(''); createMutation.mutate(form); }}>
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Badge variant={passoCadastro === 1 ? 'default' : 'secondary'}>1 · Institucional</Badge><Badge variant={passoCadastro === 2 ? 'default' : 'secondary'}>2 · Plano e comercial</Badge><Badge variant={passoCadastro === 3 ? 'default' : 'secondary'}>3 · Administrador</Badge></div>
+              {passoCadastro === 1 ? <div className="space-y-3">
               <div className="space-y-1">
                 <Label>Tipo de organização</Label>
                 <Select
@@ -639,7 +643,8 @@ export function MasterPage() {
                 <div className="space-y-1"><Label htmlFor="org-state">UF</Label><Input id="org-state" value={form.state} onChange={(e) => atualizar('state', e.target.value.toUpperCase())} maxLength={2} minLength={2} required /></div>
               </div>
               <div className="space-y-1"><Label htmlFor="org-city">Município</Label><Input id="org-city" value={form.city} onChange={(e) => atualizar('city', e.target.value)} maxLength={120} /></div>
-              <div className="border-t border-border pt-3">
+              </div> : null}
+              {passoCadastro === 2 ? <div className="border-t border-border pt-3">
                 <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Plano e condições comerciais</p>
                 <div className="space-y-1">
                   <Label>Plano do catálogo</Label>
@@ -670,18 +675,27 @@ export function MasterPage() {
                 </div>
                 <div className="mt-3 space-y-1"><Label htmlFor="org-contract-notes">Observações contratuais</Label><Textarea id="org-contract-notes" value={form.contract_notes} onChange={(event) => atualizar('contract_notes', event.target.value)} rows={3} maxLength={4000} /></div>
               </div>
-              <div className="border-t border-border pt-3">
+              </div> : null}
+              {passoCadastro === 3 ? <div className="border-t border-border pt-3">
                 <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Primeiro administrador da organização</p>
                 <div className="space-y-1"><Label htmlFor="admin-name">Nome completo</Label><Input id="admin-name" value={form.admin_full_name} onChange={(e) => atualizar('admin_full_name', e.target.value)} required minLength={3} maxLength={160} /></div>
                 <div className="mt-3 space-y-1"><Label htmlFor="admin-email">E-mail de acesso</Label><Input id="admin-email" type="email" value={form.admin_email} onChange={(e) => atualizar('admin_email', e.target.value)} required /></div>
                 <div className="mt-3 space-y-1"><Label htmlFor="admin-password">Senha inicial</Label><Input id="admin-password" type="password" value={form.admin_password} onChange={(e) => atualizar('admin_password', e.target.value)} required minLength={12} autoComplete="new-password" /><p className="text-xs text-muted-foreground">Mínimo de 12 caracteres. A senha não é armazenada no cadastro da organização.</p></div>
               </div>
+              </div> : null}
               {notice ? <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p> : null}
               {createMutation.isError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{createMutation.error instanceof Error ? createMutation.error.message : 'Falha ao criar organização.'}</p> : null}
               {statusMutation.isError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{statusMutation.error instanceof Error ? statusMutation.error.message : 'Falha ao atualizar a organização.'}</p> : null}
-              <Button type="submit" className="w-full" disabled={createMutation.isPending || editMutation.isPending || statusMutation.isPending || !slugAtual}>
-                {createMutation.isPending ? 'Criando organização…' : 'Criar organização e administrador'}
-              </Button>
+              <div className="flex flex-wrap justify-between gap-2">
+                <Button type="button" variant="outline" disabled={passoCadastro === 1 || createMutation.isPending} onClick={() => setPassoCadastro((step) => (step === 3 ? 2 : 1))}>Voltar</Button>
+                {passoCadastro < 3 ? (
+                  <Button type="button" className="ml-auto" disabled={(passoCadastro === 1 && (form.name.trim().length < 3 || form.state.trim().length !== 2)) || (passoCadastro === 2 && (form.plan_name.trim().length < 2 || form.due_day < 1 || form.due_day > 31 || form.max_users < 1))} onClick={() => setPassoCadastro((step) => (step === 1 ? 2 : 3))}>Continuar</Button>
+                ) : (
+                  <Button type="submit" className="ml-auto" disabled={createMutation.isPending || editMutation.isPending || statusMutation.isPending || !slugAtual || form.admin_full_name.trim().length < 3 || !form.admin_email.includes('@') || form.admin_password.length < 12}>
+                    {createMutation.isPending ? 'Criando organização…' : 'Criar organização e administrador'}
+                  </Button>
+                )}
+              </div>
             </form>
           </CardContent>
         </Card>

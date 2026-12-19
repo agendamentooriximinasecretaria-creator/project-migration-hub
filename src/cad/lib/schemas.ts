@@ -50,6 +50,8 @@ export const citizenFormSchema = z.object({
   number: z.string().optional(),
   complement: z.string().optional(),
   neighborhood: z.string().optional(),
+  social_benefits: z.array(z.string()).optional(),
+  cadunico_last_updated_at: z.string().optional(),
 });
 
 export const userFormSchema = z.object({

@@ -5,6 +5,14 @@ import { Check, Plus, Save } from 'lucide-react';
 import { Button, Input, Label, Select, Textarea } from '@/cad/components/ui';
 import { citizenFormSchema, type CitizenFormInput } from '@/cad/lib/schemas';
 import { STREET_TYPES } from '@/cad/lib/constants';
+
+const BENEFICIOS_SOCIAIS = [
+  { value: 'BOLSA_FAMILIA', label: 'Bolsa Família' },
+  { value: 'BPC_LOAS', label: 'BPC / LOAS' },
+  { value: 'TARIFA_SOCIAL_ENERGIA', label: 'Tarifa Social de Energia' },
+  { value: 'AUXILIO_GAS', label: 'Auxílio Gás' },
+  { value: 'BENEFICIO_EVENTUAL', label: 'Benefício Eventual (Cesta Básica)' },
+] as const;
 import { mascaraCpf, mascaraTelefone } from '@/cad/lib/utils';
 import { useNeighborhoods } from '@/cad/features/hooks';
 import type { Citizen, CitizenAddress, CitizenFormValues } from '@/cad/lib/types';
@@ -47,10 +55,13 @@ export function CitizenForm({
       number: '',
       complement: '',
       neighborhood: '',
+      social_benefits: [],
+      cadunico_last_updated_at: '',
     },
   });
 
   const bairroDigitado = (watch('neighborhood') ?? '').trim().toLocaleUpperCase('pt-BR');
+  const beneficiosSelecionados = watch('social_benefits') ?? [];
   const bairroJaCadastrado = bairros.some((bairro) => bairro.trim().toLocaleUpperCase('pt-BR') === bairroDigitado);
 
   useEffect(() => {
@@ -68,6 +79,8 @@ export function CitizenForm({
       number: address?.number ?? '',
       complement: address?.complement ?? '',
       neighborhood: address?.neighborhood ?? '',
+      social_benefits: citizen.social_benefits ?? [],
+      cadunico_last_updated_at: citizen.cadunico_last_updated_at ?? '',
     });
   }, [citizen, address, reset]);
 
@@ -85,6 +98,8 @@ export function CitizenForm({
       number: input.number || '',
       complement: input.complement || '',
       neighborhood: input.neighborhood || '',
+      social_benefits: input.social_benefits ?? [],
+      cadunico_last_updated_at: input.cadunico_last_updated_at || '',
     });
   }
 
@@ -190,6 +205,25 @@ export function CitizenForm({
         <div className="space-y-1.5">
           <Label htmlFor="cid_comp">Complemento / Ponto de referência</Label>
           <Input id="cid_comp" {...register('complement')} placeholder="Ex.: Casa amarela ao lado da igreja, Ramal do km 5, S/N" />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label>Benefícios sociais acessados</Label>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {BENEFICIOS_SOCIAIS.map((beneficio) => (
+              <label key={beneficio.value} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm">
+                <input type="checkbox" checked={beneficiosSelecionados.includes(beneficio.value)} onChange={(event) => {
+                  const next = event.target.checked ? [...beneficiosSelecionados, beneficio.value] : beneficiosSelecionados.filter((item) => item !== beneficio.value);
+                  setValue('social_benefits', next, { shouldDirty: true });
+                }} />
+                {beneficio.label}
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="cid_cadunico_atualizado">Última atualização do CadÚnico</Label>
+          <Input id="cid_cadunico_atualizado" type="date" {...register('cadunico_last_updated_at')} />
+          <p className="text-xs text-muted-foreground">Informe a data da entrevista/atualização confirmada. Alterações feitas apenas no CADvisita não atualizam esta data.</p>
         </div>
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="cid_obs">Observações</Label>

@@ -464,7 +464,7 @@ export async function restoreCase(id: string): Promise<void> {
 
 /* ------------------------------------------------------------- cidadãos ---- */
 
-export async function listCitizens(search = '', page = 1, pageSize = 20): Promise<Paginated<Citizen>> {
+export async function listCitizens(search = '', page = 1, pageSize = 20, dueSoon60 = false): Promise<Paginated<Citizen>> {
   if (modoDemo) return demo.demoListCitizens(search, page, pageSize);
   const sb = exigirSupabase();
   let consulta = sb.from('citizens').select('*', { count: 'exact' });
@@ -474,6 +474,17 @@ export async function listCitizens(search = '', page = 1, pageSize = 20): Promis
     const ors = [`full_name.ilike.%${termo}%`, `cpf.ilike.%${termo}%`, `nis.ilike.%${termo}%`, `mobile.ilike.%${termo}%`];
     if (digitos.length >= 3) ors.push(`cpf.ilike.%${digitos}%`);
     consulta = consulta.or(ors.join(','));
+  }
+  if (dueSoon60) {
+    const today = new Date();
+    const later = new Date(today.getTime() + 60 * 86_400_000);
+    const minusTwoYears = (date: Date) => {
+      const year = date.getUTCFullYear() - 2;
+      const month = date.getUTCMonth();
+      const day = Math.min(date.getUTCDate(), new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
+      return new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
+    };
+    consulta = consulta.gte('cadunico_last_updated_at', minusTwoYears(today)).lte('cadunico_last_updated_at', minusTwoYears(later));
   }
   const inicio = (page - 1) * pageSize;
   const { data, error, count } = await consulta.order('full_name').range(inicio, inicio + pageSize - 1);
@@ -988,7 +999,7 @@ export async function updateReferenceYear(id: string, dados: Partial<Pick<Refere
 /** Atualiza apenas os dados institucionais editáveis da organização do perfil autenticado. */
 /** Atualiza apenas nome e sigla da organização resolvida pelo perfil autenticado. */
 export async function updateOrganization(
-  dados: Pick<Organization, 'name' | 'acronym'>,
+  dados: Pick<Organization, 'name' | 'acronym'> & Partial<Pick<Organization, 'prefeitura_cnpj' | 'social_assistance_fund_name' | 'cadunico_total_families' | 'cadunico_manager_name' | 'social_assistance_secretary_name'>>,
 ): Promise<void> {
   const nome = dados.name.trim();
   if (!nome) throw new Error('Informe o nome do órgão ou secretaria.');
@@ -996,10 +1007,15 @@ export async function updateOrganization(
   const valores = {
     name: nome,
     acronym: dados.acronym?.trim() || null,
+    ...(dados.prefeitura_cnpj !== undefined ? { prefeitura_cnpj: dados.prefeitura_cnpj.trim() || null } : {}),
+    ...(dados.social_assistance_fund_name !== undefined ? { social_assistance_fund_name: dados.social_assistance_fund_name.trim() || null } : {}),
+    ...(dados.cadunico_total_families !== undefined ? { cadunico_total_families: dados.cadunico_total_families } : {}),
+    ...(dados.cadunico_manager_name !== undefined ? { cadunico_manager_name: dados.cadunico_manager_name.trim() || null } : {}),
+    ...(dados.social_assistance_secretary_name !== undefined ? { social_assistance_secretary_name: dados.social_assistance_secretary_name.trim() || null } : {}),
   };
 
   if (modoDemo) {
-    demo.demoUpdateOrganization(valores);
+    demo.demoUpdateOrganization({ name: valores.name, acronym: valores.acronym });
     return;
   }
 
@@ -1074,6 +1090,48 @@ export async function updateOrganizationLogo(logoUrl: string | null): Promise<vo
   const organizationId = await orgId();
   const { error } = await sb.from('organizations').update({ logo_url: valor }).eq('id', organizationId);
   if (error) throw new Error(error.message);
+}
+
+
+async function carregarTodasAsPaginas<T>(carregar: (inicio: number, fim: number) => Promise<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const todos: T[] = [];
+  const tamanho = 1000;
+  for (let inicio = 0; ; inicio += tamanho) {
+    const { data, error } = await carregar(inicio, inicio + tamanho - 1);
+    if (error) throw new Error(error.message);
+    const pagina = data ?? [];
+    todos.push(...pagina);
+    if (pagina.length < tamanho) return todos;
+  }
+}
+
+export async function exportOrganizationBackup(): Promise<{ filename: string; backup: Record<string, unknown> }> {
+  if (modoDemo) throw new Error('O backup municipal completo está disponível somente na organização conectada.');
+  const sb = exigirSupabase();
+  const organizationId = await orgId();
+  const [citizens, addresses, dependents, cases, appointments, visits, visitResults, auditLogs] = await Promise.all([
+    carregarTodasAsPaginas((a, b) => sb.from('citizens').select('*').eq('organization_id', organizationId).range(a, b)),
+    carregarTodasAsPaginas((a, b) => sb.from('citizen_addresses').select('*, citizen:citizens!inner(organization_id)').eq('citizen.organization_id', organizationId).range(a, b)),
+    carregarTodasAsPaginas((a, b) => sb.from('citizen_dependents').select('*').eq('organization_id', organizationId).range(a, b)),
+    carregarTodasAsPaginas((a, b) => sb.from('service_cases').select('*').eq('organization_id', organizationId).range(a, b)),
+    carregarTodasAsPaginas((a, b) => sb.from('appointments').select('*').eq('organization_id', organizationId).range(a, b)),
+    carregarTodasAsPaginas((a, b) => sb.from('visits').select('*').eq('organization_id', organizationId).range(a, b)),
+    carregarTodasAsPaginas((a, b) => sb.from('visit_results').select('*, visit:visits!inner(organization_id)').eq('visit.organization_id', organizationId).range(a, b)),
+    carregarTodasAsPaginas((a, b) => sb.from('audit_logs').select('*').eq('organization_id', organizationId).range(a, b)),
+  ]);
+  const organization = await getOrganization();
+  const slug = (organization.acronym || organization.slug || 'municipio').toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+  const filename = 'backup-cadvisita-' + slug + '-' + new Date().toISOString().slice(0, 10) + '.json';
+  const backup = {
+    schema_version: 1,
+    generated_at: new Date().toISOString(),
+    organization: { id: organization.id, name: organization.name, acronym: organization.acronym, city: organization.city, state: organization.state },
+    data: { citizens, citizen_addresses: addresses, citizen_dependents: dependents, service_cases: cases, appointments, visits, visit_results: visitResults, audit_logs: auditLogs },
+  };
+  const recordCount = citizens.length + addresses.length + dependents.length + cases.length + appointments.length + visits.length + visitResults.length + auditLogs.length;
+  const { error: auditError } = await sb.rpc('fn_log_organization_backup_export', { p_organization_id: organizationId, p_file_name: filename, p_record_count: recordCount });
+  if (auditError) throw new Error('Não foi possível registrar a exportação na auditoria: ' + auditError.message);
+  return { filename, backup };
 }
 
 /* ------------------------------------------------------------ importação --- */

@@ -19,7 +19,7 @@ import {
 import { PageHeader } from '@/cad/components/PageHeader';
 import { VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
-import { useAssignCase, useCases, useCreateTeamMember, useTeam, useUpdateTeamMember } from '@/cad/features/hooks';
+import { useAssignCase, useCases, useCreateTeamMember, useTeam, useUpdateTeamMember, useVisits, useUpdateMonthlyVisitGoal } from '@/cad/features/hooks';
 import { CASE_TYPE_LABEL } from '@/cad/lib/constants';
 import { formatarData } from '@/cad/lib/utils';
 
@@ -30,6 +30,11 @@ export function TeamPage() {
   const criar = useCreateTeamMember();
   const atualizar = useUpdateTeamMember();
   const atribuir = useAssignCase();
+  const salvarMeta = useUpdateMonthlyVisitGoal();
+  const hoje = new Date();
+  const inicioMes = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-01`;
+  const fimMes = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate()).padStart(2, '0')}`;
+  const { data: visitasMes = [] } = useVisits({ date_from: inicioMes, date_to: fimMes });
   const [novoAberto, setNovoAberto] = useState(false);
   const [nome, setNome] = useState('');
   const [cargo, setCargo] = useState('Entrevistador(a)');
@@ -38,6 +43,18 @@ export function TeamPage() {
     () => (casos?.items ?? []).filter((c) => !c.deleted_at && ['agendado', 'pendente', 'reagendado', 'nao_realizado'].includes(c.visit_status)),
     [casos],
   );
+
+  const produtividade = useMemo(() => {
+    const sucesso = new Set(['CADASTRO_FEITO_NA_VISITA', 'CADASTRO_REALIZADO_NO_CAD', 'ATUALIZACAO_FEITA_NA_VISITA', 'ATUALIZACAO_REALIZADA_NO_CAD']);
+    const insucesso = new Set(['CASA_FECHADA', 'ENDERECO_NAO_ENCONTRADO', 'MUDOU_DE_ENDERECO', 'VIAJANDO']);
+    return (equipe ?? []).map((membro) => {
+      const registros = visitasMes.filter((visita) => visita.interviewer_id === membro.id && visita.status === 'realizado');
+      const totalSucesso = registros.filter((visita) => visita.result_item?.result && sucesso.has(visita.result_item.result)).length;
+      const totalInsucesso = registros.filter((visita) => visita.result_item?.result && insucesso.has(visita.result_item.result)).length;
+      const meta = membro.monthly_visit_goal ?? 60;
+      return { membro, total: registros.length, sucesso: totalSucesso, insucesso: totalInsucesso, meta, percentual: meta > 0 ? Math.round((registros.length / meta) * 100) : 0, efetividade: registros.length ? Math.round((totalSucesso / registros.length) * 100) : 0 };
+    }).sort((a, b) => b.total - a.total || a.membro.full_name.localeCompare(b.membro.full_name, 'pt-BR'));
+  }, [equipe, visitasMes]);
 
   const carga = useMemo(() => {
     const mapa = new Map<string, number>();
@@ -154,14 +171,22 @@ export function TeamPage() {
 
       <Card className="mt-4">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><UserCheck className="h-4 w-4" /> Carga por servidor</CardTitle>
+          <CardTitle className="flex items-center gap-2"><UserCheck className="h-4 w-4" /> Metas & produtividade — {hoje.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</CardTitle>
+          <p className="text-sm text-muted-foreground">Visitas concluídas no mês, efetividade e progresso em relação à meta individual.</p>
         </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-          {(equipe ?? []).map((m) => (
-            <div key={m.id} className="rounded-xl border border-border p-3">
-              <p className="truncate text-xs font-semibold text-muted-foreground">{m.full_name}</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">{carga.get(m.id) ?? 0}</p>
-              <p className="text-[11px] text-muted-foreground">visitas em aberto</p>
+        <CardContent className="space-y-3">
+          {produtividade.length === 0 ? <EmptyState titulo="Sem entrevistadores cadastrados" /> : produtividade.map((item, index) => (
+            <div key={item.membro.id} className="rounded-xl border border-border p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div><p className="text-sm font-semibold">{index + 1}. {item.membro.full_name}</p><p className="text-xs text-muted-foreground">{item.total} visita(s) concluída(s) · {item.sucesso} com sucesso · {item.insucesso} dificuldade(s) de campo</p></div>
+                <Badge>{item.efetividade}% de efetividade</Badge>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <div className="h-2 min-w-[140px] flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, item.percentual)}%` }} /></div>
+                <span className="text-xs tabular-nums">{item.total}/{item.meta} ({item.percentual}%)</span>
+                {canManage && item.membro.profile_id ? <label className="flex items-center gap-2 text-xs">Meta mensal <Input type="number" min={0} max={10000} className="h-8 w-24" defaultValue={item.meta} aria-label={`Meta mensal de ${item.membro.full_name}`} onBlur={(event) => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= 0 && value <= 10000 && value !== item.meta && item.membro.profile_id) salvarMeta.mutate({ profileId: item.membro.profile_id, goal: value }); }} /></label> : null}
+              </div>
+              <p className="mt-1 text-[11px] text-muted-foreground">Em aberto: {carga.get(item.membro.id) ?? 0} · Taxa de sucesso: {item.efetividade}%</p>
             </div>
           ))}
         </CardContent>

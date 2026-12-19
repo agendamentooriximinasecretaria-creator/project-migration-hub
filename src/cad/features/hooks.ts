@@ -177,10 +177,10 @@ export function useFindDuplicates() {
 
 /* -------------------------------------------------------------- cidadãos --- */
 
-export function useCitizens(search: string, page: number, pageSize = 20) {
+export function useCitizens(search: string, page: number, pageSize = 20, dueSoon60 = false) {
   return useQuery({
-    queryKey: ['citizens', search, page, pageSize],
-    queryFn: () => api.listCitizens(search, page, pageSize),
+    queryKey: ['citizens', search, page, pageSize, dueSoon60],
+    queryFn: () => api.listCitizens(search, page, pageSize, dueSoon60),
     placeholderData: keepPreviousData,
   });
 }
@@ -553,7 +553,7 @@ export function useOrganization() {
 export function useUpdateOrganization() {
   const cliente = useQueryClient();
   return useMutation({
-    mutationFn: (dados: Pick<Organization, 'name' | 'acronym'>) =>
+    mutationFn: (dados: Pick<Organization, 'name' | 'acronym'> & Partial<Pick<Organization, 'prefeitura_cnpj' | 'social_assistance_fund_name' | 'cadunico_total_families' | 'cadunico_manager_name' | 'social_assistance_secretary_name'>>) =>
       api.updateOrganization(dados),
     onSuccess: async () => {
       await cliente.invalidateQueries({ queryKey: ['organization'] });
@@ -561,6 +561,10 @@ export function useUpdateOrganization() {
     },
     onError: erroToast,
   });
+}
+
+export function useExportOrganizationBackup() {
+  return useMutation({ mutationFn: api.exportOrganizationBackup, onError: erroToast });
 }
 
 export function useUpdateOrganizationLogo() {

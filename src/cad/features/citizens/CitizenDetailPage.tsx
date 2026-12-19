@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from '@/lib/cad-navigation';
-import { CalendarDays, Download, Edit3, FileText, History, MapPin, Phone, Plus, UserRound } from 'lucide-react';
+import { CalendarDays, Download, Edit3, FileText, History, MapPin, Phone, Plus, UserRound, UsersRound, Trash2 } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -9,6 +9,8 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  Input,
+  Label,
   ListaSkeleton,
   Modal,
   Tabs,
@@ -20,10 +22,12 @@ import { PageHeader } from '@/cad/components/PageHeader';
 import { AbrirMapaLink, AvisarAgendamentoLink } from '@/cad/components/QuickActions';
 import { TempoEsperaBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
-import { useCitizen360, useUpdateCitizen } from '@/cad/features/hooks';
+import { useCitizen360, useUpdateCitizen, useSaveCitizenDependent, useDeleteCitizenDependent } from '@/cad/features/hooks';
 import { CASE_EVENT_LABEL, CASE_TYPE_LABEL, RESULT_LABEL } from '@/cad/lib/constants';
 import { exportarPdf } from '@/cad/lib/export';
 import { formatarCpf, formatarData, formatarDataHora, formatarTelefone, idade, iniciais, valorOuTraco } from '@/cad/lib/utils';
+import { cadUnicoValidityStatus, cadUnicoDueDate, cadUnicoDueWithinDays } from '@/cad/lib/cadunico-validity';
+import type { CitizenDependent } from '@/cad/lib/types';
 import { CitizenForm } from './CitizenForm';
 
 export function CitizenDetailPage() {
@@ -31,7 +35,12 @@ export function CitizenDetailPage() {
   const { canWrite } = useAuth();
   const { data, isLoading, isError, error } = useCitizen360(id);
   const atualizar = useUpdateCitizen();
+  const salvarDependente = useSaveCitizenDependent();
+  const removerDependente = useDeleteCitizenDependent();
   const [editarAberto, setEditarAberto] = useState(false);
+  const [dependenteAberto, setDependenteAberto] = useState(false);
+  const [dependenteId, setDependenteId] = useState<string | null>(null);
+  const [dependente, setDependente] = useState({ full_name: '', kinship: 'filho(a)', cpf: '', nis: '', birth_date: '', is_pcd: false, is_pregnant: false });
 
   if (isLoading) {
     return (
@@ -50,9 +59,21 @@ export function CitizenDetailPage() {
     );
   }
 
-  const { citizen, addresses, cases, events } = data;
+  const { citizen, addresses, cases, events, dependents = [], visits = [] } = data;
   const enderecoAtual = addresses.find((a) => a.is_current) ?? addresses[0] ?? null;
   const enderecosAnteriores = addresses.filter((a) => a.id !== enderecoAtual?.id);
+  const validadeCad = cadUnicoValidityStatus(citizen.cadunico_last_updated_at);
+  const dependentesOrdenados = [...dependents].sort((a, b) => a.full_name.localeCompare(b.full_name, 'pt-BR'));
+  const abrirNovoDependente = () => {
+    setDependenteId(null);
+    setDependente({ full_name: '', kinship: 'filho(a)', cpf: '', nis: '', birth_date: '', is_pcd: false, is_pregnant: false });
+    setDependenteAberto(true);
+  };
+  const editarDependente = (item: CitizenDependent) => {
+    setDependenteId(item.id);
+    setDependente({ full_name: item.full_name, kinship: item.kinship, cpf: item.cpf ?? '', nis: item.nis ?? '', birth_date: item.birth_date ?? '', is_pcd: item.is_pcd, is_pregnant: item.is_pregnant });
+    setDependenteAberto(true);
+  };
   const proximo = cases.find((c) => c.appointment_date && c.appointment_date >= new Date().toISOString().slice(0, 10) && c.visit_status === 'agendado');
   function exportarFicha() {
     exportarPdf(
@@ -149,6 +170,7 @@ export function CitizenDetailPage() {
           <TabsTrigger value="historico"><History className="mr-1 h-4 w-4" /> Histórico</TabsTrigger>
           <TabsTrigger value="dados"><UserRound className="mr-1 h-4 w-4" /> Dados pessoais</TabsTrigger>
           <TabsTrigger value="endereco"><MapPin className="mr-1 h-4 w-4" /> Endereço</TabsTrigger>
+          <TabsTrigger value="familia"><UsersRound className="mr-1 h-4 w-4" /> Família ({dependents.length})</TabsTrigger>
           <TabsTrigger value="documentos"><FileText className="mr-1 h-4 w-4" /> Documentos</TabsTrigger>
         </TabsList>
 
@@ -259,6 +281,15 @@ export function CitizenDetailPage() {
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Observações</p>
                 <p className="mt-1 whitespace-pre-line text-sm">{valorOuTraco(citizen.notes)}</p>
               </div>
+              <div className="sm:col-span-2 rounded-xl border border-border p-3">
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Situação de atualização do CadÚnico</p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <Badge variant={validadeCad === 'expired' ? 'destructive' : validadeCad === 'review' ? 'secondary' : 'outline'}>{validadeCad === 'updated' ? 'Atualizado' : validadeCad === 'review' ? 'Alerta de revisão' : validadeCad === 'expired' ? 'Vencido (24 meses ou mais)' : 'Sem data confirmada'}</Badge>
+                  {cadUnicoDueWithinDays(citizen.cadunico_last_updated_at) ? <Badge>Vence em até 60 dias</Badge> : null}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">Última data informada: {citizen.cadunico_last_updated_at ? formatarData(citizen.cadunico_last_updated_at) : 'não informada'} · Vencimento estimado: {cadUnicoDueDate(citizen.cadunico_last_updated_at) ? formatarData(cadUnicoDueDate(citizen.cadunico_last_updated_at)) : 'indisponível'}.</p>
+              </div>
+              {citizen.social_benefits?.length ? <div className="sm:col-span-2"><p className="text-xs uppercase tracking-wide text-muted-foreground">Benefícios sociais informados</p><div className="mt-2 flex flex-wrap gap-1.5">{citizen.social_benefits.map((benefit) => <Badge key={benefit} variant="secondary">{({ BOLSA_FAMILIA: 'Bolsa Família', BPC_LOAS: 'BPC / LOAS', TARIFA_SOCIAL_ENERGIA: 'Tarifa Social de Energia', AUXILIO_GAS: 'Auxílio Gás', BENEFICIO_EVENTUAL: 'Benefício Eventual' } as Record<string, string>)[benefit] ?? benefit}</Badge>)}</div></div> : null}
               <div>
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Cadastrado em</p>
                 <p className="mt-1 text-sm">{formatarDataHora(citizen.created_at)}</p>
@@ -267,6 +298,31 @@ export function CitizenDetailPage() {
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Última atualização</p>
                 <p className="mt-1 text-sm">{formatarDataHora(citizen.updated_at)}</p>
               </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="familia">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-3">
+              <div><CardTitle>Composição familiar / membros do domicílio</CardTitle><p className="mt-1 text-xs text-muted-foreground">Registre os membros vinculados a esta pessoa de referência.</p></div>
+              {canWrite ? <Button size="sm" onClick={abrirNovoDependente}><Plus className="h-4 w-4" /> Adicionar membro</Button> : null}
+            </CardHeader>
+            <CardContent>
+              {dependentesOrdenados.length === 0 ? <EmptyState titulo="Nenhum membro familiar cadastrado" descricao="Adicione cônjuge, filhos, enteados, pais ou outras pessoas que compõem o domicílio." /> : (
+                <div className="divide-y divide-border">
+                  {dependentesOrdenados.map((item) => (
+                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold">{item.full_name}</p>
+                        <p className="text-xs text-muted-foreground">{item.kinship}{item.birth_date ? ` · ${formatarData(item.birth_date)}` : ''}{item.cpf ? ` · CPF ${formatarCpf(item.cpf)}` : ''}</p>
+                        <div className="mt-1 flex flex-wrap gap-1.5">{item.is_pcd ? <Badge variant="secondary">PCD</Badge> : null}{item.is_pregnant ? <Badge variant="secondary">Gestante</Badge> : null}</div>
+                      </div>
+                      {canWrite ? <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => editarDependente(item)}><Edit3 className="h-3.5 w-3.5" /> Editar</Button><Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`Remover ${item.full_name} da composição familiar?`)) removerDependente.mutate(item.id); }} disabled={removerDependente.isPending}><Trash2 className="h-3.5 w-3.5" /> Remover</Button></div> : null}
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -329,10 +385,35 @@ export function CitizenDetailPage() {
                 <Download className="h-4 w-4" /> Baixar ficha em PDF
               </Button>
               <p className="text-xs">O envio de arquivos digitalizados exigirá configuração do Supabase Storage.</p>
+              <div className="space-y-2 border-t border-border pt-3">
+                <p className="font-medium text-foreground">Geolocalização das visitas realizadas</p>
+                {visits.filter((visit) => visit.result_item?.latitude != null && visit.result_item?.longitude != null).map((visit) => (
+                  <a key={visit.id} className="block text-sm text-brand-700 underline" href={`https://www.google.com/maps?q=${visit.result_item?.latitude},${visit.result_item?.longitude}`} target="_blank" rel="noreferrer">Ver local da visita · {formatarData(visit.actual_date ?? visit.scheduled_date)}</a>
+                ))}
+                {!visits.some((visit) => visit.result_item?.latitude != null && visit.result_item?.longitude != null) ? <p className="text-xs">Nenhuma visita possui coordenadas registradas.</p> : null}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Modal open={dependenteAberto} onOpenChange={setDependenteAberto} title={dependenteId ? 'Editar membro familiar' : 'Adicionar membro familiar'} description={`Composição familiar de ${citizen.full_name}`}>
+        <form className="space-y-3" onSubmit={async (event) => {
+          event.preventDefault();
+          await salvarDependente.mutateAsync({ citizenId: citizen.id, dependentId: dependenteId ?? undefined, values: { ...dependente, cpf: dependente.cpf || null, nis: dependente.nis || null, birth_date: dependente.birth_date || null } });
+          setDependenteAberto(false);
+        }}>
+          <div className="space-y-1"><Label htmlFor="dep-nome">Nome completo *</Label><Input id="dep-nome" value={dependente.full_name} minLength={2} required onChange={(event) => setDependente((old) => ({ ...old, full_name: event.target.value }))} /></div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1"><Label htmlFor="dep-parentesco">Parentesco *</Label><select id="dep-parentesco" value={dependente.kinship} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" onChange={(event) => setDependente((old) => ({ ...old, kinship: event.target.value }))}><option value="cônjuge">Cônjuge</option><option value="filho(a)">Filho(a)</option><option value="enteado(a)">Enteado(a)</option><option value="pai/mãe">Pai/Mãe</option><option value="idoso">Idoso</option><option value="outro">Outro</option></select></div>
+            <div className="space-y-1"><Label htmlFor="dep-nascimento">Nascimento</Label><Input id="dep-nascimento" type="date" value={dependente.birth_date} onChange={(event) => setDependente((old) => ({ ...old, birth_date: event.target.value }))} /></div>
+            <div className="space-y-1"><Label htmlFor="dep-cpf">CPF</Label><Input id="dep-cpf" value={dependente.cpf} maxLength={14} onChange={(event) => setDependente((old) => ({ ...old, cpf: event.target.value }))} /></div>
+            <div className="space-y-1"><Label htmlFor="dep-nis">NIS</Label><Input id="dep-nis" value={dependente.nis} maxLength={15} onChange={(event) => setDependente((old) => ({ ...old, nis: event.target.value }))} /></div>
+          </div>
+          <div className="flex flex-wrap gap-4"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dependente.is_pcd} onChange={(event) => setDependente((old) => ({ ...old, is_pcd: event.target.checked }))} /> Pessoa com deficiência (PCD)</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dependente.is_pregnant} onChange={(event) => setDependente((old) => ({ ...old, is_pregnant: event.target.checked }))} /> Gestante</label></div>
+          <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setDependenteAberto(false)}>Cancelar</Button><Button type="submit" carregando={salvarDependente.isPending} disabled={dependente.full_name.trim().length < 2}>Salvar membro</Button></div>
+        </form>
+      </Modal>
 
       <Modal open={editarAberto} onOpenChange={setEditarAberto} title="Editar cidadão" description={citizen.full_name}>
         <CitizenForm

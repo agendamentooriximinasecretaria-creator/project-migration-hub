@@ -91,6 +91,30 @@ export function ReportsPage() {
   }));
 
   const subtitulo = `Ano ${anoEfetivo} · ${tipo === 'todos' ? 'todos os tipos' : tipo === 'inclusao' ? 'inclusão técnica' : 'atualização cadastral'}`;
+  const relatorioMunicipalIgd = () => {
+    const itens = casos?.items ?? [];
+    const resultadosSucesso = new Set(['CADASTRO_FEITO_NA_VISITA', 'CADASTRO_REALIZADO_NO_CAD', 'ATUALIZACAO_FEITA_NA_VISITA', 'ATUALIZACAO_REALIZADA_NO_CAD']);
+    const sucesso = itens.filter((c) => c.result && resultadosSucesso.has(c.result));
+    const inclusoesFeitas = sucesso.filter((c) => c.case_type === 'inclusao').length;
+    const atualizacoesFeitas = sucesso.filter((c) => c.case_type === 'atualizacao').length;
+    const motivos = ['CASA_FECHADA', 'ENDERECO_NAO_ENCONTRADO', 'MUDOU_DE_ENDERECO', 'VIAJANDO'];
+    const familiasAtendidas = new Set(sucesso.map((c) => c.citizen_id)).size;
+    const denominador = organization?.cadunico_total_families ?? null;
+    const producao = new Map<string, number>();
+    itens.filter((c) => c.visit_status === 'realizado').forEach((c) => { const nome = c.assigned_member?.full_name ?? 'Sem entrevistador'; producao.set(nome, (producao.get(nome) ?? 0) + 1); });
+    const linhasIgd: (string | number)[][] = [
+      ['Inclusões realizadas com sucesso', inclusoesFeitas, 'Resultado de sucesso registrado no CADvisita'],
+      ['Atualizações realizadas com sucesso', atualizacoesFeitas, 'Resultado de sucesso registrado no CADvisita'],
+      ['Famílias atendidas (pessoas de referência distintas)', familiasAtendidas, 'Contagem local por cidadão distinto'],
+      ['Total de famílias de referência', denominador ?? 'Não informado', 'Informado pela gestão municipal'],
+      ['Cobertura operacional estimada', denominador && denominador > 0 ? `${((familiasAtendidas / denominador) * 100).toFixed(1)}%` : 'Não calculável', 'Não corresponde à taxa oficial do MDS'],
+      ...motivos.map((reason) => [RESULT_LABEL[reason] ?? reason, itens.filter((c) => c.result === reason).length, 'Motivo de não localização/dificuldade registrado no CADvisita']),
+      ...Array.from(producao.entries()).map(([name, total]) => [`Produção: ${name}`, total, 'Visitas marcadas como realizadas']),
+      ['Gestor Municipal do CadÚnico', organization?.cadunico_manager_name ?? '________________________________', 'Assinatura: __________________________________'],
+      ['Secretário(a) de Assistência Social', organization?.social_assistance_secretary_name ?? '________________________________', 'Assinatura: __________________________________'],
+    ];
+    void exportarPdf(`relatorio-municipal-igd-pbf-${anoEfetivo}.pdf`, `Relatório Municipal de Apoio à Gestão do CadÚnico / IGD-PBF — ${organization?.name ?? 'Município'}`, `Período: ${anoEfetivo} · CNPJ: ${organization?.prefeitura_cnpj ?? 'não informado'} · Fundo: ${organization?.social_assistance_fund_name ?? 'não informado'} · Apoio gerencial local; não é formulário oficial do MDS nem cálculo oficial do IGD-M.`, ['Indicador', 'Quantidade', 'Observações'], linhasIgd, 'portrait', organization?.logo_url ?? undefined);
+  };
 
   return (
     <>
@@ -100,6 +124,9 @@ export function ReportsPage() {
         <Select aria-label="Ano" value={String(anoEfetivo)} onValueChange={(v) => setAno(Number(v))} options={anosDisponiveis.map((y) => ({ value: String(y), label: String(y) }))} className="w-32" />
         <Select aria-label="Tipo" value={tipo} onValueChange={(v) => setTipo(v as CaseType | 'todos')} options={[{ value: 'todos', label: 'Todos os tipos' }, ...CASE_TYPES.map((t) => ({ value: t.value, label: t.label }))]} className="w-56" />
         <span className="flex-1" />
+        <Button variant="outline" size="sm" onClick={relatorioMunicipalIgd} disabled={!casos}>
+          <FileText className="h-4 w-4" /> Relatório Municipal IGD-PBF
+        </Button>
         <Button variant="outline" size="sm" onClick={() => exportarCsv(`relatorio-${anoEfetivo}.csv`, linhas)} disabled={linhas.length === 0}>
           <Download className="h-4 w-4" /> CSV
         </Button>

@@ -31,6 +31,7 @@ import {
   useUpdateLookup,
   useUpdateOrganization,
   useUpdateReferenceYear,
+  useExportOrganizationBackup,
 } from '@/cad/features/hooks';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { LOOKUP_CATEGORIES } from '@/cad/lib/constants';
@@ -46,7 +47,7 @@ function numeroConfig(itens: { label: string; value: string; active: boolean }[]
 }
 
 export function SettingsPage() {
-  const { isAdmin, canManage } = useAuth();
+  const { isAdmin, canManage, canWrite } = useAuth();
   const podeGerenciar = isAdmin || canManage;
   const { data: org, isLoading: carregandoOrg } = useOrganization();
   const { data: anos } = useReferenceYears();
@@ -72,12 +73,23 @@ export function SettingsPage() {
   const [previaAberta, setPreviaAberta] = useState(false);
   const [nomeOrganizacao, setNomeOrganizacao] = useState('');
   const [siglaOrganizacao, setSiglaOrganizacao] = useState('');
+  const [cnpjPrefeitura, setCnpjPrefeitura] = useState('');
+  const [nomeFundo, setNomeFundo] = useState('');
+  const [totalFamilias, setTotalFamilias] = useState('');
+  const [gestorCad, setGestorCad] = useState('');
+  const [secretarioAssistencia, setSecretarioAssistencia] = useState('');
   const atualizarOrganizacao = useUpdateOrganization();
+  const exportarBackup = useExportOrganizationBackup();
 
   useEffect(() => {
     if (!org) return;
     setNomeOrganizacao(org.name ?? '');
     setSiglaOrganizacao(org.acronym ?? '');
+    setCnpjPrefeitura(org.prefeitura_cnpj ?? '');
+    setNomeFundo(org.social_assistance_fund_name ?? '');
+    setTotalFamilias(org.cadunico_total_families == null ? '' : String(org.cadunico_total_families));
+    setGestorCad(org.cadunico_manager_name ?? '');
+    setSecretarioAssistencia(org.social_assistance_secretary_name ?? '');
   }, [org?.id, org?.name, org?.acronym]);
 
   useEffect(() => {
@@ -140,6 +152,7 @@ export function SettingsPage() {
           <TabsTrigger value="opcoes"><Settings2 className="mr-1 h-4 w-4" /> Opções dos campos</TabsTrigger>
           <TabsTrigger value="anos"><RefreshCw className="mr-1 h-4 w-4" /> Anos de referência</TabsTrigger>
           <TabsTrigger value="instituicao"><Building2 className="mr-1 h-4 w-4" /> Instituição</TabsTrigger>
+          <TabsTrigger value="seguranca"><Download className="mr-1 h-4 w-4" /> Segurança / Backup</TabsTrigger>
           <TabsTrigger value="comunicacao"><MessageCircle className="mr-1 h-4 w-4" /> Comunicação e WhatsApp</TabsTrigger>
           <TabsTrigger value="prazos"><RefreshCw className="mr-1 h-4 w-4" /> Prazos e alertas</TabsTrigger>
           <TabsTrigger value="aparencia"><Sun className="mr-1 h-4 w-4" /> Aparência e PWA</TabsTrigger>
@@ -292,9 +305,13 @@ export function SettingsPage() {
                     onSubmit={(event) => {
                       event.preventDefault();
                       if (!isAdmin) return;
+                      const total = totalFamilias.trim() ? Number(totalFamilias) : null;
+                      if (total !== null && (!Number.isInteger(total) || total < 0)) return;
                       atualizarOrganizacao.mutate({
-                        name: nomeOrganizacao.trim(),
-                        acronym: siglaOrganizacao.trim() || null,
+                        name: nomeOrganizacao.trim(), acronym: siglaOrganizacao.trim() || null,
+                        prefeitura_cnpj: cnpjPrefeitura, social_assistance_fund_name: nomeFundo,
+                        cadunico_total_families: total, cadunico_manager_name: gestorCad,
+                        social_assistance_secretary_name: secretarioAssistencia,
                       });
                     }}
                   >
@@ -305,7 +322,7 @@ export function SettingsPage() {
                           id="organizacao-nome"
                           value={nomeOrganizacao}
                           onChange={(event) => setNomeOrganizacao(event.target.value)}
-                          disabled={!isAdmin}
+                          disabled={!isAdmin || !canWrite}
                           required
                         />
                       </div>
@@ -315,7 +332,7 @@ export function SettingsPage() {
                           id="organizacao-sigla"
                           value={siglaOrganizacao}
                           onChange={(event) => setSiglaOrganizacao(event.target.value)}
-                          disabled={!isAdmin}
+                          disabled={!isAdmin || !canWrite}
                         />
                       </div>
                       <div className="space-y-1.5">
@@ -340,6 +357,27 @@ export function SettingsPage() {
                           disabled
                         />
                       </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="prefeitura-cnpj">CNPJ da Prefeitura</Label>
+                        <Input id="prefeitura-cnpj" value={cnpjPrefeitura} onChange={(event) => setCnpjPrefeitura(event.target.value)} disabled={!isAdmin || !canWrite} maxLength={18} placeholder="00.000.000/0001-00" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="fundo-assistencia">Fundo Municipal de Assistência Social</Label>
+                        <Input id="fundo-assistencia" value={nomeFundo} onChange={(event) => setNomeFundo(event.target.value)} disabled={!isAdmin || !canWrite} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="total-familias-cadunico">Total de famílias de referência no CadÚnico</Label>
+                        <Input id="total-familias-cadunico" type="number" min={0} value={totalFamilias} onChange={(event) => setTotalFamilias(event.target.value)} disabled={!isAdmin || !canWrite} />
+                        <p className="text-xs text-muted-foreground">Usado como denominador de referência no relatório municipal, não como consulta federal automática.</p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="gestor-cadunico">Gestor Municipal do CadÚnico</Label>
+                        <Input id="gestor-cadunico" value={gestorCad} onChange={(event) => setGestorCad(event.target.value)} disabled={!isAdmin || !canWrite} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="secretario-assistencia">Secretário(a) de Assistência Social</Label>
+                        <Input id="secretario-assistencia" value={secretarioAssistencia} onChange={(event) => setSecretarioAssistencia(event.target.value)} disabled={!isAdmin || !canWrite} />
+                      </div>
                       <div className="space-y-1.5 sm:col-span-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <Label htmlFor="organizacao-slug">Identificador (slug)</Label>
@@ -356,7 +394,9 @@ export function SettingsPage() {
                             !nomeOrganizacao.trim() ||
                             atualizarOrganizacao.isPending ||
                             (nomeOrganizacao.trim() === org.name &&
-                              (siglaOrganizacao.trim() || null) === org.acronym)
+                              (siglaOrganizacao.trim() || null) === org.acronym && cnpjPrefeitura === (org.prefeitura_cnpj ?? '') &&
+                              nomeFundo === (org.social_assistance_fund_name ?? '') && totalFamilias === (org.cadunico_total_families == null ? '' : String(org.cadunico_total_families)) &&
+                              gestorCad === (org.cadunico_manager_name ?? '') && secretarioAssistencia === (org.social_assistance_secretary_name ?? ''))
                           }
                           carregando={atualizarOrganizacao.isPending}
                         >
@@ -456,6 +496,23 @@ export function SettingsPage() {
                 Salvar parâmetros
               </Button>
               {!podeGerenciar ? <p className="text-xs text-muted-foreground">Somente administrador municipal ou coordenador pode alterar os prazos.</p> : null}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="seguranca">
+          <Card>
+            <CardHeader><CardTitle>Backup completo dos dados municipais</CardTitle><p className="text-sm text-muted-foreground">Exportação JSON limitada à organização autenticada, com registro de auditoria após a leitura completa de todos os lotes.</p></CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm">Inclui cidadãos, endereços, composição familiar, casos/atendimentos, agendamentos, visitas, resultados e histórico de auditoria. As consultas usam a sessão autenticada e a RLS do município.</p>
+              <Button disabled={!isAdmin || modoDemo || exportarBackup.isPending} carregando={exportarBackup.isPending} onClick={() => exportarBackup.mutate(undefined, { onSuccess: ({ filename, backup }) => {
+                const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url);
+              } })}><Download className="h-4 w-4" /> Exportar backup municipal (.JSON)</Button>
+              {!isAdmin ? <p className="text-xs text-muted-foreground">Somente administrador municipal pode exportar o backup. O Master global não recebe leitura ampla de todos os municípios por esta tela.</p> : null}
+              {modoDemo ? <p className="text-xs text-muted-foreground">Disponível somente na organização conectada; a demonstração usa dados locais e não possui backup remoto.</p> : null}
+              <p className="text-xs text-muted-foreground">O arquivo contém dados pessoais e registros de campo. Armazene-o em local protegido e controle o compartilhamento conforme LGPD e normas locais. ZIP não incluído nesta versão.</p>
             </CardContent>
           </Card>
         </TabsContent>

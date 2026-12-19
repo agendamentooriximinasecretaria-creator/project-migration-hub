@@ -15,6 +15,8 @@ import { PageHeader } from '@/cad/components/PageHeader';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useCitizens, useCreateCitizen } from '@/cad/features/hooks';
 import { formatarCpf, formatarData, formatarTelefone, idade, iniciais } from '@/cad/lib/utils';
+import { Badge } from '@/cad/components/ui';
+import { cadUnicoValidityStatus, cadUnicoDueWithinDays } from '@/cad/lib/cadunico-validity';
 import { CitizenForm } from './CitizenForm';
 
 export function CitizensPage() {
@@ -23,8 +25,9 @@ export function CitizensPage() {
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [pagina, setPagina] = useState(1);
   const [novoAberto, setNovoAberto] = useState(false);
+  const [vencendoEm60Dias, setVencendoEm60Dias] = useState(false);
   const criar = useCreateCitizen();
-  const { data, isLoading, isError, error } = useCitizens(buscaAplicada, pagina);
+  const { data, isLoading, isError, error } = useCitizens(buscaAplicada, pagina, 20, vencendoEm60Dias);
   const totalPaginas = Math.max(1, Math.ceil((data?.total ?? 0) / 20));
 
   useEffect(() => {
@@ -50,7 +53,7 @@ export function CitizensPage() {
       />
 
       <Card className="mb-4">
-        <CardContent className="p-4">
+        <CardContent className="space-y-3 p-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -61,6 +64,10 @@ export function CitizensPage() {
               aria-label="Buscar cidadão"
             />
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={vencendoEm60Dias} onChange={(event) => { setVencendoEm60Dias(event.target.checked); setPagina(1); }} />
+            Exibir famílias com cadastro vencendo em 60 dias
+          </label>
         </CardContent>
       </Card>
 
@@ -98,6 +105,8 @@ export function CitizensPage() {
                             {iniciais(c.full_name)}
                           </span>
                           <span className="font-semibold">{c.full_name}</span>
+                          {c.cadunico_last_updated_at ? <Badge className="ml-2" variant={cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'expired' ? 'destructive' : 'secondary'}>{cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'updated' ? 'Atualizado' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'Alerta de revisão' : 'Vencido'}</Badge> : <Badge className="ml-2" variant="outline">Sem data confirmada</Badge>}
+                          {cadUnicoDueWithinDays(c.cadunico_last_updated_at) ? <Badge className="ml-1">Vence em até 60 dias</Badge> : null}
                         </div>
                       </td>
                       <td className="table-cell tabular-nums">{formatarCpf(c.cpf)}</td>
@@ -126,6 +135,7 @@ export function CitizensPage() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{c.full_name}</span>
+                      <span className="mt-1 block text-[11px] text-muted-foreground">{c.cadunico_last_updated_at ? (cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'updated' ? 'Atualizado' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'Alerta de revisão' : 'Cadastro vencido') : 'Sem data confirmada'}{cadUnicoDueWithinDays(c.cadunico_last_updated_at) ? ' · Vence em até 60 dias' : ''}</span>
                       <span className="block text-xs text-muted-foreground">
                         {formatarCpf(c.cpf)} {c.nis ? `· NIS ${c.nis}` : ''}
                       </span>
