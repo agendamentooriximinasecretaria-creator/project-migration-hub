@@ -100,7 +100,7 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
           className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}
         >
           <item.icone className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-          {item.rotulo}
+          <span className="min-w-0 break-words leading-snug">{item.rotulo}</span>
         </NavLink>
       ))}
       <p className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Gestão</p>
@@ -138,7 +138,12 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
           )}
           <span>
             <span className="block text-sm font-bold leading-tight text-foreground">CADvisita.app</span>
-            <span className="block max-w-[180px] truncate text-[11px] text-muted-foreground">{ehMaster ? 'Painel global da plataforma' : (perfil?.organization?.name ?? 'Área da organização')}</span>
+            <span
+            title={ehMaster ? 'Painel global da plataforma' : (perfil?.organization?.name ?? 'Área da organização')}
+            className="block max-w-[180px] whitespace-normal break-words text-[11px] leading-snug text-muted-foreground"
+          >
+            {ehMaster ? 'Painel global da plataforma' : (perfil?.organization?.name ?? 'Área da organização')}
+          </span>
           </span>
         </Link>
         {navegacao}
@@ -177,7 +182,12 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
               ) : (
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-600 text-white"><ShieldCheck className="h-4 w-4" aria-hidden="true" /></span>
               )}
-              <span className="max-w-[34vw] truncate text-xs font-semibold text-foreground">{perfil?.organization?.name ?? 'CADvisita.app'}</span>
+              <span
+                title={perfil?.organization?.name ?? 'CADvisita.app'}
+                className="max-w-[34vw] whitespace-normal break-words text-xs font-semibold leading-tight text-foreground"
+              >
+                {perfil?.organization?.name ?? 'CADvisita.app'}
+              </span>
             </div>
           ) : null}
           {!ehMaster ? (
@@ -281,7 +291,12 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
                   {(perfil?.full_name ?? '?').slice(0, 1).toUpperCase()}
                 </span>
                 <span className="hidden min-w-0 sm:block">
-                  <span className="block max-w-[140px] truncate text-sm font-semibold text-foreground">{perfil?.full_name}</span>
+                  <span
+                    title={perfil?.full_name}
+                    className="block max-w-[160px] whitespace-normal break-words text-sm font-semibold leading-tight text-foreground"
+                  >
+                    {perfil?.full_name}
+                  </span>
                   <span className="block text-[11px] text-muted-foreground">{perfil ? ROLE_LABEL[perfil.role] : ''}</span>
                 </span>
               </button>
