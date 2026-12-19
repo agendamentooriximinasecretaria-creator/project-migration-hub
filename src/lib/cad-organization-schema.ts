@@ -79,3 +79,14 @@ export const cadOrganizationPlanUpdateSchema = z.object({
   ...cadOrganizationPlanFields,
 });
 export type CadOrganizationPlanUpdateInput = z.infer<typeof cadOrganizationPlanUpdateSchema>;
+
+export const cadMasterPixSettingsSchema = z.object({
+  recipient_name: z.string().trim().max(160).nullable(),
+  recipient_document: z.string().trim().max(24).nullable(),
+  pix_key: z.string().trim().max(160).nullable(),
+  bank_name: z.string().trim().max(100).nullable(),
+  bank_branch: z.string().trim().max(32).nullable(),
+  bank_account: z.string().trim().max(32).nullable(),
+  billing_contact: z.string().trim().max(160).nullable(),
+});
+export type CadMasterPixSettingsInput = z.infer<typeof cadMasterPixSettingsSchema>;

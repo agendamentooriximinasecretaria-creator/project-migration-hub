@@ -26,6 +26,19 @@ export type AppointmentStatus = 'agendado' | 'realizado' | 'reagendado' | 'cance
 export type BillingCycle = 'monthly' | 'annual' | 'exempt';
 export type OrganizationType = 'public' | 'private';
 
+export interface CadMasterPixSettings {
+  id: 'platform';
+  recipient_name: string | null;
+  recipient_document: string | null;
+  pix_key: string | null;
+  bank_name: string | null;
+  bank_branch: string | null;
+  bank_account: string | null;
+  billing_contact: string | null;
+  updated_at: string;
+  updated_by: string | null;
+}
+
 export interface OrganizationPlan {
   id: string;
   organization_type: OrganizationType;

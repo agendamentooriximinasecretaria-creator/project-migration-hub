@@ -86,6 +86,7 @@ export function VisitsPage() {
   const [assinanteNome, setAssinanteNome] = useState('');
   const [assinanteCpf, setAssinanteCpf] = useState('');
   const [pagina, setPagina] = useState(1);
+  const [visitasSelecionadas, setVisitasSelecionadas] = useState<Set<string>>(() => new Set());
   const POR_PAGINA = 30;
 
   const { data: visitas, isLoading, isError, error } = useVisits({
@@ -176,6 +177,28 @@ export function VisitsPage() {
     }).filter((item): item is { label: string; url: string } => item !== null);
     return lotes;
   }, [todas, meuEntrevistador, dataInicio, dataFim, hoje]);
+  const selecionadasDoFiltro = useMemo(() => todas.filter((visita) => visitasSelecionadas.has(visita.id)), [todas, visitasSelecionadas]);
+  const rotasManuais = useMemo(() => {
+    const enderecos = selecionadasDoFiltro
+      .filter((visita) => visita.status !== 'cancelado')
+      .sort((a, b) => (a.scheduled_date ?? '').localeCompare(b.scheduled_date ?? '') || (a.scheduled_time ?? '').localeCompare(b.scheduled_time ?? ''))
+      .flatMap((visita) => {
+        const endereco = visita.case_item?.address;
+        if (!endereco?.street) return [];
+        const completo = [endereco.street_type, endereco.street, endereco.number, endereco.neighborhood, endereco.city, endereco.state].filter(Boolean).join(', ');
+        return completo ? [completo] : [];
+      });
+    const rotas: { label: string; url: string }[] = [];
+    for (let inicio = 0; inicio < enderecos.length; inicio += 10) {
+      const trecho = enderecos.slice(inicio, inicio + 10);
+      const destino = trecho[trecho.length - 1];
+      if (!destino) continue;
+      const params = new URLSearchParams({ api: '1', origin: 'Current Location', destination: destino, travelmode: 'driving' });
+      if (trecho.length > 1) params.set('waypoints', trecho.slice(0, -1).join('|'));
+      rotas.push({ label: `Trecho ${rotas.length + 1}`, url: `https://www.google.com/maps/dir/?${params.toString()}` });
+    }
+    return { rotas, totalEnderecadas: enderecos.length };
+  }, [selecionadasDoFiltro]);
   const totalPaginas = Math.max(1, Math.ceil(visitasFiltradas.length / POR_PAGINA));
   const visiveis = visitasFiltradas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
 
@@ -285,7 +308,22 @@ export function VisitsPage() {
         }
       />
 
-      {/* O que precisa da sua atenção agora */}
+      {visitasSelecionadas.size > 0 ? (
+        <Card className="mb-4 border-brand-200">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold">{visitasSelecionadas.size} visita(s) selecionada(s)</p>
+              <p className="text-xs text-muted-foreground">{rotasManuais.totalEnderecadas} endereço(s) apto(s) para rota. Visitas canceladas ou sem logradouro ficam fora do trajeto.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {rotasManuais.rotas.map((rota) => <Button key={rota.label} size="sm" variant="outline" onClick={() => window.open(rota.url, '_blank', 'noopener,noreferrer')}><MapPin className="h-4 w-4" /> {rota.label}</Button>)}
+              <Button size="sm" variant="outline" onClick={() => setVisitasSelecionadas(new Set())}>Limpar seleção</Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {/* O que precisa da sua atenção agora */>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Button
           variant={status === 'todos' ? 'default' : 'outline'}
@@ -408,6 +446,7 @@ export function VisitsPage() {
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
+                          <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={visitasSelecionadas.has(v.id)} onChange={(event) => setVisitasSelecionadas((atual) => { const proxima = new Set(atual); if (event.target.checked) proxima.add(v.id); else proxima.delete(v.id); return proxima; })} aria-label={`Selecionar visita de ${cidadao?.full_name ?? 'cidadão'}`} />
                           <Link to={`/casos/${v.case_id}`} className="font-semibold hover:underline">
                             {cidadao?.full_name ?? 'Cidadão'}
                           </Link>

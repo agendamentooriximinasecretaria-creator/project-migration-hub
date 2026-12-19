@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, UserPlus } from 'lucide-react';
+import { Building2, Copy, CreditCard, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { PageHeader } from '@/cad/components/PageHeader';
-import type { BillingCycle, OrganizationPlan, OrganizationType } from '@/cad/lib/types';
+import type { BillingCycle, CadMasterPixSettings, OrganizationPlan, OrganizationType } from '@/cad/lib/types';
+import { statusVencimentoOrganizacao } from '@/cad/lib/organization-billing';
+import { toast } from 'sonner';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal, Select, Textarea } from '@/cad/components/ui';
-import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus, listCadOrganizationPlans } from '@/lib/cad-organizations.functions';
+import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus, listCadOrganizationPlans, getCadMasterPixSettings, updateCadMasterPixSettings } from '@/lib/cad-organizations.functions';
 import { MasterPlansPanel } from './MasterPlansPanel';
 
 type OrganizationEditForm = {
@@ -32,13 +34,16 @@ type OrganizationForm = {
   admin_full_name: string;
   admin_email: string;
   admin_password: string;
+  seed_default_neighborhoods: boolean;
 };
 
+type MasterPixForm=Pick<CadMasterPixSettings,'recipient_name'|'recipient_document'|'pix_key'|'bank_name'|'bank_branch'|'bank_account'|'billing_contact'>;
+const PIX_FORM_INICIAL:MasterPixForm={recipient_name:'',recipient_document:'',pix_key:'',bank_name:'',bank_branch:'',bank_account:'',billing_contact:''};
 const FORM_INICIAL: OrganizationForm = {
   name: '', acronym: '', city: '', state: '', organization_type: 'public',
   plan_id: null, plan_name: 'Personalizado', monthly_fee: 0, billing_cycle: 'monthly',
   due_day: 10, max_users: 10, contract_notes: '',
-  admin_full_name: '', admin_email: '', admin_password: '',
+  admin_full_name: '', admin_email: '', admin_password: '', seed_default_neighborhoods: true,
 };
 
 const CICLOS_COBRANCA = [
@@ -110,6 +115,8 @@ export function MasterPage() {
   const carregarIndicadores = useServerFn(getCadMasterMetrics);
   const listar = useServerFn(listCadOrganizations);
   const listarPlanos = useServerFn(listCadOrganizationPlans);
+  const carregarPix=useServerFn(getCadMasterPixSettings);
+  const salvarPix=useServerFn(updateCadMasterPixSettings);
   const criar = useServerFn(createCadOrganization);
   const criarAdmin = useServerFn(createCadOrganizationAdmin);
   const atualizarSituacao = useServerFn(updateCadOrganizationStatus);
@@ -123,6 +130,8 @@ export function MasterPage() {
   const [filtroTipo, setFiltroTipo] = useState<'all' | OrganizationType>('all');
   const [filtroSituacao, setFiltroSituacao] = useState<'all' | 'active' | 'suspended'>('all');
   const [buscaOrganizacao, setBuscaOrganizacao] = useState('');
+  const [pixConfigAberta,setPixConfigAberta]=useState(false);
+  const [pixForm,setPixForm]=useState<MasterPixForm>(PIX_FORM_INICIAL);
 
   const planCatalog = useQuery({
     queryKey: ['master', 'organization-plans'],
@@ -134,10 +143,10 @@ export function MasterPage() {
     queryFn: () => listar(),
   });
 
-  const metrics = useQuery({
-    queryKey: ['master', 'metrics'],
-    queryFn: () => carregarIndicadores(),
-  });
+  const metrics=useQuery({queryKey:['master','metrics'],queryFn:()=>carregarIndicadores()});
+  const pixSettings=useQuery({queryKey:['master','pix-settings'],queryFn:()=>carregarPix()});
+  const pixMutation=useMutation({mutationFn:(values:MasterPixForm)=>salvarPix({data:values}),onSuccess:async()=>{await queryClient.invalidateQueries({queryKey:['master','pix-settings']});setPixConfigAberta(false);toast.success('Dados de cobrança Pix atualizados.');},onError:(error)=>toast.error(error instanceof Error?error.message:'Não foi possível salvar os dados Pix.')});
+  useEffect(()=>{if(!pixSettings.data)return;setPixForm({recipient_name:pixSettings.data.recipient_name??'',recipient_document:pixSettings.data.recipient_document??'',pix_key:pixSettings.data.pix_key??'',bank_name:pixSettings.data.bank_name??'',bank_branch:pixSettings.data.bank_branch??'',bank_account:pixSettings.data.bank_account??'',billing_contact:pixSettings.data.billing_contact??''});},[pixSettings.data]);
 
   const createMutation = useMutation({
     mutationFn: (values: OrganizationForm) => criar({
@@ -267,6 +276,14 @@ export function MasterPage() {
         </p>
       ) : null}
 
+      <Modal open={pixConfigAberta} onOpenChange={setPixConfigAberta} title="Dados globais de cobrança Pix" description="Esses dados aparecem apenas nas mensagens copiadas pelo Super Administrador."><form className="space-y-3" onSubmit={e=>{e.preventDefault();pixMutation.mutate(pixForm);}}>
+       <div className="space-y-1"><Label htmlFor="pix-recipient">Nome do beneficiário</Label><Input id="pix-recipient" value={pixForm.recipient_name??''} onChange={e=>setPixForm(o=>({...o,recipient_name:e.target.value}))}/></div>
+       <div className="space-y-1"><Label htmlFor="pix-document">CPF/CNPJ do beneficiário</Label><Input id="pix-document" value={pixForm.recipient_document??''} onChange={e=>setPixForm(o=>({...o,recipient_document:e.target.value}))}/></div>
+       <div className="space-y-1"><Label htmlFor="pix-key">Chave Pix</Label><Input id="pix-key" value={pixForm.pix_key??''} onChange={e=>setPixForm(o=>({...o,pix_key:e.target.value}))}/></div>
+       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><div className="space-y-1"><Label htmlFor="pix-bank">Banco</Label><Input id="pix-bank" value={pixForm.bank_name??''} onChange={e=>setPixForm(o=>({...o,bank_name:e.target.value}))}/></div><div className="space-y-1"><Label htmlFor="pix-branch">Agência</Label><Input id="pix-branch" value={pixForm.bank_branch??''} onChange={e=>setPixForm(o=>({...o,bank_branch:e.target.value}))}/></div><div className="space-y-1"><Label htmlFor="pix-account">Conta</Label><Input id="pix-account" value={pixForm.bank_account??''} onChange={e=>setPixForm(o=>({...o,bank_account:e.target.value}))}/></div></div>
+       <div className="space-y-1"><Label htmlFor="pix-contact">Contato para envio do comprovante</Label><Input id="pix-contact" value={pixForm.billing_contact??''} onChange={e=>setPixForm(o=>({...o,billing_contact:e.target.value}))}/></div>
+       <p className="text-xs text-muted-foreground">A chave Pix e a conta devem pertencer ao recebedor autorizado da plataforma. Confirme os dados antes de salvar.</p><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={()=>setPixConfigAberta(false)}>Cancelar</Button><Button type="submit" disabled={pixMutation.isPending}>{pixMutation.isPending?'Salvando…':'Salvar dados Pix'}</Button></div>
+      </form></Modal>
       <Modal
         open={edicao !== null}
         onOpenChange={(open) => { if (!open) setEdicao(null); }}
@@ -445,6 +462,7 @@ export function MasterPage() {
       </Modal>
 
       <div className="mb-5"><MasterPlansPanel /></div>
+      <Card className="mb-5"><CardHeader className="flex flex-row items-center justify-between gap-3"><div><CardTitle className="flex items-center gap-2"><CreditCard className="h-4 w-4"/> Dados de cobrança Pix</CardTitle><p className="text-sm text-muted-foreground">Dados globais usados apenas nas mensagens copiadas pelo Master. Não inicia cobranças nem confirma pagamentos.</p></div><Button type="button" size="sm" variant="outline" onClick={()=>setPixConfigAberta(true)}>Configurar dados</Button></CardHeader><CardContent className="flex flex-wrap gap-x-5 gap-y-2 text-sm"><span><strong>Beneficiário:</strong> {pixSettings.data?.recipient_name||'Não configurado'}</span><span><strong>Chave Pix:</strong> {pixSettings.data?.pix_key?'Configurada':'Não configurada'}</span><span><strong>Banco:</strong> {pixSettings.data?.bank_name||'Não informado'}</span><span><strong>Contato:</strong> {pixSettings.data?.billing_contact||'Não informado'}</span></CardContent></Card>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.2fr_0.8fr]">
         <Card>
@@ -479,6 +497,7 @@ export function MasterPage() {
               />
             </div>
             <p className="mb-3 text-xs text-muted-foreground">Exibindo {itensFiltrados.length} de {itens.length} organizações cadastradas.</p>
+             <p className="mb-3 text-[11px] text-muted-foreground">Régua estimada pelo calendário do contrato; pagamentos recebidos não são conciliados automaticamente.</p>
             {organizations.isLoading ? <ListaSkeleton linhas={5} /> : null}
             {organizations.isError ? (
               <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
@@ -522,6 +541,7 @@ export function MasterPage() {
                             ? 'Isento / parceria'
                             : `${formatarMoeda(Number(item.monthly_fee ?? 0))}${descricaoCiclo((item.billing_cycle ?? 'monthly') as BillingCycle)}${item.due_day ? ` · Venc. dia ${item.due_day}` : ''}`}
                         </span>
+                        {(() => { const v=statusVencimentoOrganizacao(Number(item.due_day??0),normalizarCiclo(item.billing_cycle),Number(item.monthly_fee??0)); return <Badge title={v.explicacao} className={v.classe}>{v.rotulo}</Badge>; })()}
                       </div>
                       {(() => {
                         const metric = indicadores.find((entry) => entry.organization_id === item.id);
@@ -540,6 +560,10 @@ export function MasterPage() {
                       })()}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
+                      <Button type="button" size="sm" variant="outline" disabled={item.status!=='active'||Number(item.monthly_fee??0)<=0||normalizarCiclo(item.billing_cycle)==='exempt'||!pixSettings.data?.pix_key||!pixSettings.data?.recipient_name} onClick={async()=>{
+                        const p=pixSettings.data;const message=[`Assunto: cobrança CADvisita.app — ${item.name}`,'','Prezados(as),',`Segue a cobrança da ${item.billing_cycle==='annual'?'anuidade':'mensalidade'} do plano ${item.plan_name??'contratado'} do CADvisita.app.`,`Valor: ${formatarMoeda(Number(item.monthly_fee??0))}.`,`Vencimento contratual: dia ${item.due_day??'não informado'}${item.billing_cycle==='annual'?' (ciclo anual; confirmar mês no contrato)':''}.`,`Organização: ${item.name}.`,'',`Beneficiário: ${p?.recipient_name??''}`,p?.recipient_document?`CPF/CNPJ: ${p.recipient_document}`:'',`Chave Pix: ${p?.pix_key??''}`,p?.bank_name?`Banco: ${p.bank_name}`:'',p?.bank_branch?`Agência: ${p.bank_branch}`:'',p?.bank_account?`Conta: ${p.bank_account}`:'',p?.billing_contact?`Enviar comprovante para: ${p.billing_contact}`:'','','Após o pagamento, encaminhe o comprovante para conferência. Esta mensagem é apenas um aviso de cobrança; não representa confirmação de pagamento.'].filter(Boolean).join('\\n');
+                        try{await navigator.clipboard.writeText(message);toast.success('Texto de cobrança copiado.');}catch{toast.error('Não foi possível acessar a área de transferência.');}
+                      }}><Copy className="mr-1 h-4 w-4"/> Copiar cobrança Pix</Button>
                       <Badge className={item.status === 'active' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}>
                         {item.status === 'active' ? 'Ativa' : 'Suspensa'}
                       </Badge>
@@ -643,6 +667,10 @@ export function MasterPage() {
                 <div className="space-y-1"><Label htmlFor="org-state">UF</Label><Input id="org-state" value={form.state} onChange={(e) => atualizar('state', e.target.value.toUpperCase())} maxLength={2} minLength={2} required /></div>
               </div>
               <div className="space-y-1"><Label htmlFor="org-city">Município</Label><Input id="org-city" value={form.city} onChange={(e) => atualizar('city', e.target.value)} maxLength={120} /></div>
+                <label className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-600" checked={form.seed_default_neighborhoods} onChange={(event) => atualizar('seed_default_neighborhoods', event.target.checked)} />
+                  <span><strong>Inserir bairros iniciais sugeridos</strong><span className="mt-0.5 block text-xs text-muted-foreground">Centro, Zona Rural, Cidade Nova, Aeroporto, São José, Santa Terezinha e Nova Esperança. São sugestões editáveis, não uma lista oficial do município.</span></span>
+                </label>
               </div> : null}
               {passoCadastro === 2 ? <div className="border-t border-border pt-3">
                 <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Plano e condições comerciais</p>

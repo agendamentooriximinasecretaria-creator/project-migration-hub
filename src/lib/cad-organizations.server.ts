@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import type { CadOrganizationAdminInput, CadOrganizationInput, CadOrganizationUpdateInput } from './cad-organization-schema';
+import type { CadMasterPixSettingsInput, CadOrganizationAdminInput, CadOrganizationInput, CadOrganizationUpdateInput } from './cad-organization-schema';
 import { cadUsersClient } from './cad-users-database';
 
 async function exigirSuperAdmin(caller: SupabaseClient<Database>) {
@@ -189,9 +189,18 @@ export async function createAuthorizedCadOrganization(
     );
     if (copyYearsError) throw copyYearsError;
 
-    const { error: copyLookupsError } = await supabaseAdmin.from('lookup_options').insert(
-      lookupOptions.map((item) => ({ ...item, organization_id: organization.id })),
-    );
+    const lookupsToCopy = lookupOptions.map((item) => ({ ...item, organization_id: organization.id }));
+    if (data.seed_default_neighborhoods !== false) {
+      // Sugestões editáveis; não são uma lista oficial de bairros do município.
+      const bairrosSugeridos = ['Centro', 'Zona Rural', 'Cidade Nova', 'Aeroporto', 'São José', 'Santa Terezinha', 'Nova Esperança'];
+      const existentes = new Set(lookupOptions.filter((item) => item.category === 'neighborhood').map((item) => item.value.trim().toLocaleLowerCase('pt-BR')));
+      const ordem = Math.max(0, ...lookupOptions.filter((item) => item.category === 'neighborhood').map((item) => Number(item.sort_order) || 0)) + 1;
+      const novos = bairrosSugeridos.map((label) => ({ label, value: label.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_') }))
+        .filter((item) => !existentes.has(item.value.toLocaleLowerCase('pt-BR')))
+        .map((item, index) => ({ organization_id: organization.id, category: 'neighborhood', label: item.label, value: item.value, sort_order: ordem + index, active: true, color: null }));
+      lookupsToCopy.push(...novos);
+    }
+    const { error: copyLookupsError } = await supabaseAdmin.from('lookup_options').insert(lookupsToCopy);
     if (copyLookupsError) throw copyLookupsError;
 
     const { data: created, error: creationError } = await supabaseAdmin.auth.admin.createUser({
@@ -384,3 +393,8 @@ export async function updateAuthorizedCadOrganization(
   }
   return data;
 }
+
+export type CadMasterPixSettings={id:'platform';recipient_name:string|null;recipient_document:string|null;pix_key:string|null;bank_name:string|null;bank_branch:string|null;bank_account:string|null;billing_contact:string|null;updated_at:string;updated_by:string|null};
+const EMPTY_MASTER_PIX_SETTINGS:Omit<CadMasterPixSettings,'updated_at'|'updated_by'>={id:'platform',recipient_name:null,recipient_document:null,pix_key:null,bank_name:null,bank_branch:null,bank_account:null,billing_contact:null};
+export async function getAuthorizedCadMasterPixSettings(caller:SupabaseClient<Database>){await exigirSuperAdmin(caller);const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const {data,error}=await supabaseAdmin.from('master_billing_settings').select('*').eq('id','platform').maybeSingle();if(error)throw new Error('Não foi possível carregar os dados de cobrança Pix do Master.');return(data??{...EMPTY_MASTER_PIX_SETTINGS,updated_at:'',updated_by:null}) as CadMasterPixSettings;}
+export async function updateAuthorizedCadMasterPixSettings(input:CadMasterPixSettingsInput,caller:SupabaseClient<Database>){await exigirSuperAdmin(caller);const {data:authData,error:authError}=await caller.auth.getUser();if(authError||!authData.user)throw new Error('Sessão Master não confirmada. Entre novamente.');const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const dataToSave={id:'platform' as const,recipient_name:input.recipient_name?.trim()||null,recipient_document:input.recipient_document?.trim()||null,pix_key:input.pix_key?.trim()||null,bank_name:input.bank_name?.trim()||null,bank_branch:input.bank_branch?.trim()||null,bank_account:input.bank_account?.trim()||null,billing_contact:input.billing_contact?.trim()||null,updated_by:authData.user.id,updated_at:new Date().toISOString()};const {data,error}=await supabaseAdmin.from('master_billing_settings').upsert(dataToSave,{onConflict:'id'}).select('*').single();if(error||!data)throw new Error('Não foi possível salvar os dados de cobrança Pix.');return data as CadMasterPixSettings;}

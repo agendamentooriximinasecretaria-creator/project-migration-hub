@@ -32,7 +32,7 @@ import type {
 import { somenteDigitos } from '@/cad/lib/utils';
 
 const JOIN_CASE =
-  '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
+  '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, cadunico_last_updated_at, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
 
 async function orgId(): Promise<string> {
   const sb = exigirSupabase();

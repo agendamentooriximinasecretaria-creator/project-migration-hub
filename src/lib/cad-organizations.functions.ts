@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { cadOrganizationAdminSchema, cadOrganizationPlanCreateSchema, cadOrganizationPlanUpdateSchema, cadOrganizationSchema, cadOrganizationStatusSchema, cadOrganizationUpdateSchema } from './cad-organization-schema';
+import { cadMasterPixSettingsSchema, cadOrganizationAdminSchema, cadOrganizationPlanCreateSchema, cadOrganizationPlanUpdateSchema, cadOrganizationSchema, cadOrganizationStatusSchema, cadOrganizationUpdateSchema } from './cad-organization-schema';
 
 export const getCadMasterMetrics = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
@@ -70,4 +70,20 @@ export const updateCadOrganizationPlan = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const { updateAuthorizedCadOrganizationPlan } = await import('./cad-organization-plans.server');
     return updateAuthorizedCadOrganizationPlan(data, context.supabase);
+  });
+
+
+export const getCadMasterPixSettings = createServerFn({ method: 'GET' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { getAuthorizedCadMasterPixSettings } = await import('./cad-organizations.server');
+    return getAuthorizedCadMasterPixSettings(context.supabase);
+  });
+
+export const updateCadMasterPixSettings = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(cadMasterPixSettingsSchema)
+  .handler(async ({ data, context }) => {
+    const { updateAuthorizedCadMasterPixSettings } = await import('./cad-organizations.server');
+    return updateAuthorizedCadMasterPixSettings(data, context.supabase);
   });

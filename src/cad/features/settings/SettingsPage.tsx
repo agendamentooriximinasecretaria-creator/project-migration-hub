@@ -19,6 +19,8 @@ import {
   Textarea,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
+import { criarBackupMunicipalZip } from '@/cad/lib/organization-backup-zip';
+import { toast } from 'sonner';
 import {
   useCreateLookup,
   useCreateReferenceYear,
@@ -71,6 +73,7 @@ export function SettingsPage() {
   const [diasAtencao, setDiasAtencao] = useState('7');
   const [diasCritico, setDiasCritico] = useState('15');
   const [previaAberta, setPreviaAberta] = useState(false);
+  const [compactandoBackup, setCompactandoBackup] = useState(false);
   const [nomeOrganizacao, setNomeOrganizacao] = useState('');
   const [siglaOrganizacao, setSiglaOrganizacao] = useState('');
   const [cnpjPrefeitura, setCnpjPrefeitura] = useState('');
@@ -502,17 +505,28 @@ export function SettingsPage() {
 
         <TabsContent value="seguranca">
           <Card>
-            <CardHeader><CardTitle>Backup completo dos dados municipais</CardTitle><p className="text-sm text-muted-foreground">Exportação JSON limitada à organização autenticada, com registro de auditoria após a leitura completa de todos os lotes.</p></CardHeader>
+            <CardHeader><CardTitle>Backup completo dos dados municipais</CardTitle><p className="text-sm text-muted-foreground">Exportação limitada à organização autenticada, com registro de auditoria após a leitura completa de todos os lotes. Disponível em JSON e ZIP organizado por pastas.</p></CardHeader>
             <CardContent className="space-y-3">
               <p className="text-sm">Inclui cidadãos, endereços, composição familiar, casos/atendimentos, agendamentos, visitas, resultados e histórico de auditoria. As consultas usam a sessão autenticada e a RLS do município.</p>
-              <Button disabled={!isAdmin || modoDemo || exportarBackup.isPending} carregando={exportarBackup.isPending} onClick={() => exportarBackup.mutate(undefined, { onSuccess: ({ filename, backup }) => {
-                const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url);
-              } })}><Download className="h-4 w-4" /> Exportar backup municipal (.JSON)</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={!isAdmin || modoDemo || exportarBackup.isPending || compactandoBackup} carregando={exportarBackup.isPending} onClick={() => exportarBackup.mutate(undefined, { onSuccess: ({ filename, backup }) => {
+                  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
+                  const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename; link.click();
+                  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                } })}><Download className="h-4 w-4" /> Exportar backup (.JSON)</Button>
+                <Button variant="outline" disabled={!isAdmin || modoDemo || exportarBackup.isPending || compactandoBackup} carregando={compactandoBackup} onClick={() => exportarBackup.mutate(undefined, { onSuccess: async ({ filename, backup }) => {
+                  setCompactandoBackup(true);
+                  try {
+                    const arquivo = await criarBackupMunicipalZip(backup, filename);
+                    const url = URL.createObjectURL(arquivo.blob); const link = document.createElement('a'); link.href = url; link.download = arquivo.filename; link.click();
+                    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  } catch (error) { toast.error(error instanceof Error ? error.message : 'Não foi possível compactar o backup.'); }
+                  finally { setCompactandoBackup(false); }
+                } })}><Download className="h-4 w-4" /> Exportar backup (.ZIP)</Button>
+              </div>
               {!isAdmin ? <p className="text-xs text-muted-foreground">Somente administrador municipal pode exportar o backup. O Master global não recebe leitura ampla de todos os municípios por esta tela.</p> : null}
               {modoDemo ? <p className="text-xs text-muted-foreground">Disponível somente na organização conectada; a demonstração usa dados locais e não possui backup remoto.</p> : null}
-              <p className="text-xs text-muted-foreground">O arquivo contém dados pessoais e registros de campo. Armazene-o em local protegido e controle o compartilhamento conforme LGPD e normas locais. ZIP não incluído nesta versão.</p>
+              <p className="text-xs text-muted-foreground">O arquivo contém dados pessoais e registros de campo. O ZIP separa os dados em pastas de cidadãos, casos, visitas e auditoria, além de incluir um manifesto com contagens. Armazene-o em local protegido e controle o compartilhamento conforme LGPD e normas locais.</p>
             </CardContent>
           </Card>
         </TabsContent>

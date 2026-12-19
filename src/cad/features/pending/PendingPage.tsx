@@ -11,6 +11,7 @@ import {
   StatCard,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
+import { CadUnicoValidityBadge } from '@/cad/components/CadUnicoValidityBadge';
 import { SituationBadge, TempoEsperaBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { usePending } from '@/cad/features/hooks';
 import { CASE_TYPE_LABEL, RESULT_LABEL } from '@/cad/lib/constants';
@@ -83,6 +84,7 @@ export function PendingPage() {
                             {c.citizen?.full_name ?? 'Cidadão'}
                           </Link>
                           <VisitStatusBadge status={c.visit_status} />
+                          <CadUnicoValidityBadge lastUpdatedAt={c.citizen?.cadunico_last_updated_at} />
                           {c.situation ? <SituationBadge situation={c.situation} /> : null}
                           <TempoEsperaBadge
                             data={c.visit_status === 'reagendado' ? c.updated_at : c.created_at}

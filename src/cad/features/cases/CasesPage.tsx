@@ -15,6 +15,7 @@ import {
   Textarea,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
+import { CadUnicoValidityBadge } from '@/cad/components/CadUnicoValidityBadge';
 import { SituationBadge, TempoEsperaBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useAssignCase, useCases, useDeleteCase, useNeighborhoods, useReferenceYears, useRestoreCase, useTeam } from '@/cad/features/hooks';
@@ -259,6 +260,7 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                     <tr key={c.id} className={cn('hover:bg-muted/40', c.deleted_at && 'opacity-60', idsAtrasados.has(c.id) && 'border-l-4 border-destructive bg-destructive/10')}>
                       <td className="table-cell">
                         <p className="font-semibold">{c.citizen?.full_name ?? '—'}</p>
+                        <div className="mt-1"><CadUnicoValidityBadge lastUpdatedAt={c.citizen?.cadunico_last_updated_at} /></div>
                         <p className="text-xs text-muted-foreground">
                           {formatarCpf(c.citizen?.cpf)} · {c.address?.neighborhood ?? 'Sem bairro'}
                         </p>
@@ -344,6 +346,7 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                   <Link to={`/casos/${c.id}`} className="block">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{c.citizen?.full_name ?? '—'}</p>
+                      <CadUnicoValidityBadge lastUpdatedAt={c.citizen?.cadunico_last_updated_at} />
                       <VisitStatusBadge status={c.visit_status} />
                       {idsAtrasados.has(c.id) ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
                     </div>
