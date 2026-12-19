@@ -197,7 +197,7 @@ function ReceptionMockup() {
   );
 }
 
-export function LandingPage({ connectedDestination }: { connectedDestination?: string }) {
+export function LandingPage({ connectedDestination }: { connectedDestination?: string | undefined }) {
   const [porte, setPorte] = useState('pequeno-i');
   const [familias, setFamilias] = useState(1800);
   const totalFamilias = Number.isFinite(familias) ? Math.max(0, familias) : 0;
