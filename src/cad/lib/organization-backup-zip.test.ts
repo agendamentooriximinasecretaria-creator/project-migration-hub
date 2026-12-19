@@ -1,7 +1,15 @@
-// @vitest-environment node
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { criarArquivoZip, criarBackupMunicipalZip } from './organization-backup-zip';
+
+function lerBlob(blob: Blob): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+    reader.onerror = () => reject(reader.error ?? new Error('Falha ao ler o Blob no teste.'));
+    reader.readAsArrayBuffer(blob);
+  });
+}
 
 function lerEntradasZip(bytes: Uint8Array): Map<string, string> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -34,7 +42,7 @@ describe('backup municipal ZIP', () => {
       { path: 'metadata/manifest.json', contents: '{"ok":true}' },
       { path: 'data/cidadãos/citizens.json', contents: '[]' },
     ]);
-    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const bytes = await lerBlob(blob);
     const signature = (at: number) => (bytes[at]! | bytes[at + 1]! << 8 | bytes[at + 2]! << 16 | bytes[at + 3]! << 24) >>> 0;
     expect(signature(0)).toBe(0x04034b50);
     expect(signature(bytes.length - 22)).toBe(0x06054b50);
@@ -50,7 +58,7 @@ describe('backup municipal ZIP', () => {
       data: { citizens: [{ id: '1' }], citizen_addresses: [], citizen_dependents: [], service_cases: [{ id: 'c' }], appointments: [], visits: [], visit_results: [], audit_logs: [] },
     }, 'backup-cadvisita-teste.json');
     expect(result.filename).toBe('backup-cadvisita-teste.zip');
-    const entries = lerEntradasZip(new Uint8Array(await result.blob.arrayBuffer()));
+    const entries = lerEntradasZip(await lerBlob(result.blob));
     expect(entries.has('data/cases/service_cases.json')).toBe(true);
     expect(entries.get('metadata/manifest.json')).toContain('"citizens": 1');
   });
