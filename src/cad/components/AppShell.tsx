@@ -107,7 +107,7 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
       {ITENS_GESTAO.filter((item) => !('gestao' in item && item.gestao) || canManage).map((item) => (
         <NavLink key={item.para} to={item.para} className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
           <item.icone className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-          {item.rotulo}
+          <span className="min-w-0 break-words leading-snug">{item.rotulo}</span>
         </NavLink>
       ))}
     </nav>
@@ -136,7 +136,7 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </span>
           )}
-          <span>
+          <span className="min-w-0 flex-1">
             <span className="block text-sm font-bold leading-tight text-foreground">CADvisita.app</span>
             <span
             title={ehMaster ? 'Painel global da plataforma' : (perfil?.organization?.name ?? 'Área da organização')}
