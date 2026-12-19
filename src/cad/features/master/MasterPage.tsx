@@ -1,14 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Copy, CreditCard, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, UserPlus } from 'lucide-react';
+import { Building2, Copy, CreditCard, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, StickyNote, UserPlus } from 'lucide-react';
 import { PageHeader } from '@/cad/components/PageHeader';
 import type { BillingCycle, CadMasterPixSettings, OrganizationPlan, OrganizationType } from '@/cad/lib/types';
-import { statusVencimentoOrganizacao } from '@/cad/lib/organization-billing';
+import {
+  calcularMetricasComerciaisMaster,
+  correspondeAoFiltroComercial,
+  isOrganizationExempt,
+  statusVencimentoOrganizacao,
+  type MasterCommercialFilter,
+} from '@/cad/lib/organization-billing';
 import { toast } from 'sonner';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal, Select, Textarea } from '@/cad/components/ui';
 import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus, listCadOrganizationPlans, getCadMasterPixSettings, updateCadMasterPixSettings } from '@/lib/cad-organizations.functions';
 import { MasterPlansPanel } from './MasterPlansPanel';
+import { MasterCommercialSimulator } from './MasterCommercialSimulator';
 
 type OrganizationEditForm = {
   id: string; name: string; acronym: string; city: string; state: string;
@@ -17,6 +24,11 @@ type OrganizationEditForm = {
 };
 
 type OrganizationAdminForm = { organization_id: string; organization_name: string; admin_full_name: string; admin_email: string; admin_password: string };
+
+type ExemptionConfirmation = {
+  action: 'grant' | 'restore';
+  organization: OrganizationEditForm;
+};
 
 type OrganizationForm = {
   name: string;
@@ -91,11 +103,6 @@ function normalizarCiclo(valor: string | null | undefined): BillingCycle {
   return 'monthly';
 }
 
-function valorMensalRecorrente(valor: number, ciclo: BillingCycle) {
-  if (ciclo === 'exempt') return 0;
-  return ciclo === 'annual' ? valor / 12 : valor;
-}
-
 function descricaoCiclo(ciclo: BillingCycle) {
   if (ciclo === 'annual') return ' / ano';
   if (ciclo === 'exempt') return 'Isento / parceria';
@@ -125,10 +132,11 @@ export function MasterPage() {
   const [passoCadastro, setPassoCadastro] = useState<1 | 2 | 3>(1);
   const [notice, setNotice] = useState('');
   const [confirmacao, setConfirmacao] = useState<{ id: string; name: string; nextStatus: 'active' | 'suspended' } | null>(null);
+  const [confirmacaoIsencao, setConfirmacaoIsencao] = useState<ExemptionConfirmation | null>(null);
   const [edicao, setEdicao] = useState<OrganizationEditForm | null>(null);
   const [cadastroAdmin, setCadastroAdmin] = useState<OrganizationAdminForm | null>(null);
   const [filtroTipo, setFiltroTipo] = useState<'all' | OrganizationType>('all');
-  const [filtroSituacao, setFiltroSituacao] = useState<'all' | 'active' | 'suspended'>('all');
+  const [filtroComercial, setFiltroComercial] = useState<MasterCommercialFilter>('all');
   const [buscaOrganizacao, setBuscaOrganizacao] = useState('');
   const [pixConfigAberta,setPixConfigAberta]=useState(false);
   const [pixForm,setPixForm]=useState<MasterPixForm>(PIX_FORM_INICIAL);
@@ -203,7 +211,11 @@ export function MasterPage() {
     onSuccess: async (result) => {
       setNotice(`Dados de "${result.name}" atualizados.`);
       setEdicao(null);
-      await queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] });
+      setConfirmacaoIsencao(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] }),
+        queryClient.invalidateQueries({ queryKey: ['master', 'metrics'] }),
+      ]);
     },
   });
 
@@ -215,10 +227,17 @@ export function MasterPage() {
   const termoBusca = buscaOrganizacao.trim().toLocaleLowerCase('pt-BR');
   const itensFiltrados = itens.filter((item) => {
     const tipoCorreto = filtroTipo === 'all' || normalizarTipoOrganizacao(item.organization_type) === filtroTipo;
-    const situacaoCorreta = filtroSituacao === 'all' || item.status === filtroSituacao;
+    const filtroFinanceiroCorreto = correspondeAoFiltroComercial({
+      id: item.id,
+      status: item.status === 'suspended' ? 'suspended' : item.status === 'active' ? 'active' : null,
+      billing_cycle: normalizarCiclo(item.billing_cycle),
+      monthly_fee: Number(item.monthly_fee ?? 0),
+      due_day: item.due_day ?? null,
+      max_users: item.max_users ?? null,
+    }, filtroComercial);
     const texto = [item.name, item.plan_name, item.city, item.acronym, item.slug]
       .filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
-    return tipoCorreto && situacaoCorreta && (!termoBusca || texto.includes(termoBusca));
+    return tipoCorreto && filtroFinanceiroCorreto && (!termoBusca || texto.includes(termoBusca));
   });
   const ativas = itens.filter((item) => item.status === 'active').length;
   const suspensas = itens.filter((item) => item.status === 'suspended').length;
@@ -227,14 +246,20 @@ export function MasterPage() {
   const totalizar = (campo: 'users' | 'active_users' | 'citizens' | 'service_cases' | 'visits_done') =>
     indicadores.reduce((total, item) => total + Number(item[campo] ?? 0), 0);
   const numero = (valor: number) => new Intl.NumberFormat('pt-BR').format(valor);
-  const operacionaisAtivas = itens.filter((item) => item.status === 'active');
-  const receitaMensalRecorrente = operacionaisAtivas.reduce((total, item) =>
-    total + valorMensalRecorrente(Number(item.monthly_fee ?? 0), normalizarCiclo(item.billing_cycle)), 0);
-  const totalLicencasContratadas = operacionaisAtivas.reduce((total, item) => total + Number(item.max_users ?? 10), 0);
-  const totalOperadoresAtivos = operacionaisAtivas.reduce((total, item) => {
-    const metric = indicadores.find((entry) => entry.organization_id === item.id);
-    return total + Number(metric?.active_users ?? 0);
-  }, 0);
+  const activeUsersByOrganization = new Map(
+    indicadores.map((item) => [item.organization_id, Number(item.active_users ?? 0)] as const),
+  );
+  const metricasComerciais = calcularMetricasComerciaisMaster(
+    itens.map((item) => ({
+      id: item.id,
+      status: item.status === 'suspended' ? 'suspended' : item.status === 'active' ? 'active' : null,
+      billing_cycle: normalizarCiclo(item.billing_cycle),
+      monthly_fee: Number(item.monthly_fee ?? 0),
+      due_day: item.due_day ?? null,
+      max_users: item.max_users ?? null,
+    })),
+    activeUsersByOrganization,
+  );
   const resumoOrganizacao = (organizationId: string) => {
     if (metrics.isLoading) return 'Carregando indicadores…';
     if (metrics.isError) return 'Indicadores indisponíveis';
