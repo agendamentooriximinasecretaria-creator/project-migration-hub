@@ -27,6 +27,8 @@ export type OrganizationRow = {
   state: string | null;
   status: 'active' | 'suspended';
   is_template: boolean;
+  organization_type: 'public' | 'private';
+  plan_id: string | null;
   plan_name: string;
   monthly_fee: number;
   billing_cycle: 'monthly' | 'annual' | 'exempt';
