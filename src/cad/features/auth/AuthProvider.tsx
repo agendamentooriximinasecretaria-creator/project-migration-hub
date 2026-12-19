@@ -191,6 +191,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: inscricao } = supabase.auth.onAuthStateChange((evento, novaSessao) => {
       authEventRecebidoRef.current = true;
       const novoUserId = novaSessao?.user.id ?? null;
+      const userIdAnterior = userIdRef.current;
       userIdRef.current = novoUserId;
       setSessao(novaSessao);
 
@@ -218,7 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const transicao = analisarEventoAuth(
         evento,
-        userIdRef.current === novoUserId ? null : userIdRef.current,
+        userIdAnterior,
         novoUserId,
         bootResolvidoRef.current,
       );
