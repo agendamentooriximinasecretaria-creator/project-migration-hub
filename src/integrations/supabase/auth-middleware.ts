@@ -34,8 +34,15 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server(
   async ({ next }) => {
     
-    const SUPABASE_URL = process.env['SUPABASE_URL'];
-    const SUPABASE_PUBLISHABLE_KEY = process.env['SUPABASE_PUBLISHABLE_KEY'];
+    const SUPABASE_URL =
+      process.env['SUPABASE_URL']?.trim() ||
+      process.env['VITE_SUPABASE_URL']?.trim() ||
+      'https://sgvibloxpterrlfyzist.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY =
+      process.env['SUPABASE_PUBLISHABLE_KEY']?.trim() ||
+      process.env['VITE_SUPABASE_PUBLISHABLE_KEY']?.trim() ||
+      process.env['SUPABASE_ANON_KEY']?.trim() ||
+      'sb_publishable_9z7X2RfEHtFp_I5vMqxkLg_Rj1iyZcr';
 
     if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
       const missing = [
