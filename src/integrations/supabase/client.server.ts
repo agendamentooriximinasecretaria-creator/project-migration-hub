@@ -29,9 +29,15 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
   };
 }
 
+// A credencial privilegiada só é validada quando o proxy é usado em uma operação server-side.
 function createSupabaseAdminClient() {
-  const SUPABASE_URL = process.env['SUPABASE_URL'];
-  const SUPABASE_SERVICE_ROLE_KEY = process.env['SUPABASE_SERVICE_ROLE_KEY'];
+  const SUPABASE_URL =
+    process.env['SUPABASE_URL']?.trim() ||
+    process.env['VITE_SUPABASE_URL']?.trim() ||
+    'https://sgvibloxpterrlfyzist.supabase.co';
+  const SUPABASE_SERVICE_ROLE_KEY =
+    process.env['SUPABASE_SERVICE_ROLE_KEY']?.trim() ||
+    process.env['SUPABASE_SECRET_KEY']?.trim();
 
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     const missing = [
