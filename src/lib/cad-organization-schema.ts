@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const cadCommercialFields = {
   organization_type: z.enum(['public', 'private']),
+  plan_id: z.uuid().nullable(),
   plan_name: z.string().trim().min(2).max(60),
   monthly_fee: z.coerce.number().finite().min(0).max(99_999_999.99),
   billing_cycle: z.enum(['monthly', 'annual', 'exempt']),
@@ -17,6 +18,7 @@ export const cadOrganizationSchema = z.object({
   city: z.string().trim().max(120).optional(),
   state: z.string().trim().length(2).transform((value) => value.toUpperCase()),
   organization_type: z.enum(['public', 'private']).default('public'),
+  plan_id: z.uuid().nullable().optional().default(null),
   plan_name: z.string().trim().min(2).max(60).default('Padrão'),
   monthly_fee: z.coerce.number().finite().min(0).max(99_999_999.99).default(0),
   billing_cycle: z.enum(['monthly', 'annual', 'exempt']).default('monthly'),
@@ -56,3 +58,24 @@ export const cadOrganizationAdminSchema = z.object({
 });
 
 export type CadOrganizationAdminInput = z.infer<typeof cadOrganizationAdminSchema>;
+
+
+const cadOrganizationPlanFields = {
+  organization_type: z.enum(['public', 'private']),
+  name: z.string().trim().min(2).max(60),
+  monthly_fee: z.coerce.number().finite().min(0).max(99_999_999.99),
+  billing_cycle: z.enum(['monthly', 'annual', 'exempt']),
+  due_day: z.coerce.number().int().min(1).max(31),
+  max_users: z.coerce.number().int().min(1).max(1_000_000),
+  description: z.string().trim().max(1200).nullable().optional(),
+  is_active: z.boolean().default(true),
+};
+
+export const cadOrganizationPlanCreateSchema = z.object(cadOrganizationPlanFields);
+export type CadOrganizationPlanCreateInput = z.infer<typeof cadOrganizationPlanCreateSchema>;
+
+export const cadOrganizationPlanUpdateSchema = z.object({
+  id: z.uuid(),
+  ...cadOrganizationPlanFields,
+});
+export type CadOrganizationPlanUpdateInput = z.infer<typeof cadOrganizationPlanUpdateSchema>;
