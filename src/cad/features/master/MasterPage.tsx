@@ -3,13 +3,14 @@ import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import { PageHeader } from '@/cad/components/PageHeader';
-import type { BillingCycle, OrganizationType } from '@/cad/lib/types';
+import type { BillingCycle, OrganizationPlan, OrganizationType } from '@/cad/lib/types';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal, Select, Textarea } from '@/cad/components/ui';
-import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus } from '@/lib/cad-organizations.functions';
+import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus, listCadOrganizationPlans } from '@/lib/cad-organizations.functions';
+import { MasterPlansPanel } from './MasterPlansPanel';
 
 type OrganizationEditForm = {
   id: string; name: string; acronym: string; city: string; state: string;
-  organization_type: OrganizationType; plan_name: string; monthly_fee: number; billing_cycle: BillingCycle;
+  organization_type: OrganizationType; plan_id: string | null; plan_name: string; monthly_fee: number; billing_cycle: BillingCycle;
   due_day: number; max_users: number; contract_notes: string;
 };
 
@@ -21,6 +22,7 @@ type OrganizationForm = {
   city: string;
   state: string;
   organization_type: OrganizationType;
+  plan_id: string | null;
   plan_name: string;
   monthly_fee: number;
   billing_cycle: BillingCycle;
@@ -34,7 +36,7 @@ type OrganizationForm = {
 
 const FORM_INICIAL: OrganizationForm = {
   name: '', acronym: '', city: '', state: '', organization_type: 'public',
-  plan_name: 'Público Essencial', monthly_fee: 0, billing_cycle: 'monthly',
+  plan_id: null, plan_name: 'Personalizado', monthly_fee: 0, billing_cycle: 'monthly',
   due_day: 10, max_users: 10, contract_notes: '',
   admin_full_name: '', admin_email: '', admin_password: '',
 };
@@ -50,32 +52,29 @@ const TIPOS_ORGANIZACAO = [
   { value: 'private', label: 'Empresa / Organização privada' },
 ];
 
-const PLANOS_POR_TIPO: Record<OrganizationType, Array<{ value: string; label: string }>> = {
-  public: [
-    { value: 'Público Essencial', label: 'Público Essencial' },
-    { value: 'Público Profissional', label: 'Público Profissional' },
-    { value: 'Público Enterprise', label: 'Público Enterprise' },
-  ],
-  private: [
-    { value: 'Privado Start', label: 'Privado Start' },
-    { value: 'Privado Profissional', label: 'Privado Profissional' },
-    { value: 'Privado Business', label: 'Privado Business' },
-    { value: 'Privado Enterprise', label: 'Privado Enterprise' },
-  ],
-};
-
-const OPCAO_PLANO_PERSONALIZADO = { value: '__custom__', label: 'Plano personalizado / outro' };
-
 function normalizarTipoOrganizacao(value: string | null | undefined): OrganizationType {
   return value === 'private' ? 'private' : 'public';
 }
 
-function opcoesPlano(tipo: OrganizationType) {
-  return [...PLANOS_POR_TIPO[tipo], OPCAO_PLANO_PERSONALIZADO];
+function opcoesPlano(tipo: OrganizationType, planos: OrganizationPlan[], planoAtual: string | null) {
+  const disponiveis = planos
+    .filter((plano) => plano.organization_type === tipo && (plano.is_active || plano.id === planoAtual))
+    .map((plano) => ({
+      value: plano.id,
+      label: `${plano.name} · ${formatarMoeda(Number(plano.monthly_fee))}${descricaoCiclo(normalizarCiclo(plano.billing_cycle))} · ${plano.max_users} usuários${plano.is_active ? '' : ' · inativo (contrato atual)'}`,
+    }));
+  return [...disponiveis, { value: '__custom__', label: 'Personalizado / sem plano do catálogo' }];
 }
 
-function valorSelecaoPlano(tipo: OrganizationType, nome: string) {
-  return PLANOS_POR_TIPO[tipo].some((item) => item.value === nome) ? nome : '__custom__';
+function camposDoPlano(plano: OrganizationPlan) {
+  return {
+    plan_id: plano.id,
+    plan_name: plano.name,
+    monthly_fee: Number(plano.monthly_fee),
+    billing_cycle: normalizarCiclo(plano.billing_cycle),
+    due_day: plano.due_day,
+    max_users: plano.max_users,
+  };
 }
 
 function formatarMoeda(valor: number) {
@@ -110,6 +109,7 @@ export function MasterPage() {
   const queryClient = useQueryClient();
   const carregarIndicadores = useServerFn(getCadMasterMetrics);
   const listar = useServerFn(listCadOrganizations);
+  const listarPlanos = useServerFn(listCadOrganizationPlans);
   const criar = useServerFn(createCadOrganization);
   const criarAdmin = useServerFn(createCadOrganizationAdmin);
   const atualizarSituacao = useServerFn(updateCadOrganizationStatus);
@@ -122,6 +122,11 @@ export function MasterPage() {
   const [filtroTipo, setFiltroTipo] = useState<'all' | OrganizationType>('all');
   const [filtroSituacao, setFiltroSituacao] = useState<'all' | 'active' | 'suspended'>('all');
   const [buscaOrganizacao, setBuscaOrganizacao] = useState('');
+
+  const planCatalog = useQuery({
+    queryKey: ['master', 'organization-plans'],
+    queryFn: () => listarPlanos(),
+  });
 
   const organizations = useQuery({
     queryKey: ['master', 'organizations'],
@@ -301,7 +306,7 @@ export function MasterPage() {
                   onValueChange={(value) => setEdicao((old) => {
                     if (!old) return old;
                     const nextType = normalizarTipoOrganizacao(value);
-                    return { ...old, organization_type: nextType, plan_name: PLANOS_POR_TIPO[nextType][0]?.value ?? '' };
+                    return { ...old, organization_type: nextType, plan_id: null, plan_name: 'Personalizado' };
                   })}
                   options={TIPOS_ORGANIZACAO}
                 />
@@ -311,16 +316,24 @@ export function MasterPage() {
             <div className="border-t border-border pt-3">
               <p className="mb-2 text-sm font-semibold">Plano e condições comerciais</p>
               <div className="space-y-1">
-                <Label>Nome do plano</Label>
+                <Label>Plano do catálogo</Label>
                 <Select
-                  value={valorSelecaoPlano(edicao.organization_type, edicao.plan_name)}
-                  onValueChange={(value) => setEdicao((old) => old ? { ...old, plan_name: value === '__custom__' ? '' : value } : old)}
-                  options={opcoesPlano(edicao.organization_type)}
+                  value={edicao.plan_id ?? '__custom__'}
+                  onValueChange={(value) => {
+                    if (value === '__custom__') {
+                      setEdicao((old) => old ? { ...old, plan_id: null, plan_name: old.plan_name || 'Personalizado' } : old);
+                      return;
+                    }
+                    const selectedPlan = (planCatalog.data ?? []).find((plan) => plan.id === value);
+                    if (selectedPlan) setEdicao((old) => old ? { ...old, ...camposDoPlano(selectedPlan) } : old);
+                  }}
+                  options={opcoesPlano(edicao.organization_type, planCatalog.data ?? [], edicao.plan_id)}
                 />
-                {valorSelecaoPlano(edicao.organization_type, edicao.plan_name) === '__custom__' ? (
-                  <Input id="edit-plan-name" value={edicao.plan_name} onChange={(event) => setEdicao((old) => old ? { ...old, plan_name: event.target.value } : old)} placeholder="Digite o nome do plano personalizado" required minLength={2} maxLength={60} />
-                ) : null}
-                <p className="text-xs text-muted-foreground">Selecione um modelo de nome ou personalize. Preço, ciclo e limite continuam definidos pelo Master.</p>
+                {edicao.plan_id === null ? (
+                  <Input id="edit-plan-name" value={edicao.plan_name} onChange={(event) => setEdicao((old) => old ? { ...old, plan_name: event.target.value } : old)} placeholder="Nome do plano personalizado" required minLength={2} maxLength={60} />
+                ) : (
+                  <p className="text-xs text-muted-foreground">Condições preenchidas pelo catálogo; você ainda pode ajustá-las para registrar uma negociação específica.</p>
+                )}
               </div>
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -428,6 +441,8 @@ export function MasterPage() {
           </Button>
         </div>
       </Modal>
+
+      <div className="mb-5"><MasterPlansPanel /></div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.2fr_0.8fr]">
         <Card>
@@ -553,6 +568,7 @@ export function MasterPage() {
                           id: item.id,
                           name: item.name,
                           organization_type: normalizarTipoOrganizacao(item.organization_type),
+                          plan_id: item.plan_id ?? null,
                           acronym: item.acronym ?? '',
                           city: item.city ?? '',
                           state: item.state ?? '',
@@ -603,7 +619,7 @@ export function MasterPage() {
                   value={form.organization_type}
                   onValueChange={(value) => {
                     const nextType = normalizarTipoOrganizacao(value);
-                    setForm((old) => ({ ...old, organization_type: nextType, plan_name: PLANOS_POR_TIPO[nextType][0]?.value ?? '' }));
+                    setForm((old) => ({ ...old, organization_type: nextType, plan_id: null, plan_name: 'Personalizado' }));
                   }}
                   options={TIPOS_ORGANIZACAO}
                 />
@@ -626,16 +642,25 @@ export function MasterPage() {
               <div className="border-t border-border pt-3">
                 <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> Plano e condições comerciais</p>
                 <div className="space-y-1">
-                  <Label>Nome do plano</Label>
+                  <Label>Plano do catálogo</Label>
                   <Select
-                    value={valorSelecaoPlano(form.organization_type, form.plan_name)}
-                    onValueChange={(value) => atualizar('plan_name', value === '__custom__' ? '' : value)}
-                    options={opcoesPlano(form.organization_type)}
+                    value={form.plan_id ?? '__custom__'}
+                    onValueChange={(value) => {
+                      if (value === '__custom__') {
+                        setForm((old) => ({ ...old, plan_id: null, plan_name: old.plan_name || 'Personalizado' }));
+                        return;
+                      }
+                      const selectedPlan = (planCatalog.data ?? []).find((plan) => plan.id === value);
+                      if (selectedPlan) setForm((old) => ({ ...old, ...camposDoPlano(selectedPlan) }));
+                    }}
+                    options={opcoesPlano(form.organization_type, planCatalog.data ?? [], form.plan_id)}
                   />
-                  {valorSelecaoPlano(form.organization_type, form.plan_name) === '__custom__' ? (
-                    <Input id="org-plan-name" value={form.plan_name} onChange={(event) => atualizar('plan_name', event.target.value)} minLength={2} maxLength={60} required placeholder="Digite o nome comercial do plano" />
-                  ) : null}
-                  <p className="text-xs text-muted-foreground">Os modelos são sugestões de nomenclatura. O Master define livremente o preço, ciclo e quantidade de licenças.</p>
+                  {form.plan_id === null ? (
+                    <Input id="org-plan-name" value={form.plan_name} onChange={(event) => atualizar('plan_name', event.target.value)} minLength={2} maxLength={60} required placeholder="Nome do plano personalizado" />
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Condições preenchidas pelo catálogo. Ajustes feitos abaixo serão específicos deste contrato.</p>
+                  )}
+                  <p className="text-xs text-muted-foreground">Ainda não há plano? Cadastre um na Central de Planos acima.</p>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <div className="space-y-1"><Label htmlFor="org-monthly-fee">Valor contratado (R$)</Label><Input id="org-monthly-fee" type="number" inputMode="decimal" min={0} max={99999999.99} step="0.01" value={form.monthly_fee} onChange={(event) => atualizar('monthly_fee', Number(event.target.value) || 0)} disabled={form.billing_cycle === 'exempt'} /><p className="text-xs text-muted-foreground">{form.billing_cycle === 'annual' ? 'Valor da anuidade' : form.billing_cycle === 'exempt' ? 'Sem cobrança' : 'Valor mensal'}</p></div>
