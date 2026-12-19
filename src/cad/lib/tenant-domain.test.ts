@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tenantSlugFromHostname } from './tenant-domain';
+import { rootEntryViewForHostname, tenantSlugFromHostname } from './tenant-domain';
 
 describe('subdomínio institucional', () => {
   it('extrai o slug do município', () => expect(tenantSlugFromHostname('oriximina.cadvisita.app')).toBe('oriximina'));
@@ -11,5 +11,35 @@ describe('subdomínio institucional', () => {
   it('ignora domínio externo e slug inválido', () => {
     expect(tenantSlugFromHostname('oriximina.example.com')).toBeNull();
     expect(tenantSlugFromHostname('foo.bar.cadvisita.app')).toBeNull();
+  });
+});
+
+describe('entrada pela rota raiz', () => {
+  it('manda o subdomínio municipal para o login institucional', () => {
+    expect(rootEntryViewForHostname('oriximina.cadvisita.app', {
+      loading: false, authenticated: false, isMaster: false,
+    })).toBe('login');
+    expect(rootEntryViewForHostname('terrasanta.cadvisita.app', {
+      loading: false, authenticated: true, isMaster: false,
+    })).toBe('login');
+  });
+  it('exibe a landing page no domínio principal para visitantes', () => {
+    expect(rootEntryViewForHostname('cadvisita.app', {
+      loading: false, authenticated: false, isMaster: false,
+    })).toBe('landing');
+    expect(rootEntryViewForHostname('www.cadvisita.app', {
+      loading: false, authenticated: false, isMaster: false,
+    })).toBe('landing');
+  });
+  it('preserva os redirecionamentos autenticados e o estado de carregamento', () => {
+    expect(rootEntryViewForHostname('cadvisita.app', {
+      loading: false, authenticated: true, isMaster: false,
+    })).toBe('dashboard');
+    expect(rootEntryViewForHostname('cadvisita.app', {
+      loading: false, authenticated: true, isMaster: true,
+    })).toBe('admin');
+    expect(rootEntryViewForHostname('cadvisita.app', {
+      loading: true, authenticated: false, isMaster: false,
+    })).toBe('loading');
   });
 });

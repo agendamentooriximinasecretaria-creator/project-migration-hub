@@ -1,0 +1,30 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { LandingPage } from './LandingPage';
+
+describe('landing page comercial do CADvisita.app', () => {
+  it('renderiza a apresentação institucional e os quatro pilares do produto', () => {
+    render(<LandingPage />);
+    expect(screen.getByRole('heading', { level: 1, name: /modernize as visitas domiciliares do seu município/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /operação de campo organizada/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /ficha 360° e acompanhamento cadúnico/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /metas, produtividade e indicadores/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /rotina do cras mais fluida/i })).toBeInTheDocument();
+  });
+  it('mantém as chamadas de acesso ligadas à rota /login', () => {
+    render(<LandingPage />);
+    expect(screen.getByRole('link', { name: /acessar sistema/i })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /já sou município conveniado/i })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /acesso restrito do município/i })).toHaveAttribute('href', '/login');
+  });
+  it('atualiza o estimador de cadência quando a quantidade de famílias muda', () => {
+    render(<LandingPage />);
+    fireEvent.change(screen.getByLabelText(/quantidade estimada de famílias/i), { target: { value: '3600' } });
+    expect(screen.getByText('200')).toBeInTheDocument();
+    expect(screen.getByText(/famílias \/ mês/i)).toBeInTheDocument();
+  });
+  it('explica que a estimativa não calcula oficialmente repasses do IGD', () => {
+    render(<LandingPage />);
+    expect(screen.getByText(/não representa fórmula oficial do IGD-M/i)).toBeInTheDocument();
+  });
+});
