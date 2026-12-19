@@ -201,7 +201,7 @@ export async function seedDefaultCadOrganizationPlans(caller: SupabaseClient<Dat
 
     const { data, error } = await supabaseAdmin
       .from('organization_plans')
-      .insert(plan)
+      .insert({ ...plan, description: plan.description ?? null })
       .select('organization_type, name')
       .single();
 

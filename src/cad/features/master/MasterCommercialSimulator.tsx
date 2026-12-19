@@ -128,7 +128,7 @@ export function MasterCommercialSimulator() {
             <p className="text-xs text-muted-foreground">Limite inicial sugerido para a proposta</p>
             <p className="text-lg font-semibold">{proposta.limiteRecomendadoOperadores} operadores</p>
           </div>
-          <Badge variant="outline">Simulação editável · não oficial</Badge>
+          <Badge className="border border-border bg-card text-muted-foreground">Simulação editável · não oficial</Badge>
           <Button type="button" onClick={() => void copiarProposta()}>
             <Copy className="mr-1 h-4 w-4" /> Copiar Proposta Comercial Formatada para WhatsApp
           </Button>
