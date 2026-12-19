@@ -76,7 +76,7 @@ function FieldTabletMockup() {
                 <span className="rounded-xl bg-brand-50 p-2 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"><MapPin className="h-4 w-4" /></span>
               </div>
               <div className="relative isolate overflow-hidden rounded-2xl border border-border/70 bg-muted/70 p-2.5 shadow-inner sm:p-3">
-                <div className="relative h-[190px] overflow-hidden rounded-xl border border-border/60 bg-accent-50/70 dark:bg-accent-950/50 dark:bg-slate-900/70 sm:h-[215px]">
+                <div className="relative h-[190px] overflow-hidden rounded-xl border border-border/60 bg-accent-50/70 dark:bg-slate-900/70 sm:h-[215px]">
                   <div className="absolute inset-0 opacity-70 [background-image:linear-gradient(0deg,transparent_0%,transparent_47%,var(--color-border)_48%,var(--color-border)_50%,transparent_51%),linear-gradient(90deg,transparent_0%,transparent_47%,var(--color-border)_48%,var(--color-border)_50%,transparent_51%)] [background-size:76px_64px]" />
                   <div className="absolute -left-8 top-12 h-8 w-[120%] rotate-[-13deg] rounded-full border-y border-border/70 bg-card/90 shadow-sm" />
                   <div className="absolute -left-8 top-[62%] h-7 w-[120%] rotate-[11deg] rounded-full border-y border-border/70 bg-card/90 shadow-sm" />
