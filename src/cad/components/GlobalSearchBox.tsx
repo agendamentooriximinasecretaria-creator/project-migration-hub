@@ -71,7 +71,7 @@ export function GlobalSearchBox({ className }: { className?: string  | undefined
                   }}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{caso.citizen?.full_name ?? 'Cidadão'}</span>
+                    <span title={caso.citizen?.full_name ?? 'Cidadão'} className="block truncate font-medium">{caso.citizen?.full_name ?? 'Cidadão'}</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {caso.protocol} · {CASE_TYPE_LABEL[caso.case_type]}
                     </span>
@@ -90,7 +90,7 @@ export function GlobalSearchBox({ className }: { className?: string  | undefined
                   }}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{cidad.full_name}</span>
+                    <span title={cidad.full_name} className="block truncate font-medium">{cidad.full_name}</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       CPF {formatarCpf(cidad.cpf)} {cidad.nis ? `· NIS ${cidad.nis}` : ''}
                     </span>
