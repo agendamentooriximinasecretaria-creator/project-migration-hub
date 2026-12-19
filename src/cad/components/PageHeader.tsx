@@ -31,8 +31,8 @@ export function PageHeader({
       ) : null}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">{titulo}</h1>
-          {descricao ? <p className="mt-1 text-sm text-muted-foreground">{descricao}</p> : null}
+          <h1 className="break-words text-xl font-bold tracking-tight text-foreground [overflow-wrap:anywhere] sm:text-2xl">{titulo}</h1>
+          {descricao ? <p className="mt-1 break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">{descricao}</p> : null}
         </div>
         {acoes ? <div className="flex flex-wrap items-center gap-2">{acoes}</div> : null}
       </div>
