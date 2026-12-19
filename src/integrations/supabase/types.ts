@@ -507,6 +507,7 @@ export type Database = {
           created_at: string
           id: string
           is_template: boolean
+          plan_id: string | null
           logo_url: string | null
           name: string
           slug: string
@@ -527,6 +528,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_template?: boolean
+          plan_id?: string | null
           logo_url?: string | null
           name: string
           slug: string
@@ -546,11 +548,54 @@ export type Database = {
           created_at?: string
           id?: string
           is_template?: boolean
+          plan_id?: string | null
           logo_url?: string | null
           name?: string
           slug?: string
           state?: string | null
           status?: string
+        }
+        Relationships: []
+      }
+      organization_plans: {
+        Row: {
+          id: string
+          organization_type: 'public' | 'private'
+          name: string
+          monthly_fee: number
+          billing_cycle: string
+          due_day: number
+          max_users: number
+          description: string | null
+          is_active: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_type: 'public' | 'private'
+          name: string
+          monthly_fee?: number
+          billing_cycle?: string
+          due_day?: number
+          max_users?: number
+          description?: string | null
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_type?: 'public' | 'private'
+          name?: string
+          monthly_fee?: number
+          billing_cycle?: string
+          due_day?: number
+          max_users?: number
+          description?: string | null
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -1077,11 +1122,12 @@ export type Database = {
       fn_master_update_organization: {
         Args: {
           p_id: string
-          p_organization_type: string
           p_name: string
           p_acronym: string | null
           p_city: string | null
           p_state: string | null
+          p_organization_type: string
+          p_plan_id: string | null
           p_plan_name: string
           p_monthly_fee: number
           p_billing_cycle: string
