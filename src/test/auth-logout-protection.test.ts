@@ -1,9 +1,32 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   deveEncerrarSessaoPorTenantMismatch,
   encerrarSessaoLocal,
   executarLogoutComConfirmacao,
 } from '@/cad/features/auth/logoutProtection';
+import {
+  contarPendenciasLocaisRapida,
+  definirContextoOffline,
+  enfileirar,
+  lerFila,
+} from '@/cad/features/offline';
+import { criarControlePersistenciaQuery } from '@/cad/lib/queryPersistence';
+
+const CHAVE_FILA_TESTE = 'cad-visita-fila-offline-v1';
+const CHAVE_CONTAGEM_TESTE = `${CHAVE_FILA_TESTE}:count`;
+const CHAVE_CACHE_TESTE = 'CAD_VISITA_QUERY_CACHE_V1';
+
+beforeEach(() => {
+  localStorage.removeItem(CHAVE_FILA_TESTE);
+  localStorage.removeItem(CHAVE_CONTAGEM_TESTE);
+  definirContextoOffline(null, null);
+});
+
+afterEach(() => {
+  localStorage.removeItem(CHAVE_FILA_TESTE);
+  localStorage.removeItem(CHAVE_CONTAGEM_TESTE);
+  definirContextoOffline(null, null);
+});
 
 describe('bloqueio de sessão por município', () => {
   it('identifica quando a organização autenticada não corresponde ao subdomínio', () => {
@@ -26,28 +49,48 @@ describe('bloqueio de sessão por município', () => {
 });
 
 describe('proteção do logout com operações offline', () => {
-  it('prossegue sem confirmação quando a fila está vazia', async () => {
+  it('executa o logout sem diálogo quando a fila está vazia', async () => {
     const confirmar = vi.fn((_mensagem: string) => false);
     const executarLogout = vi.fn().mockResolvedValue(undefined);
 
-    const resultado = await executarLogoutComConfirmacao(0, confirmar, executarLogout);
+    const resultado = await executarLogoutComConfirmacao(
+      contarPendenciasLocaisRapida(),
+      confirmar,
+      executarLogout,
+    );
 
+    expect(await contarPendenciasLocaisRapida()).toBe(0);
     expect(resultado).toBe(true);
     expect(confirmar).not.toHaveBeenCalled();
     expect(executarLogout).toHaveBeenCalledOnce();
   });
 
-  it('informa a quantidade e prossegue quando o usuário confirma', async () => {
+  it('conta a fila e preserva todas as operações de cada usuário e organização durante o logout', async () => {
+    definirContextoOffline('usuario-a', 'organizacao-a');
+    enfileirar('createCase', { protocolo: 'A-001' });
+
+    definirContextoOffline('usuario-b', 'organizacao-b');
+    enfileirar('createCitizen', { nome: 'Cidadão B' });
+
+    const antes = lerFila();
     const confirmar = vi.fn((_mensagem: string) => true);
     const executarLogout = vi.fn().mockResolvedValue(undefined);
 
-    const resultado = await executarLogoutComConfirmacao(3, confirmar, executarLogout);
+    const resultado = await executarLogoutComConfirmacao(
+      contarPendenciasLocaisRapida(),
+      confirmar,
+      executarLogout,
+    );
 
     expect(resultado).toBe(true);
     expect(confirmar).toHaveBeenCalledOnce();
-    expect(confirmar.mock.calls[0]?.[0]).toContain('3 operações pendentes');
-    expect(confirmar.mock.calls[0]?.[0]).toContain('mesma conta e organização');
+    expect(confirmar.mock.calls[0]?.[0]).toContain('2 operações pendentes');
     expect(executarLogout).toHaveBeenCalledOnce();
+    expect(lerFila()).toEqual(antes);
+    expect(lerFila().map((operacao) => [operacao.userId, operacao.organizationId])).toEqual([
+      ['usuario-a', 'organizacao-a'],
+      ['usuario-b', 'organizacao-b'],
+    ]);
   });
 
   it('cancela sem executar limpeza ou logout quando o usuário rejeita', async () => {
@@ -59,5 +102,57 @@ describe('proteção do logout com operações offline', () => {
     expect(resultado).toBe(false);
     expect(confirmar.mock.calls[0]?.[0]).toContain('2 operações pendentes');
     expect(executarLogout).not.toHaveBeenCalled();
+  });
+});
+
+describe('serialização da persistência do cache de consultas', () => {
+  it('impede uma gravação antiga de recriar o cache depois da exclusão', async () => {
+    let valor: string | null = 'cache-anterior';
+    let liberarGravacao: (() => void) | null = null;
+    let bloquearGravacao = false;
+    const armazenamento = {
+      getItem: vi.fn(async () => valor),
+      setItem: vi.fn(async (_chave: string, novoValor: string) => {
+        if (bloquearGravacao) {
+          await new Promise<void>((resolve) => {
+            liberarGravacao = resolve;
+          });
+        }
+        valor = novoValor;
+      }),
+      removeItem: vi.fn(async () => {
+        valor = null;
+      }),
+    };
+    const controle = criarControlePersistenciaQuery(armazenamento);
+    const epochAntiga = controle.obterEstado().epoch;
+    const persisterAntigo = controle.criarArmazenamento(epochAntiga);
+
+    await persisterAntigo.setItem(CHAVE_CACHE_TESTE, 'cache-anterior');
+    bloquearGravacao = true;
+    const gravacaoAtrasada = persisterAntigo.setItem(CHAVE_CACHE_TESTE, 'cache-vazio');
+
+    // Aguarda a gravação entrar no armazenamento antes de pausar a geração.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const exclusao = controle.pausarEExcluir(CHAVE_CACHE_TESTE);
+
+    expect(controle.obterEstado().pausada).toBe(true);
+    expect(liberarGravacao).not.toBeNull();
+
+    liberarGravacao?.();
+    await Promise.all([gravacaoAtrasada, exclusao]);
+
+    expect(armazenamento.removeItem).toHaveBeenCalledOnce();
+    expect(valor).toBeNull();
+
+    // Uma chamada atrasada do persister desmontado não pode recriar a chave.
+    await persisterAntigo.setItem(CHAVE_CACHE_TESTE, 'cache-vazio');
+    expect(valor).toBeNull();
+
+    await controle.retomar();
+    const persisterNovo = controle.criarArmazenamento(controle.obterEstado().epoch);
+    await persisterNovo.setItem(CHAVE_CACHE_TESTE, 'cache-da-nova-sessao');
+
+    expect(valor).toBe('cache-da-nova-sessao');
   });
 });
