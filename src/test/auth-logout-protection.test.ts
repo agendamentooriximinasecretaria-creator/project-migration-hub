@@ -108,14 +108,17 @@ describe('proteção do logout com operações offline', () => {
 describe('serialização da persistência do cache de consultas', () => {
   it('impede uma gravação antiga de recriar o cache depois da exclusão', async () => {
     let valor: string | null = 'cache-anterior';
-    const liberarGravacao: { current?: () => void } = {};
-    let bloquearGravacao = false;
+    const sinais = {
+      iniciar: undefined as (() => void) | undefined,
+      liberar: undefined as (() => void) | undefined,
+    };
     const armazenamento = {
       getItem: vi.fn(async () => valor),
       setItem: vi.fn(async (_chave: string, novoValor: string) => {
         if (bloquearGravacao) {
+          sinais.iniciar?.();
           await new Promise<void>((resolve) => {
-            liberarGravacao.current = resolve;
+            sinais.liberar = resolve;
           });
         }
         valor = novoValor;
@@ -129,20 +132,23 @@ describe('serialização da persistência do cache de consultas', () => {
     const persisterAntigo = controle.criarArmazenamento(epochAntiga);
 
     await persisterAntigo.setItem(CHAVE_CACHE_TESTE, 'cache-anterior');
-    bloquearGravacao = true;
+
+    let bloquearGravacao = true;
+    const gravacaoIniciada = new Promise<void>((resolve) => {
+      sinais.iniciar = resolve;
+    });
     const gravacaoAtrasada = persisterAntigo.setItem(CHAVE_CACHE_TESTE, 'cache-vazio');
+    await gravacaoIniciada;
 
-    // Aguarda a gravação entrar no armazenamento antes de pausar a geração.
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     const exclusao = controle.pausarEExcluir(CHAVE_CACHE_TESTE);
-
     expect(controle.obterEstado().pausada).toBe(true);
-    expect(liberarGravacao.current).toBeDefined();
+    expect(sinais.liberar).toBeDefined();
 
-    const liberar = liberarGravacao.current;
-    if (liberar) liberar();
+    const liberar = sinais.liberar;
+    if (!liberar) throw new Error('A gravação simulada não iniciou.');
+    liberar();
+
     await Promise.all([gravacaoAtrasada, exclusao]);
-
     expect(armazenamento.removeItem).toHaveBeenCalledOnce();
     expect(valor).toBeNull();
 
