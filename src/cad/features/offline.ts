@@ -74,7 +74,7 @@ function salvarContagemRapida(total: number): void {
 function lerContagemRapida(): number | null {
   try {
     const valor = localStorage.getItem(CHAVE_CONTAGEM_FILA);
-    if (valor === null || !/^\\d+$/.test(valor)) return null;
+    if (valor === null || !/^\d+$/.test(valor)) return null;
     const total = Number(valor);
     return Number.isSafeInteger(total) ? total : null;
   } catch {
@@ -101,7 +101,7 @@ async function contarArrayJsonSemBloquear(texto: string): Promise<number> {
     const caractere = json[indice]!;
     if (dentroDeString) {
       if (escape) escape = false;
-      else if (caractere === '\\\\') escape = true;
+      else if (caractere === '\\') escape = true;
       else if (caractere === '"') dentroDeString = false;
       continue;
     }
@@ -117,7 +117,7 @@ async function contarArrayJsonSemBloquear(texto: string): Promise<number> {
       profundidade = Math.max(0, profundidade - 1);
     } else if (caractere === ',' && profundidade === 0) {
       separadores += 1;
-    } else if (!/\\s/.test(caractere) && profundidade === 0) {
+    } else if (!/\s/.test(caractere) && profundidade === 0) {
       temItem = true;
     }
   }
@@ -478,7 +478,7 @@ export async function sincronizarFila(): Promise<{ ok: number; erros: number }> 
 
 export function useOfflineStatus() {
   const [online, setOnline] = useState(estaOnline());
-  const [pendentes, setPendentes] = useState(tamanhoFila());
+  const [pendentes, setPendentes] = useState(() => tamanhoFila());
   const [sincronizandoAgora, setSincronizandoAgora] = useState(false);
 
   useEffect(() => {
