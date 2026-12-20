@@ -25,9 +25,37 @@ async function comStore<T>(modo: IDBTransactionMode, acao: (store: IDBObjectStor
   return new Promise<T>((resolve, reject) => {
     const transacao = banco.transaction(STORE, modo);
     const req = acao(transacao.objectStore(STORE));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Falha no IndexedDB.'));
-    transacao.oncomplete = () => banco.close();
+    let resultado: T;
+    let requisicaoConcluida = false;
+    let finalizada = false;
+
+    const fechar = () => {
+      if (finalizada) return;
+      finalizada = true;
+      banco.close();
+    };
+
+    req.onsuccess = () => {
+      resultado = req.result;
+      requisicaoConcluida = true;
+    };
+    req.onerror = () => {
+      fechar();
+      reject(req.error ?? new Error('Falha no IndexedDB.'));
+    };
+    transacao.oncomplete = () => {
+      fechar();
+      if (requisicaoConcluida) resolve(resultado!);
+      else reject(new Error('A transação do IndexedDB terminou sem concluir a requisição.'));
+    };
+    transacao.onerror = () => {
+      fechar();
+      reject(transacao.error ?? new Error('Falha na transação do IndexedDB.'));
+    };
+    transacao.onabort = () => {
+      fechar();
+      reject(transacao.error ?? new Error('A transação do IndexedDB foi cancelada.'));
+    };
   });
 }
 
