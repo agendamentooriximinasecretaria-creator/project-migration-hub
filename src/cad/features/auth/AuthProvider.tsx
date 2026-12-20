@@ -15,8 +15,8 @@ import { useRouter } from '@tanstack/react-router';
 import type { Session } from '@supabase/supabase-js';
 import { modoDemo, supabase } from '@/cad/lib/supabase';
 import { USUARIO_DEMO } from '@/cad/demo/localDb';
-import { contarPendenciasLocais, definirContextoOffline, estaOnline } from '@/cad/features/offline';
-import { idbStorage } from '@/cad/lib/queryPersistence';
+import { contarPendenciasLocaisRapida, definirContextoOffline, estaOnline } from '@/cad/features/offline';
+import { pausarPersistenciaQueryEExcluir, retomarPersistenciaQuery } from '@/cad/lib/queryPersistence';
 import type { AppRole, Organization, UserWithRole } from '@/cad/lib/types';
 import { analisarEventoAuth } from '@/cad/features/auth/authTransition';
 import { encerrarSessaoLocal, executarLogoutComConfirmacao } from './logoutProtection';
@@ -145,7 +145,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!perfilData.active || !organizacaoAtiva) {
       definirContextoOffline(null, null);
-      void idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
+      void pausarPersistenciaQueryEExcluir().then(() => {
+        queryClient.clear();
+      });
     } else {
       definirContextoOffline(sessaoAtual.user.id, organizationId);
     }
@@ -209,13 +211,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Em encerramentos externos (outra aba/sessão), este listener limpa uma vez.
         if (!logoutIniciadoRef.current) {
           definirContextoOffline(null, null);
-          queryClient.clear();
-          void idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
+          void (async () => {
+            try {
+              await pausarPersistenciaQueryEExcluir();
+            } finally {
+              try {
+                await queryClient.cancelQueries();
+              } catch {
+                // O encerramento local não depende do cancelamento de requisições.
+              }
+              queryClient.clear();
+            }
+          })();
         }
         return;
       }
 
-      if (evento === 'SIGNED_IN') logoutIniciadoRef.current = false;
+      if (evento === 'SIGNED_IN') {
+        logoutIniciadoRef.current = false;
+        void retomarPersistenciaQuery();
+      }
 
       const transicao = analisarEventoAuth(
         evento,
@@ -225,8 +240,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       if (transicao.limparCache) {
         definirContextoOffline(null, null);
+        // O buster por usuário/organização descarta o cache anterior na restauração.
+        // A geração anterior do persister fica obsoleta após SIGNED_IN.
         queryClient.clear();
-        void idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
         if (novoUserId) void router.invalidate();
       }
       if (transicao.mostrarCarregamento) setCarregando(true);
@@ -264,8 +280,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPerfil(null);
       perfilRef.current = null;
       setErroPerfil('Seu acesso foi suspenso ou a organização está indisponível. Entre em contato com o administrador.');
-      await idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
+      logoutIniciadoRef.current = true;
       try {
+        await pausarPersistenciaQueryEExcluir();
+        try {
+          await queryClient.cancelQueries();
+        } catch {
+          // A revogação local não depende do cancelamento de consultas.
+        }
+        queryClient.clear();
         await supabase.auth.signOut({ scope: 'local' });
       } finally {
         if (ativo) await router.navigate({ to: '/login', replace: true });
@@ -351,50 +374,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setErroPerfil(null);
       definirContextoOffline(null, null);
       setCarregando(false);
+      void router.navigate({ to: '/login', replace: true });
       return;
     }
     if (!supabase || logoutIniciadoRef.current) return;
 
-    await executarLogoutComConfirmacao(
-      contarPendenciasLocais(),
-      (mensagem) => window.confirm(mensagem),
-      async () => {
-        // A identidade desaparece da memória antes de qualquer await. Assim, a
-        // LoginPage nunca interpreta a sessão antiga como uma sessão autenticada.
-        logoutIniciadoRef.current = true;
-        userIdRef.current = null;
-        requisicaoPerfilRef.current += 1;
-        setSessao(null);
-        perfilRef.current = null;
-        setPerfil(null);
-        setErroPerfil(null);
-        bootResolvidoRef.current = true;
-        definirContextoOffline(null, null);
-        setCarregando(false);
-
-        // scope=local remove a sessão local antes da tentativa remota de revogação.
-        // Não aguardamos a rede para liberar a interface; falha remota não reautentica.
-        try {
-          void encerrarSessaoLocal(supabase.auth).catch(() => undefined);
-        } catch {
-          // O estado local do React já foi encerrado; a navegação não fica bloqueada.
-        }
-
-        try {
-          try {
-            await queryClient.cancelQueries();
-          } catch {
-            // O cancelamento de consultas não pode impedir o encerramento da sessão.
-          }
-          queryClient.clear();
-          await idbStorage.removeItem('CAD_VISITA_QUERY_CACHE_V1');
-        } finally {
-          // A limpeza de cache nunca pode deixar o AuthGate preso em "Carregando…".
+    // Trava já no início para impedir cliques simultâneos durante a contagem assíncrona.
+    logoutIniciadoRef.current = true;
+    try {
+      const concluido = await executarLogoutComConfirmacao(
+        contarPendenciasLocaisRapida(),
+        (mensagem) => window.confirm(mensagem),
+        async () => {
+          // Retira a identidade da memória e navega antes de qualquer espera de rede/IDB.
+          userIdRef.current = null;
+          requisicaoPerfilRef.current += 1;
+          setSessao(null);
+          perfilRef.current = null;
+          setPerfil(null);
+          setErroPerfil(null);
+          bootResolvidoRef.current = true;
+          definirContextoOffline(null, null);
           setCarregando(false);
-        }
-      },
-    );
-  }, [queryClient]);
+          void router.navigate({ to: '/login', replace: true });
+
+          // O Supabase remove a sessão local sem bloquear a transição da interface.
+          try {
+            void encerrarSessaoLocal(supabase.auth).catch(() => undefined);
+          } catch {
+            // A navegação e o reset local não dependem da resposta remota.
+          }
+
+          try {
+            // Bloqueia novas gravações, espera as já iniciadas e remove a chave
+            // antes de limpar o QueryClient. O persister antigo fica inválido.
+            await pausarPersistenciaQueryEExcluir();
+          } finally {
+            try {
+              await queryClient.cancelQueries();
+            } catch {
+              // O cancelamento não pode impedir a limpeza em memória.
+            }
+            queryClient.clear();
+            setCarregando(false);
+          }
+        },
+      );
+      if (!concluido) logoutIniciadoRef.current = false;
+    } catch {
+      // Falha ao contar ou confirmar não deve deixar o botão permanentemente bloqueado.
+      if (sessao) logoutIniciadoRef.current = false;
+      setCarregando(false);
+    }
+  }, [queryClient, router, sessao]);
 
   const recarregarPerfil = useCallback(async () => {
     if (modoDemo) {
