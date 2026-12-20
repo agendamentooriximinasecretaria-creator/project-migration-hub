@@ -131,6 +131,7 @@ if (typeof window !== 'undefined') {
     if (evento.key === CHAVE_FILA) {
       try {
         localStorage.removeItem(CHAVE_CONTAGEM_FILA);
+        void contarPendenciasLocaisRapida();
       } catch {
         // A próxima leitura poderá recalcular a contagem.
       }
@@ -236,25 +237,34 @@ export function contarPendenciasLocais(): number {
  * pequeno previamente mantido ao gravar a fila, sem desserializar todo o JSON.
  * Filas antigas, sem metadado, são contadas de forma assíncrona e em blocos.
  */
-export async function contarPendenciasLocaisRapida(): Promise<number> {
+let contagemEmAndamento: Promise<number> | null = null;
+
+export function contarPendenciasLocaisRapida(): Promise<number> {
   const contagemSalva = lerContagemRapida();
-  if (contagemSalva !== null) return contagemSalva;
+  if (contagemSalva !== null) return Promise.resolve(contagemSalva);
+  if (contagemEmAndamento) return contagemEmAndamento;
 
-  let bruto: string | null;
-  try {
-    bruto = localStorage.getItem(CHAVE_FILA);
-  } catch {
-    return 0;
-  }
+  contagemEmAndamento = Promise.resolve().then(async () => {
+    let bruto: string | null;
+    try {
+      bruto = localStorage.getItem(CHAVE_FILA);
+    } catch {
+      return 0;
+    }
 
-  if (!bruto) {
-    salvarContagemRapida(0);
-    return 0;
-  }
+    if (!bruto) {
+      salvarContagemRapida(0);
+      return 0;
+    }
 
-  const total = await contarArrayJsonSemBloquear(bruto);
-  salvarContagemRapida(total);
-  return total;
+    const total = await contarArrayJsonSemBloquear(bruto);
+    salvarContagemRapida(total);
+    return total;
+  }).finally(() => {
+    contagemEmAndamento = null;
+  });
+
+  return contagemEmAndamento;
 }
 
 /** Descarta a fila local somente após confirmação explícita do usuário. */
