@@ -3,8 +3,38 @@ type ClienteAuthParaSaida = {
 };
 
 /** Encerra somente a sessão local, sem revogar sessões em outros dispositivos. */
-export function encerrarSessaoLocal(auth: ClienteAuthParaSaida): Promise<unknown> {
-  return auth.signOut({ scope: 'local' });
+export async function encerrarSessaoLocal(auth: ClienteAuthParaSaida): Promise<unknown> {
+  const resposta = await auth.signOut({ scope: 'local' });
+  if (
+    typeof resposta === 'object' &&
+    resposta !== null &&
+    'error' in resposta &&
+    (resposta as { error?: unknown }).error
+  ) {
+    throw (resposta as { error: unknown }).error;
+  }
+  return resposta;
+}
+
+/**
+ * Inicia a limpeza do cache sem aguardá-la e encerra a sessão local antes
+ * de trocar o documento inteiro. A desmontagem da árvore React fica a cargo
+ * do navegador, evitando queryClient.clear() síncrono em telas muito grandes.
+ */
+export async function encerrarSessaoComNavegacaoCompleta(
+  auth: ClienteAuthParaSaida,
+  pausarCache: () => Promise<void>,
+  navegarParaLogin: () => void,
+): Promise<void> {
+  try {
+    // A pausa é síncrona; a exclusão do IndexedDB prossegue em segundo plano.
+    void pausarCache().catch(() => undefined);
+  } catch {
+    // A limpeza do cache nunca pode impedir o encerramento da sessão.
+  }
+
+  await encerrarSessaoLocal(auth);
+  navegarParaLogin();
 }
 
 /** Identifica acessos feitos pelo endereço institucional de outro município. */
