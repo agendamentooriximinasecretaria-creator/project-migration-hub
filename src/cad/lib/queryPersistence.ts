@@ -62,3 +62,112 @@ export const idbStorage = {
     await comStore('readwrite', (store) => store.clear());
   },
 };
+
+
+export interface ArmazenamentoPersistenciaQuery {
+  getItem(chave: string): Promise<string | null>;
+  setItem(chave: string, valor: string): Promise<void>;
+  removeItem(chave: string): Promise<void>;
+}
+
+export interface EstadoPersistenciaQuery {
+  epoch: number;
+  pausada: boolean;
+}
+
+/**
+ * Controla gravações persistidas por geração. Uma gravação iniciada por um
+ * persister antigo nunca poderá reaparecer depois da limpeza ou de um novo login.
+ */
+export function criarControlePersistenciaQuery(armazenamento: ArmazenamentoPersistenciaQuery) {
+  let estado: EstadoPersistenciaQuery = { epoch: 0, pausada: false };
+  let escritasPendentes: Promise<void> = Promise.resolve();
+  let pausaEmAndamento: Promise<void> | null = null;
+  const ouvintes = new Set<() => void>();
+
+  const publicar = () => {
+    for (const ouvinte of ouvintes) ouvinte();
+  };
+
+  const ativo = (epoch: number) => !estado.pausada && estado.epoch === epoch;
+
+  const enfileirarEscrita = (epoch: number, operacao: () => Promise<void>): Promise<void> => {
+    if (!ativo(epoch)) return Promise.resolve();
+
+    const escrita = escritasPendentes.then(async () => {
+      if (!ativo(epoch)) return;
+      await operacao();
+    });
+    escritasPendentes = escrita.catch(() => undefined);
+    return escrita;
+  };
+
+  return {
+    obterEstado(): EstadoPersistenciaQuery {
+      return estado;
+    },
+
+    assinar(ouvinte: () => void): () => void {
+      ouvintes.add(ouvinte);
+      return () => ouvintes.delete(ouvinte);
+    },
+
+    criarArmazenamento(epoch: number): ArmazenamentoPersistenciaQuery {
+      return {
+        async getItem(chave) {
+          if (!ativo(epoch)) return null;
+          const valor = await armazenamento.getItem(chave);
+          return ativo(epoch) ? valor : null;
+        },
+        setItem(chave, valor) {
+          return enfileirarEscrita(epoch, () => armazenamento.setItem(chave, valor));
+        },
+        removeItem(chave) {
+          return enfileirarEscrita(epoch, () => armazenamento.removeItem(chave));
+        },
+      };
+    },
+
+    /** Pausa primeiro, aguarda gravações já iniciadas e só então apaga a chave. */
+    pausarEExcluir(chave: string): Promise<void> {
+      if (pausaEmAndamento) return pausaEmAndamento;
+
+      if (!estado.pausada) {
+        estado = { epoch: estado.epoch + 1, pausada: true };
+        publicar();
+      }
+
+      const exclusao = (async () => {
+        await escritasPendentes;
+        await armazenamento.removeItem(chave);
+      })();
+      pausaEmAndamento = exclusao.finally(() => {
+        pausaEmAndamento = null;
+      });
+      return pausaEmAndamento;
+    },
+
+    /** Só reativa após a exclusão anterior terminar, evitando apagar cache novo. */
+    async retomar(): Promise<void> {
+      if (pausaEmAndamento) {
+        await pausaEmAndamento.catch(() => undefined);
+      }
+      if (estado.pausada) {
+        estado = { epoch: estado.epoch + 1, pausada: false };
+        publicar();
+      }
+    },
+  };
+}
+
+const CHAVE_CACHE_QUERY = 'CAD_VISITA_QUERY_CACHE_V1';
+const controlePersistenciaQuery = criarControlePersistenciaQuery(idbStorage);
+
+export const obterEstadoPersistenciaQuery = () => controlePersistenciaQuery.obterEstado();
+export const assinarEstadoPersistenciaQuery = (ouvinte: () => void) =>
+  controlePersistenciaQuery.assinar(ouvinte);
+export const criarArmazenamentoPersistenciaQuery = (epoch: number) =>
+  controlePersistenciaQuery.criarArmazenamento(epoch);
+export const pausarPersistenciaQueryEExcluir = () =>
+  controlePersistenciaQuery.pausarEExcluir(CHAVE_CACHE_QUERY);
+export const retomarPersistenciaQuery = () => controlePersistenciaQuery.retomar();
