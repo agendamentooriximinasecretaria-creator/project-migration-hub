@@ -4,7 +4,43 @@ import type {
   CadOrganizationPlanCreateInput,
   CadOrganizationPlanUpdateInput,
 } from './cad-organization-schema';
+import type { BillingCycle, OrganizationPlan, OrganizationType } from '@/cad/lib/types';
 import { cadUsersClient } from './cad-users-database';
+
+type PlanoRow = Database['public']['Tables']['organization_plans']['Row'];
+
+/**
+ * O banco guarda organization_type e billing_cycle como text com CHECK constraint
+ * (public|private e monthly|annual|exempt). O gerador do Supabase devolve essas
+ * colunas como string, então o estreitamento para o tipo do domínio acontece na
+ * fronteira entre o banco e a aplicação.
+ */
+const TIPOS_ORGANIZACAO: readonly string[] = ['public', 'private'];
+const CICLOS_FATURAMENTO: readonly string[] = ['monthly', 'annual', 'exempt'];
+
+function estreitarTipoOrganizacao(valor: string): OrganizationType {
+  return TIPOS_ORGANIZACAO.includes(valor) ? (valor as OrganizationType) : 'public';
+}
+
+function estreitarCicloFaturamento(valor: string): BillingCycle {
+  return CICLOS_FATURAMENTO.includes(valor) ? (valor as BillingCycle) : 'monthly';
+}
+
+function paraPlanoDoDominio(linha: PlanoRow): OrganizationPlan {
+  return {
+    id: linha.id,
+    organization_type: estreitarTipoOrganizacao(linha.organization_type),
+    name: linha.name,
+    monthly_fee: linha.monthly_fee,
+    billing_cycle: estreitarCicloFaturamento(linha.billing_cycle),
+    due_day: linha.due_day,
+    max_users: linha.max_users,
+    description: linha.description,
+    is_active: linha.is_active,
+    created_at: linha.created_at,
+    updated_at: linha.updated_at,
+  };
+}
 
 async function exigirSuperAdmin(caller: SupabaseClient<Database>) {
   const { data: allowed, error } = await cadUsersClient(caller).rpc('fn_is_super_admin');
@@ -36,7 +72,7 @@ export async function listAuthorizedCadOrganizationPlans(caller: SupabaseClient<
   if (error) {
     throw new Error('Não foi possível carregar o catálogo global de planos.');
   }
-  return data ?? [];
+  return (data ?? []).map(paraPlanoDoDominio);
 }
 
 export async function createAuthorizedCadOrganizationPlan(
@@ -63,7 +99,7 @@ export async function createAuthorizedCadOrganizationPlan(
   if (error || !data) {
     throw new Error(error ? mensagemErro(error, 'Não foi possível cadastrar o plano.') : 'Não foi possível cadastrar o plano.');
   }
-  return data;
+  return paraPlanoDoDominio(data);
 }
 
 export async function updateAuthorizedCadOrganizationPlan(
@@ -116,7 +152,7 @@ export async function updateAuthorizedCadOrganizationPlan(
   if (error || !data) {
     throw new Error(error ? mensagemErro(error, 'Não foi possível atualizar o plano.') : 'Não foi possível atualizar o plano.');
   }
-  return data;
+  return paraPlanoDoDominio(data);
 }
 
 
@@ -216,7 +252,7 @@ export async function seedDefaultCadOrganizationPlans(caller: SupabaseClient<Dat
       throw new Error(`O banco não confirmou a inclusão do modelo "${plan.name}".`);
     }
 
-    created.push({ organization_type: data.organization_type, name: data.name });
+    created.push({ organization_type: estreitarTipoOrganizacao(data.organization_type), name: data.name });
     existingKeys.add(key);
   }
 

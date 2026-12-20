@@ -361,7 +361,10 @@ export async function updateAuthorizedCadOrganization(
   await exigirSuperAdmin(caller);
 
   const cadCaller = cadUsersClient(caller);
-  const { data: updatedId, error: updateError } = await cadCaller.rpc('fn_master_update_organization', {
+  // A assinatura real da RPC no banco (pg_get_function_arguments) aceita null nos
+  // argumentos text para limpar campos; o gerador do Supabase os marca como não
+  // nulos, então a conversão preserva o valor efetivamente enviado ao PostgREST.
+  const argumentosAtualizacao = {
     p_id: input.id,
     p_name: input.name,
     p_acronym: input.acronym?.trim() || null,
@@ -375,7 +378,8 @@ export async function updateAuthorizedCadOrganization(
     p_due_day: input.due_day,
     p_max_users: input.max_users,
     p_contract_notes: input.contract_notes?.trim() || null,
-  });
+  } as Database['public']['Functions']['fn_master_update_organization']['Args'];
+  const { data: updatedId, error: updateError } = await cadCaller.rpc('fn_master_update_organization', argumentosAtualizacao);
 
   if (updateError || updatedId !== input.id) {
     throw new Error(updateError?.message || 'Não foi possível atualizar os dados e condições comerciais da organização.');

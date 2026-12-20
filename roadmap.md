@@ -47,3 +47,13 @@ Consulte `docs/REMOTE_MIGRATION_HISTORY.md` e `docs/RELEASE_READINESS.md`.
 
 - [x] Preparar pacote de configuração manual, modelos CSV e scripts de backup sem credenciais.
 - [ ] Preencher e validar manualmente as configurações externas.
+
+## Investigação do travamento ao sair da conta (20/12/2026)
+
+- [x] Corrigir os erros de compilação introduzidos pela regeneração de `src/integrations/supabase/types.ts` (commit `4e55b97`): estreitamento de `organization_type`/`billing_cycle` na fronteira do catálogo e preservação de `null` nos argumentos da RPC `fn_master_update_organization`.
+- [x] Medir o teto real da fila offline no navegador: cota do localStorage é ~5 MB; a fila máxima possível (~5.000 operações, 4,5 MB) lê e interpreta em ~7 ms. A leitura síncrona está exonerada como causa do travamento.
+- [x] Conferir o laço de redirecionamento: `sair()` limpa `sessao` de forma síncrona, `AuthGate` redireciona para `/login` e `LoginPage` retorna cedo quando não há sessão. O ping-pong está fechado.
+- [x] Conferir a biblioteca de persistência: `PersistQueryClientProvider` guarda `persistOptions` em um ref e o efeito depende só de `[client, isRestoring]`, então não há re-assinatura em laço.
+- [ ] Medir no aparelho real: tamanho de `CAD_VISITA_QUERY_CACHE_V1` no IndexedDB e tempo do clique em "Sair" (o sandbox não consegue sessão, pois o Supabase é gerenciado pelo usuário).
+- [ ] Confirmar com o titular qual tela aparece durante o travamento: "Carregando…", "Validando acesso…" ou a interface congelada.
+- [ ] Só depois de medir no aparelho: aplicar a correção da causa real.
