@@ -269,7 +269,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let revogando = false;
 
     const revogarAcessoLocal = async () => {
-      if (!ativo || revogando) return;
+      if (!ativo || logoutIniciadoRef.current || revogando) return;
       revogando = true;
       definirContextoOffline(null, null);
       setPerfil(null);
@@ -291,7 +291,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     const verificarAcesso = async () => {
-      if (!ativo || verificando || !estaOnline()) return;
+      if (!ativo || logoutIniciadoRef.current || verificando || !estaOnline()) return;
       verificando = true;
       try {
         const { data: perfilAtual, error: perfilError } = await supabase
@@ -403,7 +403,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCarregando(false);
       window.alert('Não foi possível encerrar sua sessão. Verifique a conexão e tente novamente.');
     }
-  }, [router, sessao]);  }, [queryClient, router, sessao]);
+  }, [router, sessao]);
 
   const recarregarPerfil = useCallback(async () => {
     if (modoDemo) {
