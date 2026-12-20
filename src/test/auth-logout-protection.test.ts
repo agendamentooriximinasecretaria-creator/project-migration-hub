@@ -112,6 +112,7 @@ describe('serialização da persistência do cache de consultas', () => {
       iniciar: undefined as (() => void) | undefined,
       liberar: undefined as (() => void) | undefined,
     };
+    let bloquearGravacao = false;
     const armazenamento = {
       getItem: vi.fn(async () => valor),
       setItem: vi.fn(async (_chave: string, novoValor: string) => {
@@ -133,7 +134,7 @@ describe('serialização da persistência do cache de consultas', () => {
 
     await persisterAntigo.setItem(CHAVE_CACHE_TESTE, 'cache-anterior');
 
-    let bloquearGravacao = true;
+    bloquearGravacao = true;
     const gravacaoIniciada = new Promise<void>((resolve) => {
       sinais.iniciar = resolve;
     });
