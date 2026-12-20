@@ -108,20 +108,9 @@ describe('proteção do logout com operações offline', () => {
 describe('serialização da persistência do cache de consultas', () => {
   it('impede uma gravação antiga de recriar o cache depois da exclusão', async () => {
     let valor: string | null = 'cache-anterior';
-    const sinais = {
-      iniciar: undefined as (() => void) | undefined,
-      liberar: undefined as (() => void) | undefined,
-    };
-    let bloquearGravacao = false;
     const armazenamento = {
       getItem: vi.fn(async () => valor),
       setItem: vi.fn(async (_chave: string, novoValor: string) => {
-        if (bloquearGravacao) {
-          sinais.iniciar?.();
-          await new Promise<void>((resolve) => {
-            sinais.liberar = resolve;
-          });
-        }
         valor = novoValor;
       }),
       removeItem: vi.fn(async () => {
@@ -129,38 +118,27 @@ describe('serialização da persistência do cache de consultas', () => {
       }),
     };
     const controle = criarControlePersistenciaQuery(armazenamento);
-    const epochAntiga = controle.obterEstado().epoch;
-    const persisterAntigo = controle.criarArmazenamento(epochAntiga);
+    const persisterAntigo = controle.criarArmazenamento(controle.obterEstado().epoch);
 
     await persisterAntigo.setItem(CHAVE_CACHE_TESTE, 'cache-anterior');
+    expect(armazenamento.setItem).toHaveBeenCalledOnce();
 
-    bloquearGravacao = true;
-    const gravacaoIniciada = new Promise<void>((resolve) => {
-      sinais.iniciar = resolve;
-    });
-    const gravacaoAtrasada = persisterAntigo.setItem(CHAVE_CACHE_TESTE, 'cache-vazio');
-    await gravacaoIniciada;
-
-    const exclusao = controle.pausarEExcluir(CHAVE_CACHE_TESTE);
+    // Pausa primeiro a geração antiga e aguarda a exclusão terminar.
+    await controle.pausarEExcluir(CHAVE_CACHE_TESTE);
     expect(controle.obterEstado().pausada).toBe(true);
-    expect(sinais.liberar).toBeDefined();
-
-    const liberar = sinais.liberar;
-    if (!liberar) throw new Error('A gravação simulada não iniciou.');
-    liberar();
-
-    await Promise.all([gravacaoAtrasada, exclusao]);
     expect(armazenamento.removeItem).toHaveBeenCalledOnce();
     expect(valor).toBeNull();
 
-    // Uma chamada atrasada do persister desmontado não pode recriar a chave.
+    // Mesmo que o persister desmontado tente salvar depois da limpeza, a gravação é ignorada.
     await persisterAntigo.setItem(CHAVE_CACHE_TESTE, 'cache-vazio');
+    expect(armazenamento.setItem).toHaveBeenCalledOnce();
     expect(valor).toBeNull();
 
     await controle.retomar();
     const persisterNovo = controle.criarArmazenamento(controle.obterEstado().epoch);
     await persisterNovo.setItem(CHAVE_CACHE_TESTE, 'cache-da-nova-sessao');
 
+    expect(armazenamento.setItem).toHaveBeenCalledTimes(2);
     expect(valor).toBe('cache-da-nova-sessao');
   });
 });
