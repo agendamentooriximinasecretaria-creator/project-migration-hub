@@ -59,8 +59,84 @@ export function definirContextoOffline(userId: string | null, organizationId: st
 }
 
 const CHAVE_FILA = 'cad-visita-fila-offline-v1';
+const CHAVE_CONTAGEM_FILA = `${CHAVE_FILA}:count`;
 const EVENTO_FILA = 'cad-fila-alterada';
 let sincronizando = false;
+
+function salvarContagemRapida(total: number): void {
+  try {
+    localStorage.setItem(CHAVE_CONTAGEM_FILA, String(Math.max(0, Math.floor(total))));
+  } catch {
+    // A contagem é apenas um atalho; a fila original continua sendo a fonte da verdade.
+  }
+}
+
+function lerContagemRapida(): number | null {
+  try {
+    const valor = localStorage.getItem(CHAVE_CONTAGEM_FILA);
+    if (valor === null || !/^\\d+$/.test(valor)) return null;
+    const total = Number(valor);
+    return Number.isSafeInteger(total) ? total : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Conta elementos do array JSON em blocos, cedendo a thread entre blocos grandes. */
+async function contarArrayJsonSemBloquear(texto: string): Promise<number> {
+  const json = texto.trim();
+  if (!json.startsWith('[')) return 0;
+
+  let profundidade = 0;
+  let dentroDeString = false;
+  let escape = false;
+  let temItem = false;
+  let separadores = 0;
+
+  for (let indice = 1; indice < json.length; indice += 1) {
+    if (indice % 65_536 === 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+
+    const caractere = json[indice]!;
+    if (dentroDeString) {
+      if (escape) escape = false;
+      else if (caractere === '\\\\') escape = true;
+      else if (caractere === '"') dentroDeString = false;
+      continue;
+    }
+
+    if (caractere === '"') {
+      dentroDeString = true;
+      if (profundidade === 0) temItem = true;
+    } else if (caractere === '{' || caractere === '[') {
+      if (profundidade === 0) temItem = true;
+      profundidade += 1;
+    } else if (caractere === '}' || caractere === ']') {
+      if (caractere === ']' && profundidade === 0) break;
+      profundidade = Math.max(0, profundidade - 1);
+    } else if (caractere === ',' && profundidade === 0) {
+      separadores += 1;
+    } else if (!/\\s/.test(caractere) && profundidade === 0) {
+      temItem = true;
+    }
+  }
+
+  return temItem ? separadores + 1 : 0;
+}
+
+// Uma gravação feita por outra aba invalida apenas o atalho; nunca altera a fila.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (evento) => {
+    if (evento.key === CHAVE_FILA) {
+      try {
+        localStorage.removeItem(CHAVE_CONTAGEM_FILA);
+      } catch {
+        // A próxima leitura poderá recalcular a contagem.
+      }
+    }
+  });
+}
 
 function uid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
@@ -102,18 +178,23 @@ export function lerFila(): Operacao[] {
   try {
     const bruto = localStorage.getItem(CHAVE_FILA);
     const lista = bruto ? (JSON.parse(bruto) as Operacao[]) : [];
-    return Array.isArray(lista) ? lista : [];
+    if (!Array.isArray(lista)) return [];
+    salvarContagemRapida(lista.length);
+    return lista;
   } catch {
     return [];
   }
 }
 
 function gravarFila(fila: Operacao[]): void {
+  let gravou = false;
   try {
     localStorage.setItem(CHAVE_FILA, JSON.stringify(fila));
+    gravou = true;
   } catch {
     // armazenamento cheio/indisponível
   }
+  if (gravou) salvarContagemRapida(fila.length);
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_FILA));
 }
 
@@ -148,6 +229,32 @@ export function limparFila(): void {
 /** Conta todas as operações locais, inclusive as vinculadas a sessões anteriores. */
 export function contarPendenciasLocais(): number {
   return lerFila().length;
+}
+
+/**
+ * Caminho rápido para o logout. A maioria das sessões lê somente um número
+ * pequeno previamente mantido ao gravar a fila, sem desserializar todo o JSON.
+ * Filas antigas, sem metadado, são contadas de forma assíncrona e em blocos.
+ */
+export async function contarPendenciasLocaisRapida(): Promise<number> {
+  const contagemSalva = lerContagemRapida();
+  if (contagemSalva !== null) return contagemSalva;
+
+  let bruto: string | null;
+  try {
+    bruto = localStorage.getItem(CHAVE_FILA);
+  } catch {
+    return 0;
+  }
+
+  if (!bruto) {
+    salvarContagemRapida(0);
+    return 0;
+  }
+
+  const total = await contarArrayJsonSemBloquear(bruto);
+  salvarContagemRapida(total);
+  return total;
 }
 
 /** Descarta a fila local somente após confirmação explícita do usuário. */
