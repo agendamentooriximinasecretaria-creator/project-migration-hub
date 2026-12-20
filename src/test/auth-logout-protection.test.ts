@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   deveEncerrarSessaoPorTenantMismatch,
   encerrarSessaoLocal,
+  encerrarSessaoComNavegacaoCompleta,
   executarLogoutComConfirmacao,
 } from '@/cad/features/auth/logoutProtection';
 import {
@@ -45,6 +46,48 @@ describe('bloqueio de sessão por município', () => {
 
     expect(signOut).toHaveBeenCalledOnce();
     expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('navega depois do signOut e não aguarda a limpeza do cache', async () => {
+    const passos: string[] = [];
+    let liberarLimpeza!: () => void;
+    const limpezaPendente = new Promise<void>((resolve) => {
+      liberarLimpeza = resolve;
+    });
+    const signOut = vi.fn(async () => {
+      passos.push('signOut-local');
+      return { error: null };
+    });
+    const pausarCache = vi.fn(() => {
+      passos.push('pausar-cache');
+      return limpezaPendente;
+    });
+    const navegar = vi.fn(() => passos.push('navegar-login'));
+
+    await encerrarSessaoComNavegacaoCompleta(
+      { signOut },
+      pausarCache,
+      navegar,
+    );
+
+    expect(passos).toEqual(['pausar-cache', 'signOut-local', 'navegar-login']);
+    expect(navegar).toHaveBeenCalledOnce();
+    liberarLimpeza();
+  });
+
+  it('não navega quando o Supabase devolve erro ao encerrar a sessão', async () => {
+    const navegar = vi.fn();
+    const signOut = vi.fn().mockResolvedValue({ error: new Error('falha local') });
+
+    await expect(
+      encerrarSessaoComNavegacaoCompleta(
+        { signOut },
+        async () => undefined,
+        navegar,
+      ),
+    ).rejects.toThrow('falha local');
+
+    expect(navegar).not.toHaveBeenCalled();
   });
 });
 
