@@ -108,14 +108,14 @@ describe('proteção do logout com operações offline', () => {
 describe('serialização da persistência do cache de consultas', () => {
   it('impede uma gravação antiga de recriar o cache depois da exclusão', async () => {
     let valor: string | null = 'cache-anterior';
-    let liberarGravacao: (() => void) | null = null;
+    const liberarGravacao: { current?: () => void } = {};
     let bloquearGravacao = false;
     const armazenamento = {
       getItem: vi.fn(async () => valor),
       setItem: vi.fn(async (_chave: string, novoValor: string) => {
         if (bloquearGravacao) {
           await new Promise<void>((resolve) => {
-            liberarGravacao = resolve;
+            liberarGravacao.current = resolve;
           });
         }
         valor = novoValor;
@@ -137,9 +137,10 @@ describe('serialização da persistência do cache de consultas', () => {
     const exclusao = controle.pausarEExcluir(CHAVE_CACHE_TESTE);
 
     expect(controle.obterEstado().pausada).toBe(true);
-    expect(liberarGravacao).not.toBeNull();
+    expect(liberarGravacao.current).toBeDefined();
 
-    liberarGravacao?.();
+    const liberar = liberarGravacao.current;
+    if (liberar) liberar();
     await Promise.all([gravacaoAtrasada, exclusao]);
 
     expect(armazenamento.removeItem).toHaveBeenCalledOnce();
