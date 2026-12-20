@@ -171,6 +171,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let montado = true;
+    // Migra a contagem da fila legada em segundo plano para que o clique em Sair
+    // consulte apenas o metadado pequeno, sem desserializar a fila inteira.
+    void contarPendenciasLocaisRapida();
     supabase.auth
       .getSession()
       .then(async ({ data }) => {
@@ -381,11 +384,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Trava já no início para impedir cliques simultâneos durante a contagem assíncrona.
     logoutIniciadoRef.current = true;
+    let logoutConfirmado = false;
     try {
       const concluido = await executarLogoutComConfirmacao(
         contarPendenciasLocaisRapida(),
         (mensagem) => window.confirm(mensagem),
         async () => {
+          logoutConfirmado = true;
           // Retira a identidade da memória e navega antes de qualquer espera de rede/IDB.
           userIdRef.current = null;
           requisicaoPerfilRef.current += 1;
@@ -422,8 +427,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       if (!concluido) logoutIniciadoRef.current = false;
     } catch {
-      // Falha ao contar ou confirmar não deve deixar o botão permanentemente bloqueado.
-      if (sessao) logoutIniciadoRef.current = false;
+      // Antes da confirmação, falhas não deixam o botão bloqueado. Depois dela,
+      // o evento SIGNED_OUT conserva a trava até o próximo SIGNED_IN.
+      if (!logoutConfirmado) logoutIniciadoRef.current = false;
       setCarregando(false);
     }
   }, [queryClient, router, sessao]);
