@@ -400,6 +400,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logoutIniciadoRef.current = false;
       setEncerrandoSessao(false);
       userIdRef.current = sessao?.user.id ?? null;
+      definirContextoOffline(sessao?.user.id ?? null, perfilRef.current?.organization_id ?? null);
+      void retomarPersistenciaQuery();
       setCarregando(false);
       window.alert('Não foi possível encerrar sua sessão. Verifique a conexão e tente novamente.');
     }
