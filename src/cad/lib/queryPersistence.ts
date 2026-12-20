@@ -152,10 +152,10 @@ export function criarControlePersistenciaQuery(armazenamento: ArmazenamentoPersi
       if (pausaEmAndamento) {
         await pausaEmAndamento.catch(() => undefined);
       }
-      if (estado.pausada) {
-        estado = { epoch: estado.epoch + 1, pausada: false };
-        publicar();
-      }
+      // Cada novo SIGNED_IN recebe uma geração própria, mesmo quando não houve
+      // pausa anterior. Qualquer gravação pendente da identidade antiga fica obsoleta.
+      estado = { epoch: estado.epoch + 1, pausada: false };
+      publicar();
     },
   };
 }
