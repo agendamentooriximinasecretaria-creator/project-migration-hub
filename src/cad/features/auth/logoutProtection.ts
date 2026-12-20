@@ -20,11 +20,13 @@ export function deveEncerrarSessaoPorTenantMismatch(
  * Retorna false quando o usuário cancela; nesse caso, nenhuma limpeza é executada.
  */
 export async function executarLogoutComConfirmacao(
-  pendencias: number,
+  pendencias: number | Promise<number>,
   confirmar: (mensagem: string) => boolean,
   executarLogout: () => Promise<void>,
 ): Promise<boolean> {
-  const total = Number.isFinite(pendencias) ? Math.max(0, Math.floor(pendencias)) : 0;
+  // A leitura pode ser assíncrona; falha do contador nunca impede o encerramento.
+  const valorPendencias = await Promise.resolve(pendencias).catch(() => 0);
+  const total = Number.isFinite(valorPendencias) ? Math.max(0, Math.floor(valorPendencias)) : 0;
 
   if (total > 0) {
     const operacoes = total === 1 ? 'operação pendente' : 'operações pendentes';
