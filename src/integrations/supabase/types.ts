@@ -234,29 +234,70 @@ export type Database = {
       }
       citizen_dependents: {
         Row: {
-          id: string; organization_id: string; citizen_id: string; full_name: string; kinship: string;
-          cpf: string | null; nis: string | null; birth_date: string | null; is_pcd: boolean; is_pregnant: boolean;
-          created_at: string; updated_at: string;
+          birth_date: string | null
+          citizen_id: string
+          cpf: string | null
+          created_at: string
+          full_name: string
+          id: string
+          is_pcd: boolean
+          is_pregnant: boolean
+          kinship: string
+          nis: string | null
+          organization_id: string
+          updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          id?: string; organization_id: string; citizen_id: string; full_name: string; kinship: string;
-          cpf?: string | null; nis?: string | null; birth_date?: string | null; is_pcd?: boolean; is_pregnant?: boolean;
-          created_at?: string; updated_at?: string;
+          birth_date?: string | null
+          citizen_id: string
+          cpf?: string | null
+          created_at?: string
+          full_name: string
+          id?: string
+          is_pcd?: boolean
+          is_pregnant?: boolean
+          kinship: string
+          nis?: string | null
+          organization_id: string
+          updated_at?: string
         }
         Update: {
-          id?: string; organization_id?: string; citizen_id?: string; full_name?: string; kinship?: string;
-          cpf?: string | null; nis?: string | null; birth_date?: string | null; is_pcd?: boolean; is_pregnant?: boolean;
-          created_at?: string; updated_at?: string;
+          birth_date?: string | null
+          citizen_id?: string
+          cpf?: string | null
+          created_at?: string
+          full_name?: string
+          id?: string
+          is_pcd?: boolean
+          is_pregnant?: boolean
+          kinship?: string
+          nis?: string | null
+          organization_id?: string
+          updated_at?: string
         }
         Relationships: [
-          { foreignKeyName: "citizen_dependents_organization_id_fkey"; columns: ["organization_id"]; isOneToOne: false; referencedRelation: "organizations"; referencedColumns: ["id"]; },
-          { foreignKeyName: "citizen_dependents_citizen_id_fkey"; columns: ["citizen_id"]; isOneToOne: false; referencedRelation: "citizens"; referencedColumns: ["id"]; }
+          {
+            foreignKeyName: "citizen_dependents_citizen_id_fkey"
+            columns: ["citizen_id"]
+            isOneToOne: false
+            referencedRelation: "citizens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "citizen_dependents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
         ]
       }
       citizens: {
         Row: {
           active: boolean
           birth_date: string | null
+          cadunico_last_updated_at: string | null
           cpf: string | null
           created_at: string
           full_name: string
@@ -267,13 +308,13 @@ export type Database = {
           organization_id: string
           phone: string | null
           social_benefits: string[]
-          cadunico_last_updated_at: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           active?: boolean
           birth_date?: string | null
+          cadunico_last_updated_at?: string | null
           cpf?: string | null
           created_at?: string
           full_name: string
@@ -284,12 +325,12 @@ export type Database = {
           organization_id: string
           phone?: string | null
           social_benefits?: string[]
-          cadunico_last_updated_at?: string | null
           updated_at?: string
         }
         Update: {
           active?: boolean
           birth_date?: string | null
+          cadunico_last_updated_at?: string | null
           cpf?: string | null
           created_at?: string
           full_name?: string
@@ -300,7 +341,6 @@ export type Database = {
           organization_id?: string
           phone?: string | null
           social_benefits?: string[]
-          cadunico_last_updated_at?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -419,6 +459,46 @@ export type Database = {
           },
         ]
       }
+      master_billing_settings: {
+        Row: {
+          bank_account: string | null
+          bank_branch: string | null
+          bank_name: string | null
+          billing_contact: string | null
+          id: string
+          pix_key: string | null
+          recipient_document: string | null
+          recipient_name: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bank_account?: string | null
+          bank_branch?: string | null
+          bank_name?: string | null
+          billing_contact?: string | null
+          id?: string
+          pix_key?: string | null
+          recipient_document?: string | null
+          recipient_name?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          bank_account?: string | null
+          bank_branch?: string | null
+          bank_name?: string | null
+          billing_contact?: string | null
+          id?: string
+          pix_key?: string | null
+          recipient_document?: string | null
+          recipient_name?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       migration_identities: {
         Row: {
           active: boolean
@@ -520,144 +600,135 @@ export type Database = {
           },
         ]
       }
-      organizations: {
+      organization_plans: {
         Row: {
-          organization_type: 'public' | 'private'
           billing_cycle: string
-          contract_notes: string | null
-          due_day: number | null
+          created_at: string
+          description: string | null
+          due_day: number
+          id: string
+          is_active: boolean
           max_users: number
           monthly_fee: number
-          plan_name: string
-          acronym: string | null
-          city: string | null
-          created_at: string
-          id: string
-          is_template: boolean
-          plan_id: string | null
-          logo_url: string | null
           name: string
-          slug: string
-          state: string | null
-          status: string
-          prefeitura_cnpj: string | null
-          social_assistance_fund_name: string | null
-          cadunico_total_families: number | null
-          cadunico_manager_name: string | null
-          social_assistance_secretary_name: string | null
+          organization_type: string
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
-          organization_type?: 'public' | 'private'
           billing_cycle?: string
-          contract_notes?: string | null
-          due_day?: number | null
+          created_at?: string
+          description?: string | null
+          due_day?: number
+          id?: string
+          is_active?: boolean
           max_users?: number
           monthly_fee?: number
-          plan_name?: string
-          acronym?: string | null
-          city?: string | null
-          created_at?: string
-          id?: string
-          is_template?: boolean
-          plan_id?: string | null
-          logo_url?: string | null
           name: string
-          slug: string
-          state?: string | null
-          status?: string
-          prefeitura_cnpj?: string | null
-          social_assistance_fund_name?: string | null
-          cadunico_total_families?: number | null
-          cadunico_manager_name?: string | null
-          social_assistance_secretary_name?: string | null
+          organization_type: string
+          updated_at?: string
         }
         Update: {
-          organization_type?: 'public' | 'private'
           billing_cycle?: string
-          contract_notes?: string | null
-          due_day?: number | null
+          created_at?: string
+          description?: string | null
+          due_day?: number
+          id?: string
+          is_active?: boolean
           max_users?: number
           monthly_fee?: number
-          plan_name?: string
-          acronym?: string | null
-          city?: string | null
-          created_at?: string
-          id?: string
-          is_template?: boolean
-          plan_id?: string | null
-          logo_url?: string | null
           name?: string
-          slug?: string
-          state?: string | null
-          status?: string
-          prefeitura_cnpj?: string | null
-          social_assistance_fund_name?: string | null
-          cadunico_total_families?: number | null
-          cadunico_manager_name?: string | null
-          social_assistance_secretary_name?: string | null
+          organization_type?: string
+          updated_at?: string
         }
         Relationships: []
       }
-      master_billing_settings: {
+      organizations: {
         Row: {
-          id: string; recipient_name: string | null; recipient_document: string | null; pix_key: string | null;
-          bank_name: string | null; bank_branch: string | null; bank_account: string | null; billing_contact: string | null;
-          updated_at: string; updated_by: string | null;
-        }
-        Insert: {
-          id?: string; recipient_name?: string | null; recipient_document?: string | null; pix_key?: string | null;
-          bank_name?: string | null; bank_branch?: string | null; bank_account?: string | null; billing_contact?: string | null;
-          updated_at?: string; updated_by?: string | null;
-        }
-        Update: {
-          id?: string; recipient_name?: string | null; recipient_document?: string | null; pix_key?: string | null;
-          bank_name?: string | null; bank_branch?: string | null; bank_account?: string | null; billing_contact?: string | null;
-          updated_at?: string; updated_by?: string | null;
-        }
-        Relationships: []
-      }
-      organization_plans: {
-        Row: {
-          id: string
-          organization_type: 'public' | 'private'
-          name: string
-          monthly_fee: number
-          billing_cycle: 'monthly' | 'annual' | 'exempt'
-          due_day: number
-          max_users: number
-          description: string | null
-          is_active: boolean
+          acronym: string | null
+          billing_cycle: string
+          cadunico_manager_name: string | null
+          cadunico_total_families: number | null
+          city: string | null
+          contract_notes: string | null
           created_at: string
-          updated_at: string
-        }
-        Insert: {
-          id?: string
-          organization_type: 'public' | 'private'
+          due_day: number | null
+          id: string
+          is_template: boolean
+          logo_url: string | null
+          max_users: number
+          monthly_fee: number
           name: string
-          monthly_fee?: number
-          billing_cycle?: 'monthly' | 'annual' | 'exempt'
-          due_day?: number
-          max_users?: number
-          description?: string | null
-          is_active?: boolean
+          organization_type: string
+          plan_id: string | null
+          plan_name: string
+          prefeitura_cnpj: string | null
+          slug: string
+          social_assistance_fund_name: string | null
+          social_assistance_secretary_name: string | null
+          state: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          acronym?: string | null
+          billing_cycle?: string
+          cadunico_manager_name?: string | null
+          cadunico_total_families?: number | null
+          city?: string | null
+          contract_notes?: string | null
           created_at?: string
-          updated_at?: string
+          due_day?: number | null
+          id?: string
+          is_template?: boolean
+          logo_url?: string | null
+          max_users?: number
+          monthly_fee?: number
+          name: string
+          organization_type?: string
+          plan_id?: string | null
+          plan_name?: string
+          prefeitura_cnpj?: string | null
+          slug: string
+          social_assistance_fund_name?: string | null
+          social_assistance_secretary_name?: string | null
+          state?: string | null
+          status?: string
         }
         Update: {
-          id?: string
-          organization_type?: 'public' | 'private'
-          name?: string
-          monthly_fee?: number
-          billing_cycle?: 'monthly' | 'annual' | 'exempt'
-          due_day?: number
-          max_users?: number
-          description?: string | null
-          is_active?: boolean
+          acronym?: string | null
+          billing_cycle?: string
+          cadunico_manager_name?: string | null
+          cadunico_total_families?: number | null
+          city?: string | null
+          contract_notes?: string | null
           created_at?: string
-          updated_at?: string
+          due_day?: number | null
+          id?: string
+          is_template?: boolean
+          logo_url?: string | null
+          max_users?: number
+          monthly_fee?: number
+          name?: string
+          organization_type?: string
+          plan_id?: string | null
+          plan_name?: string
+          prefeitura_cnpj?: string | null
+          slug?: string
+          social_assistance_fund_name?: string | null
+          social_assistance_secretary_name?: string | null
+          state?: string | null
+          status?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "organizations_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "organization_plans"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {
@@ -666,9 +737,9 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          monthly_visit_goal: number
           organization_id: string | null
           phone: string | null
-          monthly_visit_goal: number
           updated_at: string
         }
         ComputedFields: never
@@ -678,9 +749,9 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          monthly_visit_goal?: number
           organization_id?: string | null
           phone?: string | null
-          monthly_visit_goal?: number
           updated_at?: string
         }
         Update: {
@@ -689,9 +760,9 @@ export type Database = {
           email?: string
           full_name?: string
           id?: string
+          monthly_visit_goal?: number
           organization_id?: string | null
           phone?: string | null
-          monthly_visit_goal?: number
           updated_at?: string
         }
         Relationships: [
@@ -963,53 +1034,53 @@ export type Database = {
       }
       visit_results: {
         Row: {
+          accuracy: number | null
+          captured_at: string | null
           created_at: string
           created_by: string | null
           created_by_name: string | null
           id: string
-          notes: string | null
-          result: string
-          visit_id: string
           latitude: number | null
           longitude: number | null
-          accuracy: number | null
-          captured_at: string | null
+          notes: string | null
+          result: string
           signature_base64: string | null
-          signed_by_name: string | null
           signed_by_cpf: string | null
+          signed_by_name: string | null
+          visit_id: string
         }
         ComputedFields: never
         Insert: {
+          accuracy?: number | null
+          captured_at?: string | null
           created_at?: string
           created_by?: string | null
           created_by_name?: string | null
           id?: string
+          latitude?: number | null
+          longitude?: number | null
           notes?: string | null
           result: string
-          visit_id: string
-          latitude?: number | null
-          longitude?: number | null
-          accuracy?: number | null
-          captured_at?: string | null
           signature_base64?: string | null
-          signed_by_name?: string | null
           signed_by_cpf?: string | null
+          signed_by_name?: string | null
+          visit_id: string
         }
         Update: {
+          accuracy?: number | null
+          captured_at?: string | null
           created_at?: string
           created_by?: string | null
           created_by_name?: string | null
           id?: string
-          notes?: string | null
-          result?: string
-          visit_id?: string
           latitude?: number | null
           longitude?: number | null
-          accuracy?: number | null
-          captured_at?: string | null
+          notes?: string | null
+          result?: string
           signature_base64?: string | null
-          signed_by_name?: string | null
           signed_by_cpf?: string | null
+          signed_by_name?: string | null
+          visit_id?: string
         }
         Relationships: [
           {
@@ -1118,9 +1189,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      fn_get_public_organization_branding: {
-        Args: { p_slug: string }
-        Returns: { slug: string; organization_name: string; acronym: string | null; city: string | null; state: string | null; logo_url: string | null }[]
+      fn_admin_current_org_commercial: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          billing_cycle: string
+          contract_notes: string
+          due_day: number
+          max_users: number
+          monthly_fee: number
+          plan_name: string
+        }[]
       }
       fn_anos: {
         Args: Record<PropertyKey, never>
@@ -1148,6 +1226,17 @@ export type Database = {
       fn_gerar_notificacoes_pendencias: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      fn_get_public_organization_branding: {
+        Args: { p_slug: string }
+        Returns: {
+          acronym: string
+          city: string
+          logo_url: string
+          organization_name: string
+          slug: string
+          state: string
+        }[]
       }
       fn_has_role: {
         Args: { p_roles: Database["public"]["Enums"]["app_role"][] }
@@ -1192,38 +1281,13 @@ export type Database = {
       }
       fn_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
-      fn_admin_current_org_commercial: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          billing_cycle: string
-          contract_notes: string | null
-          due_day: number | null
-          max_users: number
-          monthly_fee: number
-          plan_name: string
-        }[]
-      }
-      fn_master_update_organization_status: {
-        Args: { p_id: string; p_status: string }
-        Returns: string
-      }
-      fn_master_update_organization: {
+      fn_log_organization_backup_export: {
         Args: {
-          p_id: string
-          p_name: string
-          p_acronym: string | null
-          p_city: string | null
-          p_state: string | null
-          p_organization_type: string
-          p_plan_id: string | null
-          p_plan_name: string
-          p_monthly_fee: number
-          p_billing_cycle: string
-          p_due_day: number
-          p_max_users: number
-          p_contract_notes: string | null
+          p_file_name: string
+          p_organization_id: string
+          p_record_count: number
         }
-        Returns: string
+        Returns: undefined
       }
       fn_master_metrics: {
         Args: Record<PropertyKey, never>
@@ -1238,6 +1302,28 @@ export type Database = {
           users: number
           visits_done: number
         }[]
+      }
+      fn_master_update_organization: {
+        Args: {
+          p_acronym: string
+          p_billing_cycle: string
+          p_city: string
+          p_contract_notes: string
+          p_due_day: number
+          p_id: string
+          p_max_users: number
+          p_monthly_fee: number
+          p_name: string
+          p_organization_type: string
+          p_plan_id: string
+          p_plan_name: string
+          p_state: string
+        }
+        Returns: string
+      }
+      fn_master_update_organization_status: {
+        Args: { p_id: string; p_status: string }
+        Returns: string
       }
       fn_provision_cad_user: {
         Args: {
@@ -1261,7 +1347,6 @@ export type Database = {
           total: number
         }[]
       }
-      fn_log_organization_backup_export: { Args: { p_organization_id: string; p_file_name: string; p_record_count: number }; Returns: undefined }
       fn_restaurar_caso: { Args: { p_id: string }; Returns: undefined }
     }
     Enums: {
