@@ -19,7 +19,7 @@ import { contarPendenciasLocaisRapida, definirContextoOffline, estaOnline } from
 import { pausarPersistenciaQueryEExcluir, retomarPersistenciaQuery } from '@/cad/lib/queryPersistence';
 import type { AppRole, Organization, UserWithRole } from '@/cad/lib/types';
 import { analisarEventoAuth } from '@/cad/features/auth/authTransition';
-import { encerrarSessaoLocal, executarLogoutComConfirmacao } from './logoutProtection';
+import { encerrarSessaoComNavegacaoCompleta, executarLogoutComConfirmacao } from './logoutProtection';
 
 const SESSAO_DEMO = {
   access_token: 'demo',
@@ -55,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [perfil, setPerfil] = useState<UserWithRole | null>(modoDemo ? USUARIO_DEMO : null);
   const [carregando, setCarregando] = useState(!modoDemo);
   const [erroPerfil, setErroPerfil] = useState<string | null>(null);
+  const [encerrandoSessao, setEncerrandoSessao] = useState(false);
   const perfilRef = useRef<UserWithRole | null>(perfil);
   const userIdRef = useRef<string | null>(null);
   const authEventRecebidoRef = useRef(false);
@@ -197,38 +198,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authEventRecebidoRef.current = true;
       const novoUserId = novaSessao?.user.id ?? null;
       const userIdAnterior = userIdRef.current;
-      userIdRef.current = novoUserId;
-      setSessao(novaSessao);
 
-      // O logout é um estado terminal desta sessão: não revalida perfil nem invalida
-      // rotas privadas. O AuthGate redireciona quando recebe sessao=null.
+      // Não derruba a árvore React no SIGNED_OUT. A tela atual pode conter
+      // milhares de linhas/componentes; a navegação completa descarta a memória
+      // do documento sem executar uma limpeza síncrona de todo o QueryClient.
       if (evento === 'SIGNED_OUT') {
+        userIdRef.current = null;
         requisicaoPerfilRef.current += 1;
-        perfilRef.current = null;
-        setPerfil(null);
-        setErroPerfil(null);
         bootResolvidoRef.current = true;
-        setCarregando(false);
 
-        // No logout iniciado pelo botão, a própria função sair() já faz a limpeza.
-        // Em encerramentos externos (outra aba/sessão), este listener limpa uma vez.
+        // No logout manual, sair() fará a navegação após confirmar o signOut local.
+        // Em logout externo (outra aba), inicia a mesma saída sem desmontagem React.
         if (!logoutIniciadoRef.current) {
+          logoutIniciadoRef.current = true;
+          setEncerrandoSessao(true);
           definirContextoOffline(null, null);
-          void (async () => {
-            try {
-              await pausarPersistenciaQueryEExcluir();
-            } finally {
-              try {
-                await queryClient.cancelQueries();
-              } catch {
-                // O encerramento local não depende do cancelamento de requisições.
-              }
-              queryClient.clear();
-            }
-          })();
+          void pausarPersistenciaQueryEExcluir().catch(() => undefined);
+          window.location.replace('/login');
         }
         return;
       }
+
+      userIdRef.current = novoUserId;
+      setSessao(novaSessao);
 
       if (evento === 'SIGNED_IN') {
         logoutIniciadoRef.current = false;
@@ -384,55 +376,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Trava já no início para impedir cliques simultâneos durante a contagem assíncrona.
     logoutIniciadoRef.current = true;
-    let logoutConfirmado = false;
     try {
       const concluido = await executarLogoutComConfirmacao(
         contarPendenciasLocaisRapida(),
         (mensagem) => window.confirm(mensagem),
         async () => {
-          logoutConfirmado = true;
-          // Retira a identidade da memória e navega antes de qualquer espera de rede/IDB.
-          userIdRef.current = null;
-          requisicaoPerfilRef.current += 1;
-          setSessao(null);
-          perfilRef.current = null;
-          setPerfil(null);
-          setErroPerfil(null);
-          bootResolvidoRef.current = true;
+          // Mantém a tela montada e bloqueia novos cliques enquanto a sessão local
+          // é encerrada. Não limpa QueryClient em massa: o navegador descartará
+          // toda a memória quando trocar o documento para /login.
+          setEncerrandoSessao(true);
           definirContextoOffline(null, null);
-          setCarregando(false);
-          void router.navigate({ to: '/login', replace: true });
-
-          // O Supabase remove a sessão local sem bloquear a transição da interface.
-          try {
-            void encerrarSessaoLocal(supabase.auth).catch(() => undefined);
-          } catch {
-            // A navegação e o reset local não dependem da resposta remota.
-          }
-
-          try {
-            // Bloqueia novas gravações, espera as já iniciadas e remove a chave
-            // antes de limpar o QueryClient. O persister antigo fica inválido.
-            await pausarPersistenciaQueryEExcluir();
-          } finally {
-            try {
-              await queryClient.cancelQueries();
-            } catch {
-              // O cancelamento não pode impedir a limpeza em memória.
-            }
-            queryClient.clear();
-            setCarregando(false);
-          }
+          await encerrarSessaoComNavegacaoCompleta(
+            supabase.auth,
+            pausarPersistenciaQueryEExcluir,
+            () => window.location.replace('/login'),
+          );
         },
       );
       if (!concluido) logoutIniciadoRef.current = false;
     } catch {
-      // Antes da confirmação, falhas não deixam o botão bloqueado. Depois dela,
-      // o evento SIGNED_OUT conserva a trava até o próximo SIGNED_IN.
-      if (!logoutConfirmado) logoutIniciadoRef.current = false;
+      // Em caso de falha real do signOut, libera nova tentativa e mantém a sessão
+      // visível, sem deixar a tela presa no estado de encerramento.
+      logoutIniciadoRef.current = false;
+      setEncerrandoSessao(false);
+      userIdRef.current = sessao?.user.id ?? null;
       setCarregando(false);
+      window.alert('Não foi possível encerrar sua sessão. Verifique a conexão e tente novamente.');
     }
-  }, [queryClient, router, sessao]);
+  }, [router, sessao]);  }, [queryClient, router, sessao]);
 
   const recarregarPerfil = useCallback(async () => {
     if (modoDemo) {
@@ -467,7 +438,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [sessao, perfil, carregando, erroPerfil, entrar, sair, recarregarPerfil]);
 
-  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
+  return (
+    <>
+      <Contexto.Provider value={valor}>{children}</Contexto.Provider>
+      {encerrandoSessao ? (
+        <div
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-background/95 px-4"
+          role="status"
+          aria-live="assertive"
+        >
+          <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-5 py-4 shadow-lg">
+            <span
+              className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent"
+              aria-hidden="true"
+            />
+            <span>
+              <strong className="block text-sm">Encerrando sua sessão…</strong>
+              <span className="text-xs text-muted-foreground">
+                Suas operações offline continuarão salvas neste dispositivo.
+              </span>
+            </span>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
 }
 
 export function useAuth(): ContextoAuth {
