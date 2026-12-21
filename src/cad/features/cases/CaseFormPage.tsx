@@ -233,7 +233,13 @@ export function CaseFormPage() {
     if (payload.linkedCitizenId) {
       cidadao = await api.getCitizen(payload.linkedCitizenId);
     }
-    const values = { ...valoresIniciais, ...payload.values };
+    const values: CaseFormInput = {
+      ...valoresIniciais,
+      ...payload.values,
+      case_type: payload.values.case_type ?? valoresIniciais.case_type,
+      full_name: payload.values.full_name ?? valoresIniciais.full_name,
+      visit_status: payload.values.visit_status ?? valoresIniciais.visit_status,
+    };
     reset(values);
     setCidadaoVinculado(cidadao);
     setEnderecoCarregado(Boolean(cidadao));

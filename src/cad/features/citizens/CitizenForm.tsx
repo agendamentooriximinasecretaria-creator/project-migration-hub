@@ -73,7 +73,11 @@ export function CitizenForm({
     [valoresParaRascunho],
   );
   const restaurarRascunho = useCallback((payload: CitizenFormDraftPayload): CitizenFormDraftPayload => {
-    const values = { ...valoresIniciais, ...payload.values };
+    const values: CitizenFormInput = {
+      ...valoresIniciais,
+      ...payload.values,
+      full_name: payload.values.full_name ?? valoresIniciais.full_name,
+    };
     reset(values);
     return { values };
   }, [reset, valoresIniciais]);
