@@ -178,6 +178,9 @@ export type Database = {
           complement: string | null
           created_at: string
           created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          deleted_reason: string | null
           id: string
           is_current: boolean
           neighborhood: string | null
@@ -193,6 +196,9 @@ export type Database = {
           complement?: string | null
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          deleted_reason?: string | null
           id?: string
           is_current?: boolean
           neighborhood?: string | null
@@ -207,6 +213,9 @@ export type Database = {
           complement?: string | null
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          deleted_reason?: string | null
           id?: string
           is_current?: boolean
           neighborhood?: string | null
@@ -300,6 +309,9 @@ export type Database = {
           cadunico_last_updated_at: string | null
           cpf: string | null
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
+          deleted_reason: string | null
           full_name: string
           id: string
           mobile: string | null
@@ -317,6 +329,9 @@ export type Database = {
           cadunico_last_updated_at?: string | null
           cpf?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          deleted_reason?: string | null
           full_name: string
           id?: string
           mobile?: string | null
@@ -333,6 +348,9 @@ export type Database = {
           cadunico_last_updated_at?: string | null
           cpf?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          deleted_reason?: string | null
           full_name?: string
           id?: string
           mobile?: string | null
@@ -1227,6 +1245,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      fn_soft_delete_citizen: { Args: { p_citizen_id: string; p_reason: string }; Returns: undefined }
+      fn_restore_citizen: { Args: { p_citizen_id: string }; Returns: undefined }
+      fn_create_organization_bundle: { Args: { p_org_payload: Json; p_admin_payload: Json; p_idempotency_key: string }; Returns: string }
+      fn_cancel_master_organization_request: { Args: { p_idempotency_key: string }; Returns: Json }
       fn_get_public_organization_branding: {
         Args: { p_slug: string }
         Returns: {

@@ -197,10 +197,10 @@ export function useFindDuplicates() {
 
 /* -------------------------------------------------------------- cidadãos --- */
 
-export function useCitizens(search: string, page: number, pageSize = 20, dueSoon60 = false) {
+export function useCitizens(search: string, page: number, pageSize = 20, dueSoon60 = false, includeDeleted = false) {
   return useQuery({
-    queryKey: ['citizens', search, page, pageSize, dueSoon60],
-    queryFn: () => api.listCitizens(search, page, pageSize, dueSoon60),
+    queryKey: ['citizens', search, page, pageSize, dueSoon60, includeDeleted],
+    queryFn: () => api.listCitizens(search, page, pageSize, dueSoon60, includeDeleted),
     placeholderData: keepPreviousData,
   });
 }
@@ -244,6 +244,24 @@ export function useCreateCitizen() {
       else toast.success('Cidadão cadastrado.');
       invalidar();
     },
+    onError: erroToast,
+  });
+}
+
+export function useDeleteCitizen() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => api.deleteCitizen(id, reason),
+    onSuccess: () => { toast.success('Cidadão enviado para a lixeira. Histórico preservado.'); invalidar(); },
+    onError: erroToast,
+  });
+}
+
+export function useRestoreCitizen() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: api.restoreCitizen,
+    onSuccess: () => { toast.success('Cidadão restaurado.'); invalidar(); },
     onError: erroToast,
   });
 }

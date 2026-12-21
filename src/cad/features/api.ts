@@ -51,7 +51,7 @@ export async function listNeighborhoods(): Promise<string[]> {
     sb.from('citizen_addresses')
       .select('neighborhood, citizen:citizens!inner(organization_id)')
       .eq('citizen.organization_id', organizationId)
-      .eq('is_current', true).not('neighborhood', 'is', null),
+      .eq('is_current', true).is('deleted_at', null).not('neighborhood', 'is', null),
     sb.from('lookup_options')
       .select('label, active')
       .eq('organization_id', organizationId)
@@ -80,7 +80,7 @@ export async function listNeighborhoods(): Promise<string[]> {
 async function enderecosAtuaisPorCidadaos(idsCidadaos: string[]): Promise<Map<string, CitizenAddress>> {
   if (idsCidadaos.length === 0) return new Map();
   const { data, error } = await exigirSupabase().from('citizen_addresses')
-    .select('*').in('citizen_id', idsCidadaos).eq('is_current', true)
+    .select('*').in('citizen_id', idsCidadaos).eq('is_current', true).is('deleted_at', null)
     .order('created_at', { ascending: false });
   if (error) return new Map();
   const enderecos = new Map<string, CitizenAddress>();
@@ -105,7 +105,7 @@ async function cidadaosPorBusca(termo: string): Promise<string[]> {
   const digitos = somenteDigitos(limpo);
   const condicoes = [`full_name.ilike.%${limpo}%`, `cpf.ilike.%${limpo}%`, `nis.ilike.%${limpo}%`];
   if (digitos.length >= 3) condicoes.push(`cpf.ilike.%${digitos}%`);
-  const { data } = await sb.from('citizens').select('id').or(condicoes.join(',')).limit(500);
+  const { data } = await sb.from('citizens').select('id').is('deleted_at', null).or(condicoes.join(',')).limit(500);
   return (data ?? []).map((c) => c.id as string);
 }
 
@@ -115,7 +115,7 @@ async function cidadaosPorBairro(bairro: string): Promise<string[]> {
   const { data, error } = await sb.from('citizen_addresses')
     .select('citizen_id, citizen:citizens!inner(organization_id)')
     .eq('citizen.organization_id', organizationId)
-    .eq('is_current', true).ilike('neighborhood', bairro).limit(1000);
+    .eq('is_current', true).is('deleted_at', null).ilike('neighborhood', bairro).limit(1000);
   if (error) throw new Error(error.message);
   return Array.from(new Set((data ?? []).map((a) => a.citizen_id as string)));
 }
@@ -222,7 +222,8 @@ async function salvarCidadaoEpidEndereco(
   const cpfFinal = cpf.length === 11 ? cpf : null;
   let citizenId: string | null = existingId ?? ('citizen_id' in values ? values.citizen_id ?? null : null);
   if (cpfFinal && !citizenId) {
-    const { data } = await sb.from('citizens').select('id').eq('cpf', cpfFinal).maybeSingle();
+    const { data } = await sb.from('citizens').select('id, deleted_at').eq('cpf', cpfFinal).maybeSingle();
+    if (data?.deleted_at) throw new Error('Já existe um cidadão com este CPF na lixeira. Restaure o cadastro antes de registrar um novo atendimento.');
     citizenId = (data?.id as string) ?? null;
   }
   if (!citizenId) {
@@ -245,7 +246,7 @@ async function salvarCidadaoEpidEndereco(
     if (error) throw new Error(error.message);
     citizenId = data.id as string;
   } else {
-    const { error: updateError } = await sb
+    const { data: updatedCitizen, error: updateError } = await sb
       .from('citizens')
       .update({
         cpf: cpfFinal,
@@ -259,8 +260,12 @@ async function salvarCidadaoEpidEndereco(
         ...('cadunico_last_updated_at' in values ? { cadunico_last_updated_at: values.cadunico_last_updated_at || null } : {}),
         updated_at: new Date().toISOString(),
       })
-      .eq('id', citizenId);
+      .eq('id', citizenId)
+      .is('deleted_at', null)
+      .select('id')
+      .maybeSingle();
     if (updateError) throw new Error(updateError.message);
+    if (!updatedCitizen) throw new Error('O cidadão está excluído ou não pertence ao município ativo. Restaure-o antes de editar.');
   }
 
   const nova = {
@@ -272,7 +277,7 @@ async function salvarCidadaoEpidEndereco(
   };
   const { data: enderecosAtuais, error: erroEnderecosAtuais } = await sb
     .from('citizen_addresses').select('id, neighborhood, street_type, street, number, complement')
-    .eq('citizen_id', citizenId).eq('is_current', true).order('created_at', { ascending: false });
+    .eq('citizen_id', citizenId).eq('is_current', true).is('deleted_at', null).order('created_at', { ascending: false });
   if (erroEnderecosAtuais) throw new Error(erroEnderecosAtuais.message);
   const atual = enderecosAtuais?.[0];
   const same =
@@ -428,10 +433,17 @@ export async function restoreCase(id: string): Promise<void> {
 
 /* ------------------------------------------------------------- cidadãos ---- */
 
-export async function listCitizens(search = '', page = 1, pageSize = 20, dueSoon60 = false): Promise<Paginated<Citizen>> {
+export async function listCitizens(search = '', page = 1, pageSize = 20, dueSoon60 = false, includeDeleted = false): Promise<Paginated<Citizen>> {
   if (modoDemo) return demo.demoListCitizens(search, page, pageSize);
   const sb = exigirSupabase();
   let consulta = sb.from('citizens').select('*', { count: 'exact' });
+  if (includeDeleted) {
+    const { data: allowed, error: permissionError } = await sb.rpc('fn_can_manage');
+    if (permissionError || allowed !== true) throw new Error('Somente administradores e coordenadores podem acessar a lixeira de cidadãos.');
+    consulta = consulta.not('deleted_at', 'is', null);
+  } else {
+    consulta = consulta.is('deleted_at', null);
+  }
   if (search.trim()) {
     const termo = search.replace(/[%,()*]/g, ' ').trim();
     const digitos = somenteDigitos(termo);
@@ -458,7 +470,7 @@ export async function listCitizens(search = '', page = 1, pageSize = 20, dueSoon
 
 export async function getCitizen(id: string): Promise<Citizen> {
   if (modoDemo) return demo.demoGetCitizen(id);
-  const { data, error } = await exigirSupabase().from('citizens').select('*').eq('id', id).single();
+  const { data, error } = await exigirSupabase().from('citizens').select('*').eq('id', id).is('deleted_at', null).single();
   if (error) throw new Error(error.message);
   return data as Citizen;
 }
@@ -469,7 +481,7 @@ export async function getCitizenCurrentAddress(id: string): Promise<CitizenAddre
   const { data, error } = await exigirSupabase().from('citizen_addresses')
     .select('*, citizen:citizens!inner(organization_id)')
     .eq('citizen_id', id).eq('citizen.organization_id', organizationId)
-    .eq('is_current', true).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    .eq('is_current', true).is('deleted_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle();
   if (error) throw new Error(error.message);
   return (data as CitizenAddress | null) ?? null;
 }
@@ -478,7 +490,8 @@ export async function getCitizen360(id: string) {
   if (modoDemo) return { ...(await demo.demoGetCitizen360(id)), dependents: [] };
   const sb = exigirSupabase();
   const citizen = await getCitizen(id);
-  const { data: enderecos } = await sb.from('citizen_addresses').select('*').eq('citizen_id', id).order('created_at', { ascending: false });
+  const { data: enderecos, error: enderecosError } = await sb.from('citizen_addresses').select('*').eq('citizen_id', id).is('deleted_at', null).order('created_at', { ascending: false });
+  if (enderecosError) throw new Error(enderecosError.message);
   const { data: casosData } = await sb.from('service_cases').select(JOIN_CASE).eq('citizen_id', id).order('appointment_date', { ascending: false });
   const casos = await anexarEnderecos((casosData ?? []) as unknown as ServiceCase[]);
   const caseIds = casos.map((c) => c.id);
@@ -513,6 +526,18 @@ export async function deleteFormDraftAfterOfflineSync(
     .eq('draft_key', draftKey)
     .eq('revision', expectedRevision);
   if (error) throw new Error('Não foi possível remover o rascunho após sincronizar a operação offline.');
+}
+
+export async function deleteCitizen(id: string, reason: string): Promise<void> {
+  if (modoDemo) throw new Error('A lixeira de cidadãos não está disponível no modo demonstração.');
+  const { error } = await exigirSupabase().rpc('fn_soft_delete_citizen', { p_citizen_id: id, p_reason: reason });
+  if (error) throw new Error(error.message);
+}
+
+export async function restoreCitizen(id: string): Promise<void> {
+  if (modoDemo) throw new Error('A restauração da lixeira não está disponível no modo demonstração.');
+  const { error } = await exigirSupabase().rpc('fn_restore_citizen', { p_citizen_id: id });
+  if (error) throw new Error(error.message);
 }
 
 export async function createCitizen(values: CitizenFormValues): Promise<Citizen> {
