@@ -15,9 +15,9 @@ export function normalizeCitizenAddress(values: CitizenAddressValues): Normalize
   return {
     neighborhood: values.neighborhood?.trim().toLocaleUpperCase('pt-BR') || null,
     street_type: values.street_type?.trim().toLocaleUpperCase('pt-BR') || null,
-    street: values.street?.trim() || null,
-    number: values.number?.trim() || null,
-    complement: values.complement?.trim() || null,
+    street: values.street?.trim().toLocaleUpperCase('pt-BR') || null,
+    number: values.number?.trim().toLocaleUpperCase('pt-BR') || null,
+    complement: values.complement?.trim().toLocaleUpperCase('pt-BR') || null,
   };
 }
 

@@ -9,6 +9,22 @@ describe('persistência dos campos do endereço do cidadão', () => {
     expect(getCitizenAddressChange(null, { street_type: 'RUA' })).toBe('save');
   });
 
+  it('normaliza todos os campos textuais do endereço em caixa alta', () => {
+    expect(normalizeCitizenAddress({
+      neighborhood: 'zona rural',
+      street_type: 'travessa',
+      street: 'do comércio',
+      number: 's/n',
+      complement: 'casa azul',
+    })).toEqual({
+      neighborhood: 'ZONA RURAL',
+      street_type: 'TRAVESSA',
+      street: 'DO COMÉRCIO',
+      number: 'S/N',
+      complement: 'CASA AZUL',
+    });
+  });
+
   it('considera complemento suficiente para gravar um endereço', () => {
     expect(getCitizenAddressChange(null, { complement: 'Casa ao lado da escola' })).toBe('save');
   });
