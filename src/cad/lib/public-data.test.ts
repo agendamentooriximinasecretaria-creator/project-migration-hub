@@ -91,7 +91,7 @@ describe('integrações públicas de endereço e dados territoriais', () => {
       tabela: '6579',
     });
     expect(requisicao).toHaveBeenCalledWith(
-      expect.stringContaining('/6579/periodos/all/variaveis/9324?localidades=N6%5B1505304%5D'),
+      expect.stringContaining('/6579/periodos/-1/variaveis/9324?localidades=N6%5B1505304%5D'),
       expect.any(Object),
     );
   });
