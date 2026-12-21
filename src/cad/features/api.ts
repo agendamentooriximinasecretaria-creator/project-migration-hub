@@ -32,6 +32,7 @@ import type {
 import { somenteDigitos } from '@/cad/lib/utils';
 import { novoIdempotencyKey } from '@/cad/lib/idempotency';
 import { cadFormDraftClient, type CadFormDraftType } from '@/cad/lib/form-drafts';
+import { getCitizenAddressChange, normalizeCitizenAddress } from '@/cad/lib/citizen-address';
 
 const JOIN_CASE =
   '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, cadunico_last_updated_at, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
@@ -268,26 +269,15 @@ async function salvarCidadaoEpidEndereco(
     if (!updatedCitizen) throw new Error('O cidadão está excluído ou não pertence ao município ativo. Restaure-o antes de editar.');
   }
 
-  const nova = {
-    neighborhood: values.neighborhood?.trim().toUpperCase() || null,
-    street_type: values.street_type?.trim().toUpperCase() || null,
-    street: values.street?.trim() || null,
-    number: values.number?.trim() || null,
-    complement: values.complement?.trim() || null,
-  };
+  const nova = normalizeCitizenAddress(values);
   const { data: enderecosAtuais, error: erroEnderecosAtuais } = await sb
     .from('citizen_addresses').select('id, neighborhood, street_type, street, number, complement')
     .eq('citizen_id', citizenId).eq('is_current', true).is('deleted_at', null).order('created_at', { ascending: false });
   if (erroEnderecosAtuais) throw new Error(erroEnderecosAtuais.message);
-  const atual = enderecosAtuais?.[0];
-  const same =
-    atual &&
-    (atual.neighborhood ?? '') === (nova.neighborhood ?? '') &&
-    (atual.street_type ?? '') === (nova.street_type ?? '') &&
-    (atual.street ?? '') === (nova.street ?? '') &&
-    (atual.number ?? '') === (nova.number ?? '') &&
-    (atual.complement ?? '') === (nova.complement ?? '');
-  if (!same && (nova.neighborhood || nova.street || nova.number)) {
+  const atual = enderecosAtuais?.[0] ?? null;
+  const alteracaoEndereco = getCitizenAddressChange(atual, nova);
+
+  if (alteracaoEndereco === 'save') {
     const { data: organization, error: organizationError } = await sb
       .from('organizations')
       .select('city, state')
@@ -307,6 +297,12 @@ async function salvarCidadaoEpidEndereco(
         .in('id', idsAnteriores).neq('id', novoEndereco.id);
       if (archiveError) throw new Error(archiveError.message);
     }
+  } else if (alteracaoEndereco === 'clear' && existingId && (enderecosAtuais ?? []).length > 0) {
+    // Limpa o endereço apenas na edição explícita do cidadão. O formulário de atendimento
+    // também reutiliza esta rotina, mas campos vazios nele não devem apagar o endereço atual.
+    const idsAtuais = enderecosAtuais.map((endereco) => endereco.id as string);
+    const { error: archiveError } = await sb.from('citizen_addresses').update({ is_current: false }).in('id', idsAtuais);
+    if (archiveError) throw new Error(archiveError.message);
   }
   return citizenId;
 }
