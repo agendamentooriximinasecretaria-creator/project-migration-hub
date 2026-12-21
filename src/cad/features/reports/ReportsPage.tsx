@@ -20,7 +20,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ListaSkel
 import { PageHeader } from '@/cad/components/PageHeader';
 import { useCases, useDashboard, useOrganization, useReferenceYears } from '@/cad/features/hooks';
 import * as api from '@/cad/features/api';
-import { CASE_TYPES, RESULTS, RESULT_LABEL, VISIT_STATUSES } from '@/cad/lib/constants';
+import { CASE_TYPES, RESULTS, RESULT_LABEL, VISIT_STATUSES, VISIT_STATUS_CHART_COLOR } from '@/cad/lib/constants';
 import { exportarCsv, exportarExcel, exportarPdf } from '@/cad/lib/export';
 import { formatarCpf, formatarData, formatarMesAno, formatarTelefone } from '@/cad/lib/utils';
 import type { CaseType } from '@/cad/lib/types';
@@ -68,10 +68,10 @@ export function ReportsPage() {
     Atualizações: m.updates,
   }));
 
-  const statusDados = (metricas?.visit_status ?? []).filter((s) => s.total > 0).map((s, i) => ({
+  const statusDados = (metricas?.visit_status ?? []).filter((s) => s.total > 0).map((s) => ({
     name: VISIT_STATUSES.find((v) => v.value === s.status)?.label ?? s.status,
     value: s.total,
-    color: ['#10b981', '#0ea5e9', '#f59e0b', '#8b5cf6', '#ef4444', '#64748b'][i % 6],
+    color: VISIT_STATUS_CHART_COLOR[s.status],
   }));
 
   const linhas = (casos?.items ?? []).map((c) => ({
