@@ -64,10 +64,17 @@ export const SITUATION_LABEL: Record<Situation, string> = {
 };
 
 export const SITUATION_TONE: Record<Situation, string> = {
-  urgente: 'bg-rose-50 text-rose-800 ring-rose-200',
-  prioridade: 'bg-orange-50 text-orange-800 ring-orange-200',
-  normal: 'bg-slate-100 text-slate-700 ring-slate-200',
-  reagendado: 'bg-sky-50 text-sky-800 ring-sky-200',
+  urgente: 'bg-rose-50 text-rose-800 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-200 dark:ring-rose-900',
+  prioridade: 'bg-orange-50 text-orange-800 ring-orange-200 dark:bg-orange-950/40 dark:text-orange-200 dark:ring-orange-900',
+  normal: 'bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-200 dark:ring-slate-700',
+  reagendado: 'bg-sky-50 text-sky-800 ring-sky-200 dark:bg-sky-950/40 dark:text-sky-200 dark:ring-sky-900',
+};
+
+export const SITUATION_INDICATOR_TONE: Record<Situation, string> = {
+  urgente: 'bg-rose-500 dark:bg-rose-400',
+  prioridade: 'bg-orange-500 dark:bg-orange-400',
+  normal: 'bg-slate-500 dark:bg-slate-400',
+  reagendado: 'bg-sky-500 dark:bg-sky-400',
 };
 
 export const VISIT_STATUSES: { value: VisitStatus; label: string }[] = [
@@ -89,13 +96,36 @@ export const VISIT_STATUS_LABEL: Record<VisitStatus, string> = {
 };
 
 export const VISIT_STATUS_TONE: Record<VisitStatus, string> = {
-  agendado: 'bg-sky-50 text-sky-800 ring-sky-200',
-  pendente: 'bg-amber-50 text-amber-800 ring-amber-200',
-  realizado: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
-  reagendado: 'bg-violet-50 text-violet-800 ring-violet-200',
-  nao_realizado: 'bg-rose-50 text-rose-800 ring-rose-200',
-  cancelado: 'bg-slate-100 text-slate-700 ring-slate-200',
+  agendado: 'bg-sky-50 text-sky-800 ring-sky-200 dark:bg-sky-950/40 dark:text-sky-200 dark:ring-sky-900',
+  pendente: 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900',
+  realizado: 'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:ring-emerald-900',
+  reagendado: 'bg-violet-50 text-violet-800 ring-violet-200 dark:bg-violet-950/40 dark:text-violet-200 dark:ring-violet-900',
+  nao_realizado: 'bg-rose-50 text-rose-800 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-200 dark:ring-rose-900',
+  cancelado: 'bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-200 dark:ring-slate-700',
 };
+
+export const VISIT_STATUS_INDICATOR_TONE: Record<VisitStatus, string> = {
+  agendado: 'bg-sky-500 dark:bg-sky-400',
+  pendente: 'bg-amber-500 dark:bg-amber-400',
+  realizado: 'bg-emerald-500 dark:bg-emerald-400',
+  reagendado: 'bg-violet-500 dark:bg-violet-400',
+  nao_realizado: 'bg-rose-500 dark:bg-rose-400',
+  cancelado: 'bg-slate-500 dark:bg-slate-400',
+};
+
+type StatusSelectPresentation = { tone?: string; indicatorClassName?: string };
+
+export function getVisitStatusSelectPresentation(value: string): StatusSelectPresentation {
+  const tone = VISIT_STATUS_TONE[value as VisitStatus];
+  const indicatorClassName = VISIT_STATUS_INDICATOR_TONE[value as VisitStatus];
+  return tone && indicatorClassName ? { tone, indicatorClassName } : {};
+}
+
+export function getSituationSelectPresentation(value: string): StatusSelectPresentation {
+  const tone = SITUATION_TONE[value as Situation];
+  const indicatorClassName = SITUATION_INDICATOR_TONE[value as Situation];
+  return tone && indicatorClassName ? { tone, indicatorClassName } : {};
+}
 
 export const APPOINTMENT_STATUS_LABEL: Record<AppointmentStatus, string> = {
   agendado: 'Agendado',
