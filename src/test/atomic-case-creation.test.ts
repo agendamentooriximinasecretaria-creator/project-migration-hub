@@ -17,6 +17,7 @@ import { casoPendente, definirContextoOffline, executarOffline, lerFila, sincron
 import { idempotencyKeyFromOperationId } from '@/cad/lib/idempotency';
 
 const CASE_ID = '8c4f04c0-6bb3-47c4-9c19-68a28a2b0041';
+const APPOINTMENT_ID = '41c3c7f4-63f5-4ef0-9717-cb53d52a0042';
 const CITIZEN_ID = 'ac41a37f-5030-407e-9166-8191116d0034';
 const ORG_ID = '320ca0f9-4c88-49b7-9a69-450f58a0d702';
 const CASE: CaseFormValues = {
@@ -36,7 +37,7 @@ const CASE_RECORD = {
 };
 
 function queryBuilder(table: string) {
-  const response = table === 'service_cases' ? { data: CASE_RECORD, error: null } : { data: [], error: null };
+  const response = table === 'service_cases' ? { data: CASE_RECORD, error: null } : table === 'appointments' ? { data: { id: APPOINTMENT_ID, organization_id: ORG_ID, case_id: CASE_ID, scheduled_date: CASE.appointment_date, scheduled_time: CASE.appointment_time, assigned_to: null, status: 'agendado', notes: null, created_by: null, created_at: '2026-12-21T10:00:00Z', updated_at: '2026-12-21T10:00:00Z' }, error: null } : { data: [], error: null };
   const builder: Record<string, unknown> = {};
   for (const method of ['select', 'update', 'insert', 'eq', 'in', 'neq', 'order']) builder[method] = vi.fn(() => builder);
   builder.single = vi.fn(async () => response);
@@ -54,6 +55,7 @@ beforeEach(() => {
   rpcMock.mockImplementation(async (name: string) => {
     if (name === 'fn_current_org') return { data: ORG_ID, error: null };
     if (name === 'fn_create_service_case_bundle') return { data: CASE_ID, error: null };
+    if (name === 'fn_create_appointment_bundle') return { data: APPOINTMENT_ID, error: null };
     return { data: null, error: { message: `RPC inesperado: ${name}` } };
   });
   localStorage.clear();
@@ -77,6 +79,24 @@ describe('criação transacional de atendimento', () => {
       p_appointment_time: CASE.appointment_time, p_visit_status: 'agendado',
     }));
     expect(fromMock).not.toHaveBeenCalledWith('appointments');
+    expect(fromMock).not.toHaveBeenCalledWith('visits');
+  });
+
+  it('usa o bundle atômico para criar agendamento e visita', async () => {
+    const appointment = await api.createAppointment({
+      case_id: CASE_ID,
+      scheduled_date: CASE.appointment_date,
+      scheduled_time: CASE.appointment_time,
+    }, APPOINTMENT_ID);
+
+    expect(appointment.id).toBe(APPOINTMENT_ID);
+    expect(rpcMock).toHaveBeenCalledWith('fn_create_appointment_bundle', expect.objectContaining({
+      p_request_id: APPOINTMENT_ID,
+      p_case_id: CASE_ID,
+      p_scheduled_date: CASE.appointment_date,
+      p_scheduled_time: CASE.appointment_time,
+    }));
+    expect(fromMock).toHaveBeenCalledWith('appointments');
     expect(fromMock).not.toHaveBeenCalledWith('visits');
   });
 

@@ -363,7 +363,7 @@ export function cidadaoPendente(values: CitizenFormValues, idBase?: string): Cit
   };
 }
 
-export function agendamentoPendente(dados: { case_id: string; scheduled_date: string; scheduled_time?: string | undefined; assigned_to?: string | undefined; notes?: string  | undefined}, idBase?: string): Appointment {
+export function agendamentoPendente(dados: { case_id: string; scheduled_date: string; scheduled_time?: string | undefined; assigned_to?: string | undefined; notes?: string | undefined }, idBase?: string): Appointment {
   return {
     id: `pendente-${idBase ?? uid()}`,
     organization_id: 'offline',
