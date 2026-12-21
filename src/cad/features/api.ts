@@ -34,6 +34,8 @@ import { novoIdempotencyKey } from '@/cad/lib/idempotency';
 import { cadFormDraftClient, type CadFormDraftType } from '@/cad/lib/form-drafts';
 import { getCitizenAddressChange, normalizeCitizenAddress, shouldArchiveCitizenAddress } from '@/cad/lib/citizen-address';
 import { uppercaseCitizenText } from '@/cad/lib/citizen-text';
+import { addCadUnicoMonths } from '@/cad/lib/cadunico-validity';
+import { distributeCadUnicoValidity, type CadUnicoStatusFilter } from '@/cad/features/goals/goals-utils';
 
 const JOIN_CASE =
   '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, cadunico_last_updated_at, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
@@ -432,10 +434,18 @@ export async function restoreCase(id: string): Promise<void> {
 
 /* ------------------------------------------------------------- cidadãos ---- */
 
-export async function listCitizens(search = '', page = 1, pageSize = 20, dueSoon60 = false, includeDeleted = false): Promise<Paginated<Citizen>> {
+export async function listCitizens(
+  search = '',
+  page = 1,
+  pageSize = 20,
+  dueSoon60 = false,
+  includeDeleted = false,
+  cadunicoStatus?: CadUnicoStatusFilter,
+): Promise<Paginated<Citizen>> {
   if (modoDemo) return demo.demoListCitizens(search, page, pageSize);
+  const organizationId = await orgId();
   const sb = exigirSupabase();
-  let consulta = sb.from('citizens').select('*', { count: 'exact' });
+  let consulta = sb.from('citizens').select('*', { count: 'exact' }).eq('organization_id', organizationId);
   if (includeDeleted) {
     const { data: allowed, error: permissionError } = await sb.rpc('fn_can_manage');
     if (permissionError || allowed !== true) throw new Error('Somente administradores e coordenadores podem acessar a lixeira de cidadãos.');
@@ -443,11 +453,26 @@ export async function listCitizens(search = '', page = 1, pageSize = 20, dueSoon
   } else {
     consulta = consulta.is('deleted_at', null);
   }
+  if (cadunicoStatus) {
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const limite18Meses = addCadUnicoMonths(today, -18).toISOString().slice(0, 10);
+    const limite24Meses = addCadUnicoMonths(today, -24).toISOString().slice(0, 10);
+    consulta = consulta.eq('active', true).not('cadunico_last_updated_at', 'is', null);
+    consulta = cadunicoStatus === 'expired'
+      ? consulta.lte('cadunico_last_updated_at', limite24Meses)
+      : consulta.gt('cadunico_last_updated_at', limite24Meses).lte('cadunico_last_updated_at', limite18Meses);
+  }
   if (search.trim()) {
     const termo = search.replace(/[%,()*]/g, ' ').trim();
     const digitos = somenteDigitos(termo);
-    const ors = [`full_name.ilike.%${termo}%`, `cpf.ilike.%${termo}%`, `nis.ilike.%${termo}%`, `mobile.ilike.%${termo}%`];
-    if (digitos.length >= 3) ors.push(`cpf.ilike.%${digitos}%`);
+    const ors = [
+      'full_name.ilike.%' + termo + '%',
+      'cpf.ilike.%' + termo + '%',
+      'nis.ilike.%' + termo + '%',
+      'mobile.ilike.%' + termo + '%',
+    ];
+    if (digitos.length >= 3) ors.push('cpf.ilike.%' + digitos + '%');
     consulta = consulta.or(ors.join(','));
   }
   if (dueSoon60) {
@@ -559,13 +584,17 @@ export async function updateCitizen(id: string, values: CitizenFormValues): Prom
 
 export async function listTeam(): Promise<TeamMember[]> {
   if (modoDemo) return demo.demoListTeam();
+  const organizationId = await orgId();
   const sb = exigirSupabase();
-  const { data, error } = await sb.from('team_members').select('*').order('full_name');
+  const { data, error } = await sb.from('team_members').select('*').eq('organization_id', organizationId).order('full_name');
   if (error) throw new Error(error.message);
   const members = (data ?? []) as TeamMember[];
   const profileIds = Array.from(new Set(members.flatMap((member) => member.profile_id ? [member.profile_id] : [])));
   if (!profileIds.length) return members;
-  const { data: profiles, error: profilesError } = await sb.from('profiles').select('id, monthly_visit_goal').in('id', profileIds);
+  const { data: profiles, error: profilesError } = await sb.from('profiles')
+    .select('id, monthly_visit_goal')
+    .eq('organization_id', organizationId)
+    .in('id', profileIds);
   if (profilesError) throw new Error(profilesError.message);
   const goals = new Map((profiles ?? []).map((profile) => [profile.id, profile.monthly_visit_goal]));
   return members.map((member) => ({ ...member, monthly_visit_goal: member.profile_id ? goals.get(member.profile_id) ?? 60 : null }));
@@ -573,7 +602,11 @@ export async function listTeam(): Promise<TeamMember[]> {
 
 export async function updateMonthlyVisitGoal(profileId: string, goal: number): Promise<void> {
   if (!Number.isInteger(goal) || goal < 0 || goal > 10000) throw new Error('A meta deve estar entre 0 e 10.000 visitas.');
-  const { error } = await exigirSupabase().from('profiles').update({ monthly_visit_goal: goal }).eq('id', profileId);
+  const organizationId = await orgId();
+  const { error } = await exigirSupabase().from('profiles')
+    .update({ monthly_visit_goal: goal })
+    .eq('id', profileId)
+    .eq('organization_id', organizationId);
   if (error) throw new Error(error.message);
 }
 
@@ -1071,6 +1104,22 @@ export async function getOrganization(): Promise<Organization> {
   const { data, error } = await sb.from('organizations').select('id, name, acronym, city, state, slug, status, is_template, logo_url, prefeitura_cnpj, social_assistance_fund_name, cadunico_total_families, cadunico_manager_name, social_assistance_secretary_name, created_at').eq('id', organizationId).single();
   if (error) throw new Error(error.message);
   return data as Organization;
+}
+
+export async function getCadUnicoValidityCounts() {
+  if (modoDemo) {
+    const demoCitizens = demo.demoListCitizens('', 1, 10000).items.filter((citizen) => citizen.active && !citizen.deleted_at);
+    return distributeCadUnicoValidity(demoCitizens.map((citizen) => citizen.cadunico_last_updated_at));
+  }
+  const organizationId = await orgId();
+  const sb = exigirSupabase();
+  const citizens = await carregarTodasAsPaginas((inicio, fim) => sb.from('citizens')
+    .select('cadunico_last_updated_at')
+    .eq('organization_id', organizationId)
+    .eq('active', true)
+    .is('deleted_at', null)
+    .range(inicio, fim));
+  return distributeCadUnicoValidity(citizens.map((citizen) => citizen.cadunico_last_updated_at));
 }
 
 /** Atualiza somente o brasão da organização vinculada ao perfil autenticado. */
