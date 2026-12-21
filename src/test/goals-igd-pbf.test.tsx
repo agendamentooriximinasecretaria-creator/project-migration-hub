@@ -62,7 +62,7 @@ describe('Central IGD-PBF e metas', () => {
       </ModuleAccessGate>,
     );
 
-    expect(screen.getByText('Módulo não contratado')).toBeInTheDocument();
-    expect(screen.queryByText('Conteúdo reservado')).not.toBeInTheDocument();
+    expect(screen.getByText('Módulo não contratado')).toBeTruthy();
+    expect(screen.queryByText('Conteúdo reservado')).toBeNull();
   });
 });
