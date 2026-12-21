@@ -4,15 +4,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   canWrite: true,
+  canManage: true,
   citizenIdFromRoute: 'citizen-existing-1',
   navigate: vi.fn(),
   createCitizen: vi.fn(),
   updateCitizen: vi.fn(),
+  deleteCitizen: vi.fn(),
+  restoreCitizen: vi.fn(),
   saveDependent: vi.fn(),
   deleteDependent: vi.fn(),
   citizensQuery: null as any,
   citizen360Query: null as any,
   citizenCurrentAddressQuery: null as any,
+  citizensHook: vi.fn(),
 }));
 
 vi.mock('@/lib/cad-navigation', () => ({
@@ -28,11 +32,13 @@ vi.mock('@/cad/features/auth/AuthProvider', () => ({
 }));
 
 vi.mock('@/cad/features/hooks', () => ({
-  useCitizens: () => mocks.citizensQuery,
+  useCitizens: (...args: any[]) => { mocks.citizensHook(...args); return mocks.citizensQuery; },
   useCreateCitizen: () => ({ mutateAsync: mocks.createCitizen, isPending: false }),
   useCitizen360: () => mocks.citizen360Query,
   useCitizenCurrentAddress: () => mocks.citizenCurrentAddressQuery,
   useUpdateCitizen: () => ({ mutateAsync: mocks.updateCitizen, isPending: false }),
+  useDeleteCitizen: () => ({ mutate: mocks.deleteCitizen, isPending: false }),
+  useRestoreCitizen: () => ({ mutate: mocks.restoreCitizen, isPending: false }),
   useSaveCitizenDependent: () => ({ mutateAsync: mocks.saveDependent, isPending: false }),
   useDeleteCitizenDependent: () => ({ mutate: mocks.deleteDependent, isPending: false }),
 }));
@@ -61,9 +67,10 @@ vi.mock('@/cad/components/ui', () => ({
   Input: (props: { value?: string; onChange?: (event: ChangeEvent<HTMLInputElement>) => void; [key: string]: any }) => <input {...props} />,
   Label: ({ children, ...props }: { children?: ReactNode; [key: string]: any }) => <label {...props}>{children}</label>,
   ListaSkeleton: () => <p>Carregando…</p>,
-  Modal: ({ open, title, children }: { open: boolean; title: string; children?: ReactNode }) => (
-    open ? <div role="dialog" aria-label={title}>{children}</div> : null
+  Modal: ({ open, title, children, footer }: { open: boolean; title: string; children?: ReactNode; footer?: ReactNode }) => (
+    open ? <div role="dialog" aria-label={title}>{children}{footer}</div> : null
   ),
+  Textarea: (props: { value?: string; onChange?: (event: ChangeEvent<HTMLTextAreaElement>) => void; [key: string]: any }) => <textarea {...props} />,
   Paginacao: () => null,
   Tabs: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   TabsContent: ({ children, value }: { children?: ReactNode; value: string }) => <section data-tab={value}>{children}</section>,
@@ -190,10 +197,14 @@ function configureQueries() {
 describe('Fluxo de usabilidade da Ficha 360°', () => {
   beforeEach(() => {
     mocks.canWrite = true;
+    mocks.canManage = true;
+    mocks.citizensHook.mockClear();
     mocks.citizenIdFromRoute = citizen.id;
     mocks.navigate.mockReset();
     mocks.createCitizen.mockReset().mockResolvedValue({ id: 'citizen-created-123' });
     mocks.updateCitizen.mockReset().mockResolvedValue(citizen);
+    mocks.deleteCitizen.mockReset().mockImplementation((_input: unknown, callbacks?: { onSuccess?: () => void }) => callbacks?.onSuccess?.());
+    mocks.restoreCitizen.mockReset().mockImplementation((_id: string) => undefined);
     mocks.saveDependent.mockReset().mockResolvedValue(undefined);
     mocks.deleteDependent.mockReset();
     configureQueries();
@@ -258,6 +269,46 @@ describe('Fluxo de usabilidade da Ficha 360°', () => {
       });
       expect(screen.queryByRole('dialog', { name: 'Editar cidadão' })).not.toBeInTheDocument();
     });
+  });
+
+  it('envia um cidadão à lixeira somente após informar o motivo', () => {
+    render(<CitizensPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir' }));
+    expect(screen.getByRole('dialog', { name: 'Enviar cidadão para a lixeira' })).toBeInTheDocument();
+
+    const confirm = screen.getByRole('button', { name: 'Confirmar exclusão' });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Motivo da exclusão'), { target: { value: 'Cadastro duplicado' } });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+
+    expect(mocks.deleteCitizen).toHaveBeenCalledWith(
+      { id: citizen.id, reason: 'Cadastro duplicado' },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Enviar cidadão para a lixeira' })).not.toBeInTheDocument();
+  });
+
+  it('exibe a lixeira e permite restaurar registros para usuários que podem gerenciar', () => {
+    mocks.citizensQuery.data.items = [{
+      ...citizen,
+      deleted_at: '2026-12-20T10:00:00.000Z',
+      deleted_reason: 'Cadastro duplicado',
+    }];
+    render(<CitizensPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lixeira' }));
+    expect(mocks.citizensHook).toHaveBeenLastCalledWith('', 1, 20, false, true);
+    expect(screen.getByText(/Cadastro duplicado/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Restaurar' }));
+    expect(mocks.restoreCitizen).toHaveBeenCalledWith(citizen.id);
+  });
+
+  it('não apresenta lixeira nem ação de exclusão para quem não pode gerenciar', () => {
+    mocks.canManage = false;
+    render(<CitizensPage />);
+    expect(screen.queryByRole('button', { name: 'Lixeira' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Excluir' })).not.toBeInTheDocument();
   });
 
   it('oculta a edição direta da listagem quando o usuário não tem permissão de escrita', () => {

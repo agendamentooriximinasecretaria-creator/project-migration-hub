@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@/lib/cad-navigation';
-import { Edit3, Plus, Search, UsersRound } from 'lucide-react';
+import { Edit3, Plus, RotateCcw, Search, Trash2, UsersRound } from 'lucide-react';
 import {
   Button,
   Card,
   CardContent,
   EmptyState,
   Input,
+  Textarea,
   ListaSkeleton,
   Modal,
   Paginacao,
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
-import { useCitizenCurrentAddress, useCitizens, useCreateCitizen, useUpdateCitizen } from '@/cad/features/hooks';
+import { useCitizenCurrentAddress, useCitizens, useCreateCitizen, useDeleteCitizen, useRestoreCitizen, useUpdateCitizen } from '@/cad/features/hooks';
 import { formatarCpf, formatarData, formatarTelefone, idade, iniciais } from '@/cad/lib/utils';
 import { Badge } from '@/cad/components/ui';
 import { cadUnicoValidityStatus, cadUnicoDueWithinDays } from '@/cad/lib/cadunico-validity';
@@ -21,7 +22,7 @@ import { CitizenForm } from './CitizenForm';
 import type { Citizen } from '@/cad/lib/types';
 
 export function CitizensPage() {
-  const { canWrite } = useAuth();
+  const { canWrite, canManage } = useAuth();
   const navegar = useNavigate();
   const createdCitizenIdRef = useRef<string | null>(null);
   const [busca, setBusca] = useState('');
@@ -29,15 +30,20 @@ export function CitizensPage() {
   const [pagina, setPagina] = useState(1);
   const [novoAberto, setNovoAberto] = useState(false);
   const [cidadaoParaEditar, setCidadaoParaEditar] = useState<Citizen | null>(null);
+  const [cidadaoParaExcluir, setCidadaoParaExcluir] = useState<Citizen | null>(null);
+  const [motivoExclusao, setMotivoExclusao] = useState('');
+  const [lixeira, setLixeira] = useState(false);
   const [vencendoEm60Dias, setVencendoEm60Dias] = useState(false);
   const criar = useCreateCitizen();
   const atualizar = useUpdateCitizen();
+  const excluir = useDeleteCitizen();
+  const restaurar = useRestoreCitizen();
   const {
     data: enderecoAtualEdicao,
     isLoading: carregandoEnderecoEdicao,
     isError: erroEnderecoEdicao,
   } = useCitizenCurrentAddress(cidadaoParaEditar?.id);
-  const { data, isLoading, isError, error } = useCitizens(buscaAplicada, pagina, 20, vencendoEm60Dias);
+  const { data, isLoading, isError, error } = useCitizens(buscaAplicada, pagina, 20, vencendoEm60Dias, lixeira);
   const totalPaginas = Math.max(1, Math.ceil((data?.total ?? 0) / 20));
 
   useEffect(() => {
@@ -62,6 +68,17 @@ export function CitizensPage() {
         }
       />
 
+      {canManage ? (
+        <div className="mb-3 flex flex-wrap gap-2" aria-label="Filtro de cidadãos">
+          <Button variant={!lixeira ? 'secondary' : 'outline'} onClick={() => { setLixeira(false); setPagina(1); }}>
+            Cidadãos ativos
+          </Button>
+          <Button variant={lixeira ? 'secondary' : 'outline'} onClick={() => { setLixeira(true); setVencendoEm60Dias(false); setPagina(1); }}>
+            <Trash2 className="h-4 w-4" /> Lixeira
+          </Button>
+        </div>
+      ) : null}
+
       <Card className="mb-4">
         <CardContent className="space-y-3 p-4">
           <div className="relative">
@@ -74,10 +91,14 @@ export function CitizensPage() {
               aria-label="Buscar cidadão"
             />
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={vencendoEm60Dias} onChange={(event) => { setVencendoEm60Dias(event.target.checked); setPagina(1); }} />
-            Exibir famílias com cadastro vencendo em 60 dias
-          </label>
+          {!lixeira ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={vencendoEm60Dias} onChange={(event) => { setVencendoEm60Dias(event.target.checked); setPagina(1); }} />
+              Exibir famílias com cadastro vencendo em 60 dias
+            </label>
+          ) : (
+            <p className="text-xs text-muted-foreground">Registros excluídos logicamente. O histórico permanece preservado até a restauração.</p>
+          )}
         </CardContent>
       </Card>
 
@@ -90,7 +111,7 @@ export function CitizensPage() {
           <EmptyState
             icone={<UsersRound className="h-5 w-5" />}
             titulo="Nenhum cidadão encontrado"
-            descricao="Os cidadãos são criados automaticamente ao registrar atendimentos com CPF, ou manualmente pelo botão Novo cidadão."
+            descricao={lixeira ? 'Nenhum cidadão na lixeira.' : 'Os cidadãos são criados automaticamente ao registrar atendimentos com CPF, ou manualmente pelo botão Novo cidadão.'}
           />
         ) : (
           <>
@@ -127,14 +148,27 @@ export function CitizensPage() {
                       </td>
                       <td className="table-cell">{formatarTelefone(c.mobile)}</td>
                       <td className="table-cell text-right">
-                        <Button variant="link" size="sm" asChild>
-                          <Link to={`/cidadaos/${c.id}`}>Ficha 360°</Link>
-                        </Button>
-                        {canWrite ? (
-                          <Button variant="ghost" size="sm" onClick={() => setCidadaoParaEditar(c)}>
-                            <Edit3 className="mr-1 h-3.5 w-3.5" /> Editar
+                        {lixeira ? (
+                          <Button variant="outline" size="sm" disabled={restaurar.isPending} onClick={() => restaurar.mutate(c.id)}>
+                            <RotateCcw className="mr-1 h-3.5 w-3.5" /> Restaurar
                           </Button>
-                        ) : null}
+                        ) : (
+                          <>
+                            <Button variant="link" size="sm" asChild>
+                              <Link to={`/cidadaos/${c.id}`}>Ficha 360°</Link>
+                            </Button>
+                            {canWrite ? (
+                              <Button variant="ghost" size="sm" onClick={() => setCidadaoParaEditar(c)}>
+                                <Edit3 className="mr-1 h-3.5 w-3.5" /> Editar
+                              </Button>
+                            ) : null}
+                            {canManage ? (
+                              <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { setCidadaoParaExcluir(c); setMotivoExclusao(''); }}>
+                                <Trash2 className="mr-1 h-3.5 w-3.5" /> Excluir
+                              </Button>
+                            ) : null}
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -145,23 +179,34 @@ export function CitizensPage() {
               {(data?.items ?? []).map((c) => (
                 <li key={c.id}>
                   <div className="flex items-center gap-2 p-4">
-                    <Link to={`/cidadaos/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
-                        {iniciais(c.full_name)}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-semibold">{c.full_name}</span>
-                        <span className="mt-1 block text-[11px] text-muted-foreground">{c.cadunico_last_updated_at ? (cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'updated' ? 'Atualizado' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'Alerta de revisão' : 'Cadastro vencido') : 'Sem data confirmada'}{cadUnicoDueWithinDays(c.cadunico_last_updated_at) ? ' · Vence em até 60 dias' : ''}</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {formatarCpf(c.cpf)} {c.nis ? `· NIS ${c.nis}` : ''}
+                    {lixeira ? (
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold">{c.full_name}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Excluído em {formatarData(c.deleted_at ?? null)}</p>
+                        {c.deleted_reason ? <p className="mt-1 text-xs text-muted-foreground">Motivo: {c.deleted_reason}</p> : null}
+                      </div>
+                    ) : (
+                      <Link to={`/cidadaos/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
+                          {iniciais(c.full_name)}
                         </span>
-                      </span>
-                    </Link>
-                    {canWrite ? (
-                      <Button variant="ghost" size="sm" onClick={() => setCidadaoParaEditar(c)}>
-                        <Edit3 className="mr-1 h-3.5 w-3.5" /> Editar
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">{c.full_name}</span>
+                          <span className="mt-1 block text-[11px] text-muted-foreground">{c.cadunico_last_updated_at ? (cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'updated' ? 'Atualizado' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'Alerta de revisão' : 'Cadastro vencido') : 'Sem data confirmada'}{cadUnicoDueWithinDays(c.cadunico_last_updated_at) ? ' · Vence em até 60 dias' : ''}</span>
+                          <span className="block text-xs text-muted-foreground">{formatarCpf(c.cpf)} {c.nis ? `· NIS ${c.nis}` : ''}</span>
+                        </span>
+                      </Link>
+                    )}
+                    {lixeira ? (
+                      <Button variant="outline" size="sm" disabled={restaurar.isPending} onClick={() => restaurar.mutate(c.id)}>
+                        <RotateCcw className="mr-1 h-3.5 w-3.5" /> Restaurar
                       </Button>
-                    ) : null}
+                    ) : (
+                      <>
+                        {canWrite ? <Button variant="ghost" size="sm" onClick={() => setCidadaoParaEditar(c)}><Edit3 className="mr-1 h-3.5 w-3.5" /> Editar</Button> : null}
+                        {canManage ? <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { setCidadaoParaExcluir(c); setMotivoExclusao(''); }}><Trash2 className="mr-1 h-3.5 w-3.5" /> Excluir</Button> : null}
+                      </>
+                    )}
                   </div>
                 </li>
               ))}
@@ -219,6 +264,42 @@ export function CitizensPage() {
             />
           )
         ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(cidadaoParaExcluir)}
+        onOpenChange={(open) => { if (!open) { setCidadaoParaExcluir(null); setMotivoExclusao(''); } }}
+        title="Enviar cidadão para a lixeira"
+        description={cidadaoParaExcluir ? `${cidadaoParaExcluir.full_name} · Os atendimentos e o histórico serão preservados.` : undefined}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setCidadaoParaExcluir(null)}>Cancelar</Button>
+            <Button
+              variant="destructive"
+              disabled={!motivoExclusao.trim() || excluir.isPending}
+              carregando={excluir.isPending}
+              onClick={() => {
+                if (!cidadaoParaExcluir || !motivoExclusao.trim()) return;
+                excluir.mutate(
+                  { id: cidadaoParaExcluir.id, reason: motivoExclusao.trim() },
+                  { onSuccess: () => { setCidadaoParaExcluir(null); setMotivoExclusao(''); } },
+                );
+              }}
+            >
+              Confirmar exclusão
+            </Button>
+          </>
+        }
+      >
+        <label className="field-label" htmlFor="motivo-exclusao-cidadao">Motivo da exclusão</label>
+        <Textarea
+          id="motivo-exclusao-cidadao"
+          value={motivoExclusao}
+          onChange={(event) => setMotivoExclusao(event.target.value)}
+          rows={3}
+          maxLength={1000}
+          placeholder="Informe por que este cadastro está sendo excluído…"
+        />
       </Modal>
     </>
   );
