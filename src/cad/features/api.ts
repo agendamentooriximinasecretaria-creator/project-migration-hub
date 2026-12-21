@@ -30,6 +30,7 @@ import type {
   AppRole,
 } from '@/cad/lib/types';
 import { somenteDigitos } from '@/cad/lib/utils';
+import { novoIdempotencyKey } from '@/cad/lib/idempotency';
 
 const JOIN_CASE =
   '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, cadunico_last_updated_at, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
@@ -304,7 +305,7 @@ async function salvarCidadaoEpidEndereco(
   return citizenId;
 }
 
-export async function createCase(values: CaseFormValues): Promise<ServiceCase> {
+export async function createCase(values: CaseFormValues, requestId = novoIdempotencyKey()): Promise<ServiceCase> {
   if (modoDemo) return demo.demoCreateCase(values);
   const sb = exigirSupabase();
   const org = await orgId();
@@ -315,67 +316,29 @@ export async function createCase(values: CaseFormValues): Promise<ServiceCase> {
     const { data } = await sb.from('reference_years').select('id').eq('organization_id', org).eq('year', Number(ano)).maybeSingle();
     anoRefId = (data?.id as string) ?? null;
   }
-  const { data, error } = await sb
-    .from('service_cases')
-    .insert({
-      organization_id: org,
-      protocol: '',
-      case_type: values.case_type,
-      citizen_id: citizenId,
-      reference_year_id: anoRefId,
-      appointment_date: values.appointment_date || null,
-      appointment_time: values.appointment_time || null,
-      situation: values.situation || null,
-      visit_status: values.visit_status,
-      observation: values.observation?.trim() || null,
-      result: values.result || null,
-      result_detail: values.result_detail?.trim() || null,
-      assigned_to: values.assigned_to || null,
-      reception_id: values.reception_id || null,
-      origin: 'app',
-    })
-    .select(JOIN_CASE)
-    .single();
+
+  // Caso, agenda, visita e resultado ficam na mesma transação do banco.
+  const { data: caseId, error } = await sb.rpc('fn_create_service_case_bundle', {
+    p_request_id: requestId,
+    p_case_type: values.case_type,
+    p_citizen_id: citizenId,
+    p_reference_year_id: anoRefId,
+    p_appointment_date: values.appointment_date || null,
+    p_appointment_time: values.appointment_time || null,
+    p_situation: values.situation || null,
+    p_visit_status: values.visit_status,
+    p_observation: values.observation?.trim() || null,
+    p_result: values.result || null,
+    p_result_detail: values.result_detail?.trim() || null,
+    p_assigned_to: values.assigned_to || null,
+    p_reception_id: values.reception_id || null,
+    p_origin: 'app',
+  });
   if (error) throw new Error(error.message);
-  const caso = data as unknown as ServiceCase;
-
-  const { data: appt, error: erroAppt } = await sb
-    .from('appointments')
-    .insert({
-      organization_id: org,
-      case_id: caso.id,
-      scheduled_date: caso.appointment_date,
-      scheduled_time: caso.appointment_time,
-      assigned_to: caso.assigned_to,
-      status: caso.visit_status === 'realizado' ? 'realizado' : 'agendado',
-    })
-    .select('id')
-    .single();
-  if (erroAppt) throw new Error(erroAppt.message);
-
-  const { data: visit, error: erroVisita } = await sb
-    .from('visits')
-    .insert({
-      organization_id: org,
-      case_id: caso.id,
-      appointment_id: appt.id,
-      interviewer_id: caso.assigned_to,
-      scheduled_date: caso.appointment_date,
-      scheduled_time: caso.appointment_time,
-      status: caso.visit_status === 'agendado' ? 'agendado' : caso.visit_status,
-    })
-    .select('id')
-    .single();
-  if (erroVisita) throw new Error(erroVisita.message);
-
-  if (caso.result) {
-    await sb.from('visit_results').insert({
-      visit_id: visit.id,
-      result: caso.result,
-      notes: caso.result_detail,
-    });
+  if (typeof caseId !== 'string' || !caseId) {
+    throw new Error('O banco não retornou o identificador do atendimento criado.');
   }
-  return getCase(caso.id);
+  return getCase(caseId);
 }
 
 export async function updateCase(id: string, values: CaseFormValues): Promise<ServiceCase> {
@@ -662,39 +625,29 @@ export async function assignCase(id: string, memberId: string | null): Promise<v
   await sb.from('visits').update({ interviewer_id: memberId, updated_at: new Date().toISOString() }).eq('case_id', id).neq('status', 'realizado');
 }
 
-export async function createAppointment(dados: { case_id: string; scheduled_date: string; scheduled_time?: string | undefined; assigned_to?: string | undefined; notes?: string  | undefined}): Promise<Appointment> {
+export async function createAppointment(
+  dados: { case_id: string; scheduled_date: string; scheduled_time?: string | undefined; assigned_to?: string | undefined; notes?: string | undefined },
+  requestId = novoIdempotencyKey(),
+): Promise<Appointment> {
   if (modoDemo) return demo.demoCreateAppointment(dados);
   const sb = exigirSupabase();
-  const org = await orgId();
-  const { data, error } = await sb
-    .from('appointments')
-    .insert({
-      organization_id: org,
-      case_id: dados.case_id,
-      scheduled_date: dados.scheduled_date,
-      scheduled_time: dados.scheduled_time || null,
-      assigned_to: dados.assigned_to || null,
-      notes: dados.notes || null,
-      status: 'agendado',
-    })
-    .select('*')
-    .single();
-  if (error) throw new Error(error.message);
-  await sb.from('visits').insert({
-    organization_id: org,
-    case_id: dados.case_id,
-    appointment_id: data.id,
-    interviewer_id: dados.assigned_to || null,
-    scheduled_date: dados.scheduled_date,
-    scheduled_time: dados.scheduled_time || null,
-    status: 'agendado',
+
+  // O RPC grava agendamento, visita e atualização do atendimento em conjunto.
+  const { data: appointmentId, error: bundleError } = await sb.rpc('fn_create_appointment_bundle', {
+    p_request_id: requestId,
+    p_case_id: dados.case_id,
+    p_scheduled_date: dados.scheduled_date,
+    p_scheduled_time: dados.scheduled_time || null,
+    p_assigned_to: dados.assigned_to || null,
+    p_notes: dados.notes || null,
   });
-  await sb.from('service_cases').update({
-    appointment_date: dados.scheduled_date,
-    appointment_time: dados.scheduled_time || null,
-    assigned_to: dados.assigned_to || null,
-    visit_status: 'agendado',
-  }).eq('id', dados.case_id);
+  if (bundleError) throw new Error(bundleError.message);
+  if (typeof appointmentId !== 'string' || !appointmentId) {
+    throw new Error('O banco não retornou o identificador do agendamento criado.');
+  }
+
+  const { data, error } = await sb.from('appointments').select('*').eq('id', appointmentId).single();
+  if (error) throw new Error(error.message);
   return data as Appointment;
 }
 
