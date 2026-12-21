@@ -47,7 +47,6 @@ import {
 } from '@/cad/lib/utils';
 import type { Visit } from '@/cad/lib/types';
 import {
-  buildRoutingStops,
   formatRoutingAddress,
   googleMapsSearchUrl,
   groupVisitsByNeighborhood,
@@ -335,10 +334,14 @@ export function RoutingPage() {
     .filter((cluster) => cluster.visits.length > 0),
   [visitasComBairro, statusRoteiro]);
 
-  const paradas = useMemo(
-    () => buildRoutingStops(clusters.flatMap((cluster) => cluster.visits)),
-    [clusters],
-  );
+  const paradas = useMemo(() => {
+    let stopNumber = 0;
+    return clusters.flatMap((cluster) => cluster.visits.map((visit) => ({
+      visit,
+      neighborhood: cluster.neighborhood,
+      stopNumber: ++stopNumber,
+    })));
+  }, [clusters]);
 
   const entrevistadorLabel = entrevistador === 'todos'
     ? 'Todas as rotas'
