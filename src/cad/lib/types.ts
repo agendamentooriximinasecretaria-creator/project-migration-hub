@@ -62,6 +62,9 @@ export interface Organization {
   due_day?: number | null;
   max_users?: number;
   contract_notes?: string | null;
+  module_igd_pbf?: boolean;
+  module_field_gps?: boolean;
+  module_cecad_import?: boolean;
   id: string;
   name: string;
   acronym: string | null;

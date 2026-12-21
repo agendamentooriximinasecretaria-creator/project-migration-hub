@@ -14,7 +14,7 @@ export function AuthGate({ children, manage = false, write = false, master = fal
   (perfil.role === 'super_admin' && perfil.organization_id !== null)
   || (
     perfil.role !== 'super_admin'
-    && (!perfil.organization_id || !perfil.organization || perfil.organization.status === 'suspended')
+    && (!perfil.organization_id || !perfil.organization || !['active','suspended'].includes(perfil.organization.status ?? ''))
   )
  )) {
   return <main className="flex min-h-dvh items-center justify-center px-4"><Card className="max-w-md p-6"><h1 className="font-bold">Organização indisponível</h1><p className="mt-2 text-sm text-muted-foreground">Seu perfil não está vinculado a uma organização ativa. Solicite a regularização ao suporte da plataforma.</p><div className="mt-4 flex gap-2"><Button onClick={() => void recarregarPerfil()}>Verificar novamente</Button><Button variant="outline" onClick={() => void sair()}>Sair</Button></div></Card></main>;
