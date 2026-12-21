@@ -978,7 +978,7 @@ export function MasterPage() {
                   <Input
                     id="org-cnpj"
                     value={form.prefeitura_cnpj}
-                    onChange={(event) => atualizar('prefeitura_cnpj', event.target.value.replace(/\D/g, '').slice(0, 14))}
+                    onChange={(event) => setForm((current) => ({ ...current, prefeitura_cnpj: event.target.value.replace(/\D/g, '').slice(0, 14) }))}
                     inputMode="numeric"
                     maxLength={14}
                     placeholder="Somente números"
