@@ -16,6 +16,7 @@ import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, 
 import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus, listCadOrganizationPlans, getCadMasterPixSettings, updateCadMasterPixSettings } from '@/lib/cad-organizations.functions';
 import { MasterPlansPanel } from './MasterPlansPanel';
 import { MasterCommercialSimulator } from './MasterCommercialSimulator';
+import { useMasterOrganizationDraft, type OrganizationForm } from './MasterOrganizationDraftProvider';
 
 type OrganizationEditForm = {
   id: string; name: string; acronym: string; city: string; state: string;
@@ -36,34 +37,8 @@ type ExemptionConfirmation = {
   max_users: number;
 };
 
-type OrganizationForm = {
-  name: string;
-  acronym: string;
-  city: string;
-  state: string;
-  organization_type: OrganizationType;
-  plan_id: string | null;
-  plan_name: string;
-  monthly_fee: number;
-  billing_cycle: BillingCycle;
-  due_day: number;
-  max_users: number;
-  contract_notes: string;
-  admin_full_name: string;
-  admin_email: string;
-  admin_password: string;
-  seed_default_neighborhoods: boolean;
-};
-
 type MasterPixForm=Pick<CadMasterPixSettings,'recipient_name'|'recipient_document'|'pix_key'|'bank_name'|'bank_branch'|'bank_account'|'billing_contact'>;
 const PIX_FORM_INICIAL:MasterPixForm={recipient_name:'',recipient_document:'',pix_key:'',bank_name:'',bank_branch:'',bank_account:'',billing_contact:''};
-const FORM_INICIAL: OrganizationForm = {
-  name: '', acronym: '', city: '', state: '', organization_type: 'public',
-  plan_id: null, plan_name: 'Personalizado', monthly_fee: 0, billing_cycle: 'monthly',
-  due_day: 10, max_users: 10, contract_notes: '',
-  admin_full_name: '', admin_email: '', admin_password: '', seed_default_neighborhoods: true,
-};
-
 const CICLOS_COBRANCA = [
   { value: 'monthly', label: 'Mensal' },
   { value: 'annual', label: 'Anual' },
@@ -143,8 +118,14 @@ export function MasterPage() {
   const criarAdmin = useServerFn(createCadOrganizationAdmin);
   const atualizarSituacao = useServerFn(updateCadOrganizationStatus);
   const atualizarOrganizacao = useServerFn(updateCadOrganization);
-  const [form, setForm] = useState<OrganizationForm>(FORM_INICIAL);
-  const [passoCadastro, setPassoCadastro] = useState<1 | 2 | 3>(1);
+  const {
+    form,
+    setForm,
+    passoCadastro,
+    setPassoCadastro,
+    hasDraft,
+    resetOrganizationDraft,
+  } = useMasterOrganizationDraft();
   const [notice, setNotice] = useState('');
   const [confirmacao, setConfirmacao] = useState<{ id: string; name: string; nextStatus: 'active' | 'suspended' } | null>(null);
   const [confirmacaoIsencao, setConfirmacaoIsencao] = useState<ExemptionConfirmation | null>(null);
@@ -177,8 +158,7 @@ export function MasterPage() {
     }),
     onSuccess: async (result) => {
       setNotice(`Organização "${result.organization.name}" criada e primeiro administrador liberado.`);
-      setForm(FORM_INICIAL);
-      setPassoCadastro(1);
+      resetOrganizationDraft();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] }),
         queryClient.invalidateQueries({ queryKey: ['master', 'metrics'] }),
@@ -959,6 +939,7 @@ export function MasterPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><Plus className="h-4 w-4" /> Nova organização</CardTitle>
             <p className="text-sm text-muted-foreground">Cadastre uma organização pública ou privada e seu primeiro administrador.</p>
+            {hasDraft ? <p role="status" className="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-200">Rascunho preservado. Você pode navegar pelo sistema e voltar sem perder os dados preenchidos.</p> : null}
           </CardHeader>
           <CardContent>
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (passoCadastro < 3) { setPassoCadastro((step) => (step === 1 ? 2 : 3)); return; } setNotice(''); createMutation.mutate(form); }}>
