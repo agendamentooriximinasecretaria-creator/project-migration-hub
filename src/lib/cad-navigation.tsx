@@ -8,7 +8,7 @@ export function destination(value: string) {
   if (match && match[2] !== 'novo') return { to: `/${match[1]}/$id${match[3] ?? ''}`, params: { id: match[2]! }, search };
   return { to: pathname, search };
 }
-interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'target' | 'download' | 'ref'> { to: string; children?: ReactNode; }
+interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'target' | 'download' | 'ref'> { to: string; target?: AnchorHTMLAttributes<HTMLAnchorElement>['target']; children?: ReactNode; }
 export function Link({ to, ...props }: LinkProps) { return <RouterLink {...destination(to)} {...props} />; }
 export function NavLink({ to, end, className, ...props }: Omit<LinkProps, 'className'> & { end?: boolean; className?: string | ((state: { isActive: boolean }) => string) }) {
   const pathname = useRouterState({ select: s => s.location.pathname });
