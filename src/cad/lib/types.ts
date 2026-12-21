@@ -253,7 +253,7 @@ export interface Visit {
   created_at: string;
   updated_at: string;
   case_item?: Pick<ServiceCase, 'id' | 'protocol' | 'case_type' | 'citizen_id' | 'result' | 'visit_status'> & {
-    citizen?: Pick<Citizen, 'id' | 'full_name' | 'cpf' | 'nis' | 'phone' | 'mobile' | 'birth_date'> | null;
+    citizen?: (Pick<Citizen, 'id' | 'full_name' | 'cpf' | 'phone' | 'mobile' | 'birth_date'> & { nis?: string | null }) | null;
     address?: Pick<CitizenAddress, 'neighborhood' | 'street' | 'number' | 'street_type' | 'complement' | 'city' | 'state'> | null;
   } | null;
   member?: Pick<TeamMember, 'id' | 'full_name'> | null;
