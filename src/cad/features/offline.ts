@@ -421,7 +421,14 @@ export async function executarOffline<T>(
       if (!falhaDeRede(erro)) throw erro;
     }
   }
-  await enfileirar(tipo, payload, draftToClear);
+  try {
+    await enfileirar(tipo, payload, draftToClear);
+  } catch (error) {
+    toast.error(error instanceof Error
+      ? error.message
+      : 'Não foi possível salvar a operação offline com segurança. Nenhuma alteração foi registrada.');
+    throw error;
+  }
   return fallback();
 }
 
