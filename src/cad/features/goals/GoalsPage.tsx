@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from '@/lib/cad-navigation';
 import {
   AlertTriangle,
@@ -91,7 +91,7 @@ function CardIndicador({
   valor: string;
   descricao: string;
   tom: 'green' | 'amber' | 'red' | 'slate' | 'blue';
-  icone: React.ReactNode;
+  icone: ReactNode;
 }) {
   const tons = {
     green: 'border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/20 dark:text-emerald-300',
@@ -212,7 +212,7 @@ export function GoalsPage() {
       { Seção: 'Identificação', Indicador: 'Secretário(a) Municipal de Assistência Social', Resultado: organizacao?.social_assistance_secretary_name ?? 'Não informado' },
       { Seção: 'Base cadastral', Indicador: 'Famílias de referência', Resultado: familiasReferencia ?? 'Não informado' },
       { Seção: 'Base cadastral', Indicador: 'Base ativa considerada', Resultado: validade?.total ?? 0 },
-      { Seção: 'Diagnóstico', Indicador: 'Atualizadas (< 18 meses)', Resultado: totalAtualizadas, TAC local: tacAtual === null ? 'Não calculável — informe o total de famílias' : percentual(tacAtual) },
+      { Seção: 'Diagnóstico', Indicador: 'Atualizadas (< 18 meses)', Resultado: totalAtualizadas, 'TAC local': tacAtual === null ? 'Não calculável — informe o total de famílias' : percentual(tacAtual) },
       { Seção: 'Diagnóstico', Indicador: 'Em revisão (18 a 24 meses)', Resultado: totalEmRevisao },
       { Seção: 'Diagnóstico', Indicador: 'Vencidas (24 meses ou mais)', Resultado: totalVencidas },
       { Seção: 'Diagnóstico', Indicador: 'Sem data confirmada', Resultado: totalSemData },
@@ -226,7 +226,7 @@ export function GoalsPage() {
         Concluídas: item.total,
         Sucesso: item.success,
         Dificuldades: item.difficulties,
-        Meta mensal: item.meta,
+        'Meta mensal': item.meta,
         Progresso: item.progressPercent + '%',
         Efetividade: item.effectivenessPercent + '%',
       })),
@@ -295,7 +295,7 @@ export function GoalsPage() {
             <h2 id="igd-diagnostic-heading" className="text-base font-bold">Diagnóstico da base cadastral</h2>
             <p className="text-xs text-muted-foreground">Classificação por tempo desde a última atualização, conforme a regra local de 18 e 24 meses.</p>
           </div>
-          <Badge variant="outline">Base ativa: {validade?.total?.toLocaleString('pt-BR') ?? '—'} registros</Badge>
+          <Badge className="bg-muted text-foreground ring-border">Base ativa: {validade?.total?.toLocaleString('pt-BR') ?? '—'} registros</Badge>
         </div>
 
         {carregandoValidade ? <ListaSkeleton linhas={2} /> : (
