@@ -186,7 +186,7 @@ BEGIN
   FOREACH v_neighborhood IN ARRAY v_neighborhoods LOOP
    IF NOT EXISTS(SELECT 1 FROM public.lookup_options l WHERE l.organization_id=v_org AND l.category='neighborhood' AND lower(btrim(l.label))=lower(v_neighborhood)) THEN
     INSERT INTO public.lookup_options(organization_id,category,label,value,sort_order,active,color)
-    VALUES(v_org,'neighborhood',v_neighborhood,upper(regexp_replace(public.unaccent(v_neighborhood),'[^A-Za-z0-9]+','_','g')),v_order,true,NULL);
+    VALUES(v_org,'neighborhood',v_neighborhood,upper(regexp_replace(extensions.unaccent(v_neighborhood),'[^A-Za-z0-9]+','_','g')),v_order,true,NULL);
     v_order:=v_order+1;
    END IF;
   END LOOP;

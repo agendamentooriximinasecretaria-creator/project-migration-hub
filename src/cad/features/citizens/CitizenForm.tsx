@@ -21,6 +21,7 @@ import type { DraftCleanup } from '@/cad/features/offline';
 import { useNeighborhoods } from '@/cad/features/hooks';
 import type { Citizen, CitizenAddress, CitizenFormValues } from '@/cad/lib/types';
 import { modoDemo } from '@/cad/lib/supabase';
+import { uppercaseCitizenText } from '@/cad/lib/citizen-text';
 
 export function CitizenForm({
   citizen,
@@ -98,18 +99,18 @@ export function CitizenForm({
   useEffect(() => {
     if (!citizen) return;
     reset({
-      full_name: citizen.full_name ?? '',
+      full_name: uppercaseCitizenText(citizen.full_name),
       cpf: citizen.cpf ? mascaraCpf(citizen.cpf) : '',
       nis: citizen.nis ?? '',
       birth_date: citizen.birth_date ?? '',
-      phone: citizen.phone ?? '',
-      mobile: citizen.mobile ? mascaraTelefone(citizen.mobile) : '',
-      notes: citizen.notes ?? '',
-      street_type: address?.street_type ?? '',
-      street: address?.street ?? '',
-      number: address?.number ?? '',
-      complement: address?.complement ?? '',
-      neighborhood: address?.neighborhood ?? '',
+      phone: uppercaseCitizenText(citizen.phone),
+      mobile: uppercaseCitizenText(citizen.mobile ? mascaraTelefone(citizen.mobile) : ''),
+      notes: uppercaseCitizenText(citizen.notes),
+      street_type: uppercaseCitizenText(address?.street_type),
+      street: uppercaseCitizenText(address?.street),
+      number: uppercaseCitizenText(address?.number),
+      complement: uppercaseCitizenText(address?.complement),
+      neighborhood: uppercaseCitizenText(address?.neighborhood),
       social_benefits: citizen.social_benefits ?? [],
       cadunico_last_updated_at: citizen.cadunico_last_updated_at ?? '',
     });
@@ -117,18 +118,18 @@ export function CitizenForm({
 
   async function enviar(input: CitizenFormInput) {
     const values: CitizenFormValues = {
-      full_name: input.full_name,
+      full_name: uppercaseCitizenText(input.full_name).trim(),
       cpf: input.cpf || '',
       nis: input.nis || '',
       birth_date: input.birth_date || '',
-      phone: input.phone || '',
-      mobile: input.mobile || '',
-      notes: input.notes || '',
-      street_type: input.street_type || '',
-      street: input.street || '',
-      number: input.number || '',
-      complement: input.complement || '',
-      neighborhood: input.neighborhood || '',
+      phone: uppercaseCitizenText(input.phone),
+      mobile: uppercaseCitizenText(input.mobile),
+      notes: uppercaseCitizenText(input.notes),
+      street_type: uppercaseCitizenText(input.street_type),
+      street: uppercaseCitizenText(input.street),
+      number: uppercaseCitizenText(input.number),
+      complement: uppercaseCitizenText(input.complement),
+      neighborhood: uppercaseCitizenText(input.neighborhood),
       social_benefits: input.social_benefits ?? [],
       cadunico_last_updated_at: input.cadunico_last_updated_at || '',
     };
@@ -175,7 +176,12 @@ export function CitizenForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="cid_nome">Nome completo *</Label>
-          <Input id="cid_nome" {...register('full_name')} />
+          <Input
+            id="cid_nome"
+            className="uppercase"
+            {...register('full_name')}
+            onChange={(event) => setValue('full_name', uppercaseCitizenText(event.target.value), { shouldDirty: true, shouldValidate: true })}
+          />
           {errors.full_name ? <p className="text-xs text-rose-600">{errors.full_name.message}</p> : null}
         </div>
         <div className="space-y-1.5">
@@ -204,12 +210,12 @@ export function CitizenForm({
             inputMode="tel"
             placeholder="(99) 99999-9999"
             {...register('mobile')}
-            onChange={(e) => setValue('mobile', mascaraTelefone(e.target.value))}
+            onChange={(e) => setValue('mobile', uppercaseCitizenText(mascaraTelefone(e.target.value)), { shouldDirty: true })}
           />
         </div>
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="cid_phone">Telefone de recado / Parente / Vizinho</Label>
-          <Input id="cid_phone" inputMode="tel" placeholder="(99) 99999-9999" {...register('phone')} onChange={(e) => setValue('phone', mascaraTelefone(e.target.value))} />
+          <Input id="cid_phone" inputMode="tel" placeholder="(99) 99999-9999" {...register('phone')} onChange={(e) => setValue('phone', uppercaseCitizenText(mascaraTelefone(e.target.value)), { shouldDirty: true })} />
           <p className="text-xs text-muted-foreground">Importante para localização caso o celular principal esteja desligado.</p>
         </div>
         <div className="space-y-1.5">
@@ -219,7 +225,7 @@ export function CitizenForm({
             list="lista-bairros"
             {...register('neighborhood')}
             onChange={(e) => {
-              setValue('neighborhood', e.target.value.toLocaleUpperCase('pt-BR'), { shouldDirty: true });
+              setValue('neighborhood', uppercaseCitizenText(e.target.value), { shouldDirty: true });
               setBairroNovoConfirmado(null);
             }}
           />
@@ -254,7 +260,7 @@ export function CitizenForm({
             render={({ field }) => (
               <Select
                 value={field.value ?? ''}
-                onValueChange={field.onChange}
+                onValueChange={(value) => field.onChange(uppercaseCitizenText(value))}
                 options={STREET_TYPES.map((s) => ({ value: s, label: s }))}
                 placeholder="Selecione…"
               />
@@ -263,15 +269,15 @@ export function CitizenForm({
         </div>
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="cid_rua">Endereço</Label>
-          <Input id="cid_rua" {...register('street')} onChange={(e) => setValue('street', e.target.value.toUpperCase())} />
+          <Input id="cid_rua" className="uppercase" {...register('street')} onChange={(e) => setValue('street', uppercaseCitizenText(e.target.value), { shouldDirty: true })} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="cid_num">Número</Label>
-          <Input id="cid_num" {...register('number')} />
+          <Input id="cid_num" className="uppercase" {...register('number')} onChange={(e) => setValue('number', uppercaseCitizenText(e.target.value), { shouldDirty: true })} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="cid_comp">Complemento / Ponto de referência</Label>
-          <Input id="cid_comp" {...register('complement')} placeholder="Ex.: Casa amarela ao lado da igreja, Ramal do km 5, S/N" />
+          <Input id="cid_comp" className="uppercase" {...register('complement')} onChange={(e) => setValue('complement', uppercaseCitizenText(e.target.value), { shouldDirty: true })} placeholder="Ex.: CASA AMARELA AO LADO DA IGREJA, RAMAL DO KM 5, S/N" />
         </div>
         <div className="space-y-1.5 sm:col-span-2">
           <Label>Benefícios sociais acessados</Label>
@@ -294,7 +300,7 @@ export function CitizenForm({
         </div>
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="cid_obs">Observações</Label>
-          <Textarea id="cid_obs" {...register('notes')} />
+          <Textarea id="cid_obs" className="uppercase" {...register('notes')} onChange={(e) => setValue('notes', uppercaseCitizenText(e.target.value), { shouldDirty: true })} />
         </div>
       </div>
       <div className="flex justify-end gap-2">

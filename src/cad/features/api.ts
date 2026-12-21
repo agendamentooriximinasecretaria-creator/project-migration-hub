@@ -33,6 +33,7 @@ import { somenteDigitos } from '@/cad/lib/utils';
 import { novoIdempotencyKey } from '@/cad/lib/idempotency';
 import { cadFormDraftClient, type CadFormDraftType } from '@/cad/lib/form-drafts';
 import { getCitizenAddressChange, normalizeCitizenAddress, shouldArchiveCitizenAddress } from '@/cad/lib/citizen-address';
+import { uppercaseCitizenText } from '@/cad/lib/citizen-text';
 
 const JOIN_CASE =
   '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, cadunico_last_updated_at, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
@@ -232,13 +233,13 @@ async function salvarCidadaoEpidEndereco(
       .from('citizens')
       .insert({
         organization_id: org,
-        full_name: values.full_name.trim(),
+        full_name: uppercaseCitizenText(values.full_name.trim()),
         cpf: cpfFinal,
-        nis: 'nis' in values ? values.nis || null : null,
+        nis: 'nis' in values ? uppercaseCitizenText(values.nis || '') || null : null,
         birth_date: values.birth_date || null,
-        phone: values.phone || null,
-        mobile: values.mobile || null,
-        notes: 'notes' in values ? values.notes || null : null,
+        phone: uppercaseCitizenText(values.phone || '') || null,
+        mobile: uppercaseCitizenText(values.mobile || '') || null,
+        notes: 'notes' in values ? uppercaseCitizenText(values.notes || '') || null : null,
         social_benefits: 'social_benefits' in values ? values.social_benefits ?? [] : [],
         cadunico_last_updated_at: 'cadunico_last_updated_at' in values ? values.cadunico_last_updated_at || null : null,
       })
@@ -251,12 +252,12 @@ async function salvarCidadaoEpidEndereco(
       .from('citizens')
       .update({
         cpf: cpfFinal,
-        full_name: values.full_name.trim(),
-        nis: 'nis' in values ? values.nis || null : null,
+        full_name: uppercaseCitizenText(values.full_name.trim()),
+        nis: 'nis' in values ? uppercaseCitizenText(values.nis || '') || null : null,
         birth_date: values.birth_date || null,
-        phone: values.phone || null,
-        mobile: values.mobile || null,
-        ...('notes' in values ? { notes: values.notes || null } : {}),
+        phone: uppercaseCitizenText(values.phone || '') || null,
+        mobile: uppercaseCitizenText(values.mobile || '') || null,
+        ...('notes' in values ? { notes: uppercaseCitizenText(values.notes || '') || null } : {}),
         ...('social_benefits' in values ? { social_benefits: values.social_benefits ?? [] } : {}),
         ...('cadunico_last_updated_at' in values ? { cadunico_last_updated_at: values.cadunico_last_updated_at || null } : {}),
         updated_at: new Date().toISOString(),
