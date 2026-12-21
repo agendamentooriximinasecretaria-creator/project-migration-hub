@@ -1202,7 +1202,7 @@ export function demoListAppointments(filters: { date?: string | undefined; inter
               citizen_id: caso.citizen_id,
               result: caso.result,
               visit_status: caso.visit_status,
-              citizen: cidadao ? { id: cidadao.id, full_name: cidadao.full_name, cpf: cidadao.cpf, phone: cidadao.phone, mobile: cidadao.mobile, birth_date: cidadao.birth_date } : null,
+              citizen: cidadao ? { id: cidadao.id, full_name: cidadao.full_name, cpf: cidadao.cpf, nis: cidadao.nis, phone: cidadao.phone, mobile: cidadao.mobile, birth_date: cidadao.birth_date } : null,
               assigned_member: banco.teamMembers.find((m) => m.id === caso.assigned_to) ?? null,
               address: cidadao ? enderecoAtual(banco, cidadao.id) : null,
             }

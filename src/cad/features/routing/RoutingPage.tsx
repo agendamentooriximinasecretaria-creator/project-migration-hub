@@ -484,7 +484,7 @@ export function RoutingPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge>{cluster.pendingCount} visita(s) pendente(s)</Badge>
-                    <Badge variant="outline">{cluster.visits.length} nesta visualização</Badge>
+                    <Badge>{cluster.visits.length} nesta visualização</Badge>
                   </div>
                 </div>
                 <div className="divide-y divide-border">
