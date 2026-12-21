@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -56,7 +56,7 @@ vi.mock('@/cad/components/ui', () => ({
   CardHeader: ({ children, ...props }: { children?: ReactNode; [key: string]: any }) => <div {...props}>{children}</div>,
   CardTitle: ({ children, ...props }: { children?: ReactNode; [key: string]: any }) => <h2 {...props}>{children}</h2>,
   EmptyState: ({ titulo }: { titulo?: string }) => <p>{titulo}</p>,
-  Input: (props: { value?: string; onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void; [key: string]: any }) => <input {...props} />,
+  Input: (props: { value?: string; onChange?: (event: ChangeEvent<HTMLInputElement>) => void; [key: string]: any }) => <input {...props} />,
   Label: ({ children, ...props }: { children?: ReactNode; [key: string]: any }) => <label {...props}>{children}</label>,
   ListaSkeleton: () => <p>Carregando…</p>,
   Modal: ({ open, title, children }: { open: boolean; title: string; children?: ReactNode }) => (
