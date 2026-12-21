@@ -42,7 +42,13 @@ import {
   useUpdateVisit,
   useVisits,
 } from '@/cad/features/hooks';
-import { RESULTS, RESULT_LABEL, VISIT_STATUS_LABEL, VISIT_STATUSES } from '@/cad/lib/constants';
+import {
+  getVisitStatusSelectPresentation,
+  RESULTS,
+  RESULT_LABEL,
+  VISIT_STATUS_LABEL,
+  VISIT_STATUSES,
+} from '@/cad/lib/constants';
 import { exportarComprovanteVisitaPdf, exportarOrdemVisitaPdf, exportarRoteiroVisitasExcel, exportarRoteiroVisitasPdf } from '@/cad/lib/export';
 import { SignaturePad } from '@/cad/components/SignaturePad';
 import { cn, formatarCpf, formatarData, formatarDataHora, formatarTelefone, idade, hojeISO } from '@/cad/lib/utils';
@@ -371,7 +377,7 @@ export function VisitsPage() {
             aria-label="Filtrar por status"
             value={status}
             onValueChange={(v) => setStatus(v as VisitStatus | 'todos')}
-            options={[{ value: 'todos', label: 'Todos os status' }, ...VISIT_STATUSES.map((s) => ({ value: s.value, label: s.label }))]}
+            options={[{ value: 'todos', label: 'Todos os status' }, ...VISIT_STATUSES.map((s) => ({ value: s.value, label: s.label, ...getVisitStatusSelectPresentation(s.value) }))]}
           />
           <Select
             aria-label="Filtrar por entrevistador"

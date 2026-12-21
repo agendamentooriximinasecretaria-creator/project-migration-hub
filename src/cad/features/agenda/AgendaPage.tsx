@@ -31,7 +31,7 @@ import {
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
 import { AbrirMapaLink, AvisarAgendamentoLink } from '@/cad/components/QuickActions';
-import { TempoEsperaBadge } from '@/cad/components/StatusBadges';
+import { AppointmentStatusBadge, TempoEsperaBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import {
   useAppointments,
@@ -45,7 +45,7 @@ import {
   useTeam,
   useUpdateAppointment,
 } from '@/cad/features/hooks';
-import { APPOINTMENT_STATUS_LABEL, CASE_TYPES, CASE_TYPE_LABEL, STREET_TYPES } from '@/cad/lib/constants';
+import { CASE_TYPES, CASE_TYPE_LABEL, STREET_TYPES } from '@/cad/lib/constants';
 import { cn, formatarCpf, formatarData, formatarTelefone, hojeISO } from '@/cad/lib/utils';
 import type { Appointment, CaseType, Citizen, ServiceCase } from '@/cad/lib/types';
 
@@ -459,16 +459,7 @@ export function AgendaPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                         <AvisarAgendamentoLink nome={a.case_item?.citizen?.full_name} celular={a.case_item?.citizen?.mobile} data={a.scheduled_date} horario={a.scheduled_time} status={a.status} />
-                        <Badge
-                          className={cn(
-                            a.status === 'realizado' && 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-                            a.status === 'cancelado' && 'bg-rose-50 text-rose-700 ring-rose-200',
-                            a.status === 'reagendado' && 'bg-violet-50 text-violet-700 ring-violet-200',
-                            a.status === 'reagendado' && Boolean(a.scheduled_date && a.scheduled_date < hojeISO()) && 'border-destructive bg-destructive/10 text-destructive',
-                          )}
-                        >
-                          {APPOINTMENT_STATUS_LABEL[a.status]}
-                        </Badge>
+                        <AppointmentStatusBadge status={a.status} />
                         {a.status === 'reagendado' && Boolean(a.scheduled_date && a.scheduled_date < hojeISO()) ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
                         {canWrite ? (
                           a.status !== 'realizado' && a.status !== 'cancelado' ? (

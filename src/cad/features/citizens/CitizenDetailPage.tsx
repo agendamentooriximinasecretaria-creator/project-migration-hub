@@ -26,7 +26,8 @@ import { useCitizen360, useUpdateCitizen, useSaveCitizenDependent, useDeleteCiti
 import { CASE_EVENT_LABEL, CASE_TYPE_LABEL, RESULT_LABEL } from '@/cad/lib/constants';
 import { exportarPdf } from '@/cad/lib/export';
 import { formatarCpf, formatarData, formatarDataHora, formatarTelefone, idade, iniciais, valorOuTraco } from '@/cad/lib/utils';
-import { cadUnicoValidityStatus, cadUnicoDueDate, cadUnicoDueWithinDays } from '@/cad/lib/cadunico-validity';
+import { cadUnicoDueDate, cadUnicoDueWithinDays } from '@/cad/lib/cadunico-validity';
+import { CadUnicoValidityBadge } from '@/cad/components/CadUnicoValidityBadge';
 import type { CitizenDependent } from '@/cad/lib/types';
 import { CitizenForm } from './CitizenForm';
 
@@ -63,7 +64,6 @@ export function CitizenDetailPage() {
   const dependents: CitizenDependent[] = 'dependents' in data ? data.dependents : [];
   const enderecoAtual = addresses.find((a) => a.is_current) ?? addresses[0] ?? null;
   const enderecosAnteriores = addresses.filter((a) => a.id !== enderecoAtual?.id);
-  const validadeCad = cadUnicoValidityStatus(citizen.cadunico_last_updated_at);
   const dependentesOrdenados = [...dependents].sort((a, b) => a.full_name.localeCompare(b.full_name, 'pt-BR'));
   const abrirNovoDependente = () => {
     setDependenteId(null);
@@ -285,7 +285,7 @@ export function CitizenDetailPage() {
               <div className="sm:col-span-2 rounded-xl border border-border p-3">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Situação de atualização do CadÚnico</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <Badge className={validadeCad === 'expired' ? 'border-red-300 bg-red-50 text-red-800' : validadeCad === 'review' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800'}>{validadeCad === 'updated' ? 'Atualizado' : validadeCad === 'review' ? 'Alerta de revisão' : validadeCad === 'expired' ? 'Vencido (24 meses ou mais)' : 'Sem data confirmada'}</Badge>
+                  <CadUnicoValidityBadge lastUpdatedAt={citizen.cadunico_last_updated_at} />
                   {cadUnicoDueWithinDays(citizen.cadunico_last_updated_at) ? <Badge>Vence em até 60 dias</Badge> : null}
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">Última data informada: {citizen.cadunico_last_updated_at ? formatarData(citizen.cadunico_last_updated_at) : 'não informada'} · Vencimento estimado: {cadUnicoDueDate(citizen.cadunico_last_updated_at) ? formatarData(cadUnicoDueDate(citizen.cadunico_last_updated_at)) : 'indisponível'}.</p>

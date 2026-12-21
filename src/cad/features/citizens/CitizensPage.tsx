@@ -16,7 +16,8 @@ import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useCitizens, useCreateCitizen } from '@/cad/features/hooks';
 import { formatarCpf, formatarData, formatarTelefone, idade, iniciais } from '@/cad/lib/utils';
 import { Badge } from '@/cad/components/ui';
-import { cadUnicoValidityStatus, cadUnicoDueWithinDays } from '@/cad/lib/cadunico-validity';
+import { cadUnicoDueWithinDays } from '@/cad/lib/cadunico-validity';
+import { CadUnicoValidityBadge } from '@/cad/components/CadUnicoValidityBadge';
 import { CitizenForm } from './CitizenForm';
 
 export function CitizensPage() {
@@ -105,7 +106,7 @@ export function CitizensPage() {
                             {iniciais(c.full_name)}
                           </span>
                           <span className="font-semibold">{c.full_name}</span>
-                          {c.cadunico_last_updated_at ? <Badge className={`ml-2 ${cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'expired' ? 'border-red-300 bg-red-50 text-red-800' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800'}`}>{cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'updated' ? 'Atualizado' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'Alerta de revisão' : 'Vencido'}</Badge> : <Badge className="ml-2 border border-border text-muted-foreground">Sem data confirmada</Badge>}
+                          <span className="ml-2 inline-flex"><CadUnicoValidityBadge lastUpdatedAt={c.cadunico_last_updated_at} /></span>
                           {cadUnicoDueWithinDays(c.cadunico_last_updated_at) ? <Badge className="ml-1">Vence em até 60 dias</Badge> : null}
                         </div>
                       </td>
@@ -135,7 +136,7 @@ export function CitizensPage() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{c.full_name}</span>
-                      <span className="mt-1 block text-[11px] text-muted-foreground">{c.cadunico_last_updated_at ? (cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'updated' ? 'Atualizado' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'Alerta de revisão' : 'Cadastro vencido') : 'Sem data confirmada'}{cadUnicoDueWithinDays(c.cadunico_last_updated_at) ? ' · Vence em até 60 dias' : ''}</span>
+                      <span className="mt-1 flex flex-wrap items-center gap-1.5"><CadUnicoValidityBadge lastUpdatedAt={c.cadunico_last_updated_at} />{cadUnicoDueWithinDays(c.cadunico_last_updated_at) ? <Badge>Vence em até 60 dias</Badge> : null}</span>
                       <span className="block text-xs text-muted-foreground">
                         {formatarCpf(c.cpf)} {c.nis ? `· NIS ${c.nis}` : ''}
                       </span>

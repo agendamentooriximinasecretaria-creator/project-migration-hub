@@ -26,7 +26,7 @@ import { BarraProgresso, Card, CardContent, CardHeader, CardTitle, EmptyState, L
 import { PageHeader } from '@/cad/components/PageHeader';
 import { useCases, useDashboard, useOrganization, usePending, useReferenceYears, useTeam } from '@/cad/features/hooks';
 import { formatarMesAno } from '@/cad/lib/utils';
-import { CASE_TYPES, RESULT_LABEL, SITUATION_LABEL, SITUATIONS, VISIT_STATUS_LABEL } from '@/cad/lib/constants';
+import { CASE_TYPES, RESULT_LABEL, SITUATION_LABEL, SITUATIONS, VISIT_STATUS_LABEL, getSituationSelectPresentation } from '@/cad/lib/constants';
 import type { CaseType, DashboardFilters, Situation } from '@/cad/lib/types';
 
 const MESES = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: String(i + 1).padStart(2, '0') }));
@@ -132,7 +132,10 @@ export function DashboardPage() {
             aria-label="Filtrar por situação"
             value={String(filtros.situation ?? 'todos')}
             onValueChange={(v) => atualizar({ situation: v as Situation | 'todos' })}
-            options={[{ value: 'todos', label: 'Todas as situações' }, ...SITUATIONS.map((s) => ({ value: s.value, label: s.label }))]}
+            options={[
+              { value: 'todos', label: 'Todas as situações' },
+              ...SITUATIONS.map((s) => ({ ...getSituationSelectPresentation(s.value), value: s.value, label: s.label })),
+            ]}
           />
           <Select
             aria-label="Filtrar por tipo de atendimento"

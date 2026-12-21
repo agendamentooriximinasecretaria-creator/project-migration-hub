@@ -42,6 +42,8 @@ import { caseFormSchema, type CaseFormInput } from '@/cad/lib/schemas';
 import {
   CASE_TYPES,
   CASE_TYPE_LABEL,
+  getSituationSelectPresentation,
+  getVisitStatusSelectPresentation,
   RESULTS,
   SITUATIONS,
   STREET_TYPES,
@@ -225,10 +227,16 @@ export function CaseFormPage() {
   const baseSituacao = lookupSituacao?.length
     ? lookupSituacao.map((l) => ({ value: l.value, label: l.label }))
     : SITUATIONS.map((s) => ({ value: s.value, label: s.label }));
-  const opSituacao = situacaoAtual ? opcoesIguais(situacaoAtual, baseSituacao) : baseSituacao;
-  const opStatus = lookupStatus?.length
+  const opSituacao = (situacaoAtual ? opcoesIguais(situacaoAtual, baseSituacao) : baseSituacao).map((option) => ({
+    ...option,
+    ...getSituationSelectPresentation(option.value),
+  }));
+  const opStatus = (lookupStatus?.length
     ? lookupStatus.map((l) => ({ value: l.value, label: l.label }))
-    : VISIT_STATUSES.map((s) => ({ value: s.value, label: s.label }));
+    : VISIT_STATUSES.map((s) => ({ value: s.value, label: s.label }))).map((option) => ({
+      ...option,
+      ...getVisitStatusSelectPresentation(option.value),
+    }));
   const opResultado = lookupResultado?.length
     ? lookupResultado.map((l) => ({ value: l.value, label: l.label }))
     : RESULTS.map((r) => ({ value: r.value, label: r.label }));
