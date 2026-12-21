@@ -300,7 +300,7 @@ describe('Fluxo de usabilidade da Ficha 360°', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Lixeira' }));
     expect(mocks.citizensHook).toHaveBeenLastCalledWith('', 1, 20, false, true);
     expect(screen.getByText(/Cadastro duplicado/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Restaurar' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Restaurar' })[0]!);
     expect(mocks.restoreCitizen).toHaveBeenCalledWith(citizen.id);
   });
 
