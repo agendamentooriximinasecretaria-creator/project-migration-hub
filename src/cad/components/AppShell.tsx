@@ -36,6 +36,7 @@ import { alternarTema, obterTema, type Tema } from '@/cad/lib/theme';
 import { GlobalSearchBox } from './GlobalSearchBox';
 import { applyCadOfflineUpdate, CAD_PWA_UPDATE_EVENT } from '@/lib/cad-pwa';
 import { toast } from 'sonner';
+import { useMasterOrganizationDraft } from '@/cad/features/master/MasterOrganizationDraftProvider';
 import {
   Button,
   DropdownMenu,
@@ -65,6 +66,7 @@ const ITENS_GESTAO = [
 
 export function AppShell({ children }: { children?: React.ReactNode  | undefined}) {
   const { perfil, sair, canWrite, canManage, ehMaster } = useAuth();
+  const { hasDraft: cadastroOrganizacaoPendente } = useMasterOrganizationDraft();
   const [menuAberto, setMenuAberto] = useState(false);
   const [tema, setTema] = useState<Tema>(obterTema());
   const [atualizacaoDisponivel, setAtualizacaoDisponivel] = useState(false);
@@ -333,13 +335,19 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100" role="status" aria-live="polite">
             <div className="min-w-0 flex-1">
               <p className="font-semibold">Nova versão do CADvisita disponível</p>
-              <p className="text-xs text-sky-800 dark:text-sky-200">O sistema não será recarregado sozinho. Atualize quando terminar seus cadastros em andamento.</p>
+              {cadastroOrganizacaoPendente ? (
+                <p className="text-xs text-amber-800 dark:text-amber-200">Existe um cadastro de prefeitura não concluído. Finalize-o antes de atualizar para não perder os dados preenchidos.</p>
+              ) : (
+                <p className="text-xs text-sky-800 dark:text-sky-200">O sistema não será recarregado sozinho. Você decide quando aplicar a atualização.</p>
+              )}
             </div>
             <div className="flex shrink-0 gap-2">
               <Button size="sm" variant="outline" onClick={() => setAtualizacaoDisponivel(false)}>Atualizar depois</Button>
-              <Button size="sm" onClick={() => {
-                void applyCadOfflineUpdate().catch(() => toast.error('Não foi possível aplicar a atualização agora. Tente novamente mais tarde.'));
-              }}>Atualizar agora</Button>
+              {!cadastroOrganizacaoPendente ? (
+                <Button size="sm" onClick={() => {
+                  void applyCadOfflineUpdate().catch(() => toast.error('Não foi possível aplicar a atualização agora. Tente novamente mais tarde.'));
+                }}>Atualizar agora</Button>
+              ) : null}
             </div>
           </div>
         ) : null}
