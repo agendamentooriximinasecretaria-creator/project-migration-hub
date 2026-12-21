@@ -120,7 +120,7 @@ export function CitizenDetailPage() {
               <Download className="h-4 w-4" /> Exportar PDF
             </Button>
             {canWrite ? (
-              <Button onClick={() => setEditarAberto(true)}>
+              <Button size="default" className="shadow-sm ring-2 ring-brand-500/20" onClick={() => setEditarAberto(true)}>
                 <Edit3 className="h-4 w-4" /> Editar
               </Button>
             ) : null}
@@ -250,6 +250,19 @@ export function CitizenDetailPage() {
 
         <TabsContent value="dados">
           <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle>Dados cadastrais</CardTitle>
+                <p className="mt-1 text-xs text-muted-foreground">Informações pessoais e de identificação do cidadão.</p>
+              </div>
+              {canWrite ? (
+                <Button size="sm" onClick={() => setEditarAberto(true)}>
+                  <Edit3 className="h-4 w-4" /> Editar dados pessoais
+                </Button>
+              ) : (
+                <p className="text-xs text-muted-foreground">Modo somente leitura · Edição permitida apenas para operadores municipais</p>
+              )}
+            </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
               <div>
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Nome completo</p>
@@ -331,7 +344,14 @@ export function CitizenDetailPage() {
         <TabsContent value="endereco">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>
-              <CardHeader><CardTitle>Endereço atual</CardTitle></CardHeader>
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+                <CardTitle>Endereço atual</CardTitle>
+                {canWrite ? (
+                  <Button size="sm" variant="outline" onClick={() => setEditarAberto(true)}>
+                    <Edit3 className="h-4 w-4" /> Editar endereço
+                  </Button>
+                ) : null}
+              </CardHeader>
               <CardContent>
                 {enderecoAtual ? (
                   <div className="text-sm">

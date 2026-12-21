@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link } from '@/lib/cad-navigation';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from '@/lib/cad-navigation';
 import { Plus, Search, UsersRound } from 'lucide-react';
 import {
   Button,
@@ -21,6 +21,8 @@ import { CitizenForm } from './CitizenForm';
 
 export function CitizensPage() {
   const { canWrite } = useAuth();
+  const navegar = useNavigate();
+  const createdCitizenIdRef = useRef<string | null>(null);
   const [busca, setBusca] = useState('');
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [pagina, setPagina] = useState(1);
@@ -45,7 +47,7 @@ export function CitizensPage() {
         descricao="Cadastro único permanente. Cada cidadão concentra todos os atendimentos e endereços."
         acoes={
           canWrite ? (
-            <Button onClick={() => setNovoAberto(true)}>
+            <Button onClick={() => { createdCitizenIdRef.current = null; setNovoAberto(true); }}>
               <Plus className="h-4 w-4" /> Novo cidadão
             </Button>
           ) : null
@@ -104,7 +106,7 @@ export function CitizensPage() {
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
                             {iniciais(c.full_name)}
                           </span>
-                          <span className="font-semibold">{c.full_name}</span>
+                          <Link to={`/cidadaos/${c.id}`} className="font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">{c.full_name}</Link>
                           {c.cadunico_last_updated_at ? <Badge className={`ml-2 ${cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'expired' ? 'border-red-300 bg-red-50 text-red-800' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800'}`}>{cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'updated' ? 'Atualizado' : cadUnicoValidityStatus(c.cadunico_last_updated_at) === 'review' ? 'Alerta de revisão' : 'Vencido'}</Badge> : <Badge className="ml-2 border border-border text-muted-foreground">Sem data confirmada</Badge>}
                           {cadUnicoDueWithinDays(c.cadunico_last_updated_at) ? <Badge className="ml-1">Vence em até 60 dias</Badge> : null}
                         </div>
@@ -153,11 +155,19 @@ export function CitizensPage() {
         <CitizenForm
           carregando={criar.isPending}
           onCancel={() => setNovoAberto(false)}
-          onSaved={() => setNovoAberto(false)}
+          onSaved={() => {
+            const createdId = createdCitizenIdRef.current;
+            createdCitizenIdRef.current = null;
+            setNovoAberto(false);
+            if (createdId && !createdId.startsWith('pendente-')) {
+              navegar(`/cidadaos/${createdId}`);
+            }
+          }}
           onSubmit={async (values, draftToClear) => {
             const created = await criar.mutateAsync(
               draftToClear ? { values, draftToClear } : values,
             );
+            createdCitizenIdRef.current = created.id;
             return !created.id.startsWith('pendente-');
           }}
         />

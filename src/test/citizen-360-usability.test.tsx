@@ -1,0 +1,256 @@
+import type { ChangeEvent, ReactNode } from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  canWrite: true,
+  citizenIdFromRoute: 'citizen-existing-1',
+  navigate: vi.fn(),
+  createCitizen: vi.fn(),
+  updateCitizen: vi.fn(),
+  saveDependent: vi.fn(),
+  deleteDependent: vi.fn(),
+  citizensQuery: null as any,
+  citizen360Query: null as any,
+}));
+
+vi.mock('@/lib/cad-navigation', () => ({
+  Link: ({ to, children, ...props }: { to: string; children?: ReactNode; [key: string]: any }) => (
+    <a href={to} {...props}>{children}</a>
+  ),
+  useNavigate: () => mocks.navigate,
+  useParams: () => ({ id: mocks.citizenIdFromRoute }),
+}));
+
+vi.mock('@/cad/features/auth/AuthProvider', () => ({
+  useAuth: () => ({ canWrite: mocks.canWrite }),
+}));
+
+vi.mock('@/cad/features/hooks', () => ({
+  useCitizens: () => mocks.citizensQuery,
+  useCreateCitizen: () => ({ mutateAsync: mocks.createCitizen, isPending: false }),
+  useCitizen360: () => mocks.citizen360Query,
+  useUpdateCitizen: () => ({ mutateAsync: mocks.updateCitizen, isPending: false }),
+  useSaveCitizenDependent: () => ({ mutateAsync: mocks.saveDependent, isPending: false }),
+  useDeleteCitizenDependent: () => ({ mutate: mocks.deleteDependent, isPending: false }),
+}));
+
+vi.mock('@/cad/components/ui', () => ({
+  Badge: ({ children, ...props }: { children?: ReactNode; [key: string]: any }) => <span {...props}>{children}</span>,
+  Button: ({
+    children,
+    onClick,
+    type = 'button',
+    disabled,
+    className,
+  }: {
+    children?: ReactNode;
+    onClick?: () => void;
+    type?: 'button' | 'submit' | 'reset';
+    disabled?: boolean;
+    className?: string;
+    [key: string]: any;
+  }) => <button type={type} onClick={onClick} disabled={disabled} className={className}>{children}</button>,
+  Card: ({ children, ...props }: { children?: ReactNode; [key: string]: any }) => <div {...props}>{children}</div>,
+  CardContent: ({ children, ...props }: { children?: ReactNode; [key: string]: any }) => <div {...props}>{children}</div>,
+  CardHeader: ({ children, ...props }: { children?: ReactNode; [key: string]: any }) => <div {...props}>{children}</div>,
+  CardTitle: ({ children, ...props }: { children?: ReactNode; [key: string]: any }) => <h2 {...props}>{children}</h2>,
+  EmptyState: ({ titulo }: { titulo?: string }) => <p>{titulo}</p>,
+  Input: (props: { value?: string; onChange?: (event: ChangeEvent<HTMLInputElement>) => void; [key: string]: any }) => <input {...props} />,
+  Label: ({ children, ...props }: { children?: ReactNode; [key: string]: any }) => <label {...props}>{children}</label>,
+  ListaSkeleton: () => <p>Carregando…</p>,
+  Modal: ({ open, title, children }: { open: boolean; title: string; children?: ReactNode }) => (
+    open ? <div role="dialog" aria-label={title}>{children}</div> : null
+  ),
+  Paginacao: () => null,
+  Tabs: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  TabsContent: ({ children, value }: { children?: ReactNode; value: string }) => <section data-tab={value}>{children}</section>,
+  TabsList: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  TabsTrigger: ({ children }: { children?: ReactNode }) => <button type="button">{children}</button>,
+}));
+
+vi.mock('@/cad/components/PageHeader', () => ({
+  PageHeader: ({ titulo, acoes }: { titulo: string; acoes?: ReactNode }) => (
+    <header><h1>{titulo}</h1><div>{acoes}</div></header>
+  ),
+}));
+
+vi.mock('@/cad/components/QuickActions', () => ({
+  AbrirMapaLink: () => null,
+  AvisarAgendamentoLink: () => null,
+}));
+
+vi.mock('@/cad/components/StatusBadges', () => ({
+  TempoEsperaBadge: () => null,
+  VisitStatusBadge: () => null,
+}));
+
+vi.mock('@/cad/lib/export', () => ({
+  exportarPdf: vi.fn(),
+}));
+
+vi.mock('@/cad/features/citizens/CitizenForm', () => ({
+  CitizenForm: ({
+    citizen,
+    onSubmit,
+    onSaved,
+  }: {
+    citizen?: unknown;
+    onSubmit: (values: { full_name: string }) => Promise<boolean | void> | boolean | void;
+    onSaved?: () => void;
+  }) => (
+    <div data-testid={citizen ? 'citizen-edit-form' : 'citizen-create-form'}>
+      <button
+        type="button"
+        onClick={async () => {
+          const persisted = await onSubmit({ full_name: 'Pessoa de teste' });
+          if (persisted === true || persisted === false) onSaved?.();
+        }}
+      >
+        Confirmar cadastro de teste
+      </button>
+    </div>
+  ),
+}));
+
+import { CitizensPage } from '@/cad/features/citizens/CitizensPage';
+import { CitizenDetailPage } from '@/cad/features/citizens/CitizenDetailPage';
+
+const citizen = {
+  id: 'citizen-existing-1',
+  full_name: 'Ana Maria da Silva',
+  cpf: '12345678901',
+  nis: '12345678901',
+  birth_date: '1980-04-12',
+  mobile: '93999990000',
+  phone: '',
+  notes: '',
+  active: true,
+  created_at: '2026-12-01T10:00:00.000Z',
+  updated_at: '2026-12-02T10:00:00.000Z',
+  cadunico_last_updated_at: null,
+  social_benefits: [],
+};
+
+const address = {
+  id: 'address-1',
+  citizen_id: citizen.id,
+  is_current: true,
+  street_type: 'Rua',
+  street: 'Do Comércio',
+  number: '100',
+  complement: '',
+  neighborhood: 'Centro',
+  city: 'Oriximiná',
+  state: 'PA',
+  created_at: '2026-12-01T10:00:00.000Z',
+};
+
+function configureQueries() {
+  mocks.citizensQuery = {
+    data: {
+      items: [{
+        ...citizen,
+        cadunico_last_updated_at: null,
+      }],
+      total: 1,
+    },
+    isLoading: false,
+    isError: false,
+    error: null,
+  };
+  mocks.citizen360Query = {
+    data: {
+      citizen,
+      addresses: [address],
+      cases: [],
+      events: [],
+      visits: [],
+      dependents: [],
+    },
+    isLoading: false,
+    isError: false,
+    error: null,
+  };
+}
+
+describe('Fluxo de usabilidade da Ficha 360°', () => {
+  beforeEach(() => {
+    mocks.canWrite = true;
+    mocks.citizenIdFromRoute = citizen.id;
+    mocks.navigate.mockReset();
+    mocks.createCitizen.mockReset().mockResolvedValue({ id: 'citizen-created-123' });
+    mocks.updateCitizen.mockReset().mockResolvedValue(citizen);
+    mocks.saveDependent.mockReset().mockResolvedValue(undefined);
+    mocks.deleteDependent.mockReset();
+    configureQueries();
+  });
+
+  it('redireciona para a Ficha 360° após cadastrar um cidadão online', async () => {
+    render(<CitizensPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Novo cidadão' }));
+    expect(screen.getByRole('dialog', { name: 'Novo cidadão' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cadastro de teste' }));
+
+    await waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith('/cidadaos/citizen-created-123');
+    });
+    expect(screen.queryByRole('dialog', { name: 'Novo cidadão' })).not.toBeInTheDocument();
+  });
+
+  it('fecha o modal sem redirecionar quando o cadastro fica pendente offline', async () => {
+    mocks.createCitizen.mockResolvedValueOnce({ id: 'pendente-citizen-123' });
+    render(<CitizensPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Novo cidadão' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cadastro de teste' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Novo cidadão' })).not.toBeInTheDocument();
+    });
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('abre a Ficha 360° ao clicar no nome do cidadão na tabela', () => {
+    render(<CitizensPage />);
+
+    expect(screen.getByRole('link', { name: citizen.full_name })).toHaveAttribute(
+      'href',
+      `/cidadaos/${citizen.id}`,
+    );
+    expect(screen.getByRole('link', { name: 'Ficha 360°' })).toHaveAttribute(
+      'href',
+      `/cidadaos/${citizen.id}`,
+    );
+  });
+
+  it('abre o modal de edição pelos botões internos de dados pessoais e endereço', () => {
+    render(<CitizenDetailPage />);
+
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar dados pessoais' }));
+    expect(screen.getByRole('dialog', { name: 'Editar cidadão' })).toBeInTheDocument();
+    expect(screen.getByTestId('citizen-edit-form')).toBeInTheDocument();
+  });
+
+  it('mantém o atalho de edição do endereço ligado ao mesmo modal de edição', () => {
+    render(<CitizenDetailPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar endereço' }));
+    expect(screen.getByRole('dialog', { name: 'Editar cidadão' })).toBeInTheDocument();
+    expect(screen.getByTestId('citizen-edit-form')).toBeInTheDocument();
+  });
+
+  it('exibe modo somente leitura e oculta controles de edição sem permissão municipal', () => {
+    mocks.canWrite = false;
+    render(<CitizenDetailPage />);
+
+    expect(screen.getByText('Modo somente leitura · Edição permitida apenas para operadores municipais')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar dados pessoais' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar endereço' })).not.toBeInTheDocument();
+  });
+});
