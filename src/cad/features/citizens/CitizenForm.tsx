@@ -109,7 +109,7 @@ export function CitizenForm({
   const bairroJaCadastrado = bairros.some((bairro) => bairro.trim().toLocaleUpperCase('pt-BR') === bairroDigitado);
 
   async function preencherEnderecoPorCep() {
-    const cep = cepConsulta.replace(/\\D/g, '');
+    const cep = cepConsulta.replace(/\D/g, '');
     if (cep.length !== 8) {
       setAvisoCep('Informe um CEP com 8 dígitos.');
       return;
@@ -280,7 +280,7 @@ export function CitizenForm({
               maxLength={9}
               value={cepConsulta}
               onChange={(event) => {
-                const numeros = event.target.value.replace(/\\D/g, '').slice(0, 8);
+                const numeros = event.target.value.replace(/\D/g, '').slice(0, 8);
                 setCepConsulta(numeros.length > 5 ? numeros.slice(0, 5) + '-' + numeros.slice(5) : numeros);
                 setAvisoCep('');
               }}
