@@ -47,7 +47,15 @@ export async function listAuthorizedCadOrganizations(caller:SupabaseClient<Datab
   .select('id,slug,name,acronym,city,state,status,is_template,organization_type,plan_id,plan_name,monthly_fee,billing_cycle,due_day,max_users,contract_notes,prefeitura_cnpj,module_igd_pbf,module_field_gps,module_cecad_import,modules_configured_at,onboarding_notes,onboarding_completed_at,created_at')
   .order('created_at',{ascending:false});
  if(error)throw new Error('Não foi possível listar as organizações. Verifique se a etapa de schema SaaS foi aplicada.');
- const orgs=(data??[]) as Array<Record<string,any>>;
+ type MasterOrganizationRecord = Pick<
+  Database['public']['Tables']['organizations']['Row'],
+  | 'id' | 'slug' | 'name' | 'acronym' | 'city' | 'state' | 'status' | 'is_template'
+  | 'organization_type' | 'plan_id' | 'plan_name' | 'monthly_fee' | 'billing_cycle'
+  | 'due_day' | 'max_users' | 'contract_notes' | 'prefeitura_cnpj'
+  | 'module_igd_pbf' | 'module_field_gps' | 'module_cecad_import'
+  | 'modules_configured_at' | 'onboarding_notes' | 'onboarding_completed_at' | 'created_at'
+ >;
+ const orgs=(data??[]) as MasterOrganizationRecord[];
  const ids=orgs.map(o=>String(o.id)); if(!ids.length)return [];
  const[roles,neighborhoods,years]=await Promise.all([
   db.from('user_roles').select('user_id').eq('role','admin'),
