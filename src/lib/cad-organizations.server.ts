@@ -1,3 +1,4 @@
+import { createHmac, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import type { CadMasterPixSettingsInput, CadOrganizationAdminInput, CadOrganizationInput, CadOrganizationUpdateInput } from './cad-organization-schema';
@@ -105,160 +106,166 @@ export async function createAuthorizedCadOrganization(
   caller: SupabaseClient<Database>,
 ) {
   await exigirSuperAdmin(caller);
-  const cadCaller = cadUsersClient(caller);
-  const { supabaseAdmin, cadAdmin } = await obterAdminRuntime();
+  const actorResult = await caller.auth.getUser();
+  const actorId = actorResult.data.user?.id;
+  if (actorResult.error || !actorId) throw new Error('A sessão do Super Administrador expirou. Entre novamente antes de criar a organização.');
 
-  const { data: duplicate, error: lookupError } = await cadAdmin
-    .from('organizations').select('id').eq('slug', data.slug).maybeSingle();
-  if (lookupError) throw new Error('Não foi possível verificar o identificador da organização. Confira as permissões e a conexão com o Supabase.');
-  if (duplicate) throw new Error('Já existe uma organização com esse identificador. Informe outro nome institucional.');
+  const { supabaseAdmin } = await obterAdminRuntime();
+  const adminDb = supabaseAdmin as unknown as SupabaseClient<any>;
+  const secret = process.env['SUPABASE_SERVICE_ROLE_KEY']?.trim()
+    || process.env['SUPABASE_SECRET_KEY']?.trim();
+  if (!secret) throw new Error('Configuração incompleta: SUPABASE_SERVICE_ROLE_KEY ausente nos Secrets privados do servidor.');
 
-  // Validate the model and both reference catalogs before writing anything.
-  const { data: templateOrganization, error: templateError } = await cadAdmin
-    .from('organizations')
-    .select('id')
-    .eq('is_template', true)
-    .eq('status', 'active')
-    .maybeSingle();
-  if (templateError || !templateOrganization) {
-    throw new Error('A organização-modelo ativa não foi encontrada. O cadastro foi interrompido antes de criar qualquer prefeitura.');
-  }
-  const templateOrganizationId = templateOrganization.id;
+  const canonicalPayload = {
+    name: data.name, slug: data.slug, acronym: data.acronym ?? null, city: data.city ?? null, state: data.state,
+    organization_type: data.organization_type, plan_id: data.plan_id, plan_name: data.plan_name,
+    monthly_fee: data.monthly_fee, billing_cycle: data.billing_cycle, due_day: data.due_day,
+    max_users: data.max_users, contract_notes: data.contract_notes ?? null, prefeitura_cnpj: data.prefeitura_cnpj ?? null,
+    seed_default_neighborhoods: data.seed_default_neighborhoods !== false,
+    admin_full_name: data.admin_full_name, admin_email: data.admin_email.toLowerCase(), admin_password: data.admin_password,
+  };
+  const requestHash = createHmac('sha256', secret).update(JSON.stringify(canonicalPayload)).digest('hex');
+  const reservations = () => adminDb.from('master_organization_requests');
 
-  if (data.plan_id) {
-    const { data: selectedPlan, error: selectedPlanError } = await cadAdmin
-      .from('organization_plans')
-      .select('id, organization_type, is_active')
-      .eq('id', data.plan_id)
-      .maybeSingle();
-
-    if (selectedPlanError || !selectedPlan) {
-      throw new Error('O plano selecionado não foi encontrado no catálogo global.');
+  const loadOrganization = async (organizationId: string, adminUserId: string) => {
+    const { data: organization, error } = await adminDb.from('organizations')
+      .select('id, name, slug, status').eq('id', organizationId).single();
+    if (error || !organization) {
+      throw new Error('A solicitação já foi concluída, mas não foi possível carregar a prefeitura. Não repita o cadastro; consulte o Master.');
     }
-    if (!selectedPlan.is_active || selectedPlan.organization_type !== data.organization_type) {
-      throw new Error('Selecione um plano ativo compatível com o tipo de organização.');
+    return { ok: true, organization, admin: { id: adminUserId, email: data.admin_email, role: 'admin' as const } };
+  };
+
+  let reservation: {
+    actor_id: string; idempotency_key: string; request_hash: string; auth_user_id: string;
+    state: 'pending_auth' | 'completed' | 'cancelled'; organization_id: string | null;
+  };
+  const { data: existing, error: lookupError } = await reservations()
+    .select('actor_id, idempotency_key, request_hash, auth_user_id, state, organization_id')
+    .eq('actor_id', actorId).eq('idempotency_key', data.idempotency_key).maybeSingle();
+  if (lookupError) throw new Error('Não foi possível consultar a reserva idempotente do cadastro Master.');
+
+  if (existing) {
+    if (existing.request_hash !== requestHash) {
+      throw new Error('Esta chave de idempotência já foi usada com dados diferentes. Atualize o formulário e tente novamente.');
     }
-  }
-
-  const { data: referenceYears, error: yearsError } = await supabaseAdmin
-    .from('reference_years')
-    .select('year, label, active')
-    .eq('organization_id', templateOrganizationId);
-  if (yearsError || !referenceYears?.length) {
-    throw new Error('O catálogo de exercícios da organização-modelo está vazio ou indisponível. O cadastro não foi iniciado.');
-  }
-
-  const { data: lookupOptions, error: lookupsError } = await supabaseAdmin
-    .from('lookup_options')
-    .select('category, label, value, sort_order, active, color')
-    .eq('organization_id', templateOrganizationId);
-  if (lookupsError || !lookupOptions?.length) {
-    throw new Error('O catálogo de opções da organização-modelo está vazio ou indisponível. O cadastro não foi iniciado.');
-  }
-
-  let organizationId: string | null = null;
-  let authUserId: string | null = null;
-  try {
-    // Keep the organization INSERT under the authenticated Master JWT so audit.actor_id is preserved.
-    const { data: organization, error: organizationError } = await cadCaller
-      .from('organizations')
+    reservation = existing;
+    if (reservation.state === 'completed') {
+      if (!reservation.organization_id) throw new Error('Reserva concluída sem organização vinculada. Procure o suporte antes de repetir.');
+      return loadOrganization(reservation.organization_id, reservation.auth_user_id);
+    }
+    if (reservation.state === 'cancelled') {
+      await removerAuthUserSeExistir(supabaseAdmin, reservation.auth_user_id);
+      const { data: reopened, error: reopenError } = await reservations()
+        .update({ auth_user_id: randomUUID(), state: 'pending_auth', updated_at: new Date().toISOString() })
+        .eq('actor_id', actorId).eq('idempotency_key', data.idempotency_key).eq('state', 'cancelled')
+        .select('actor_id, idempotency_key, request_hash, auth_user_id, state, organization_id').single();
+      if (reopenError || !reopened) throw new Error('Não foi possível reabrir a solicitação cancelada. Gere uma nova chave e tente novamente.');
+      reservation = reopened;
+    }
+  } else {
+    const { data: inserted, error: insertError } = await reservations()
       .insert({
-        name: data.name,
-        slug: data.slug,
-        acronym: data.acronym?.trim() || null,
-        city: data.city?.trim() || null,
-        state: data.state,
-        status: 'active',
-        organization_type: data.organization_type,
-        plan_id: data.plan_id,
-        plan_name: data.plan_name,
-        monthly_fee: data.monthly_fee,
-        billing_cycle: data.billing_cycle,
-        due_day: data.due_day,
-        max_users: data.max_users,
-        contract_notes: data.contract_notes?.trim() || null,
+        actor_id: actorId, idempotency_key: data.idempotency_key, request_hash: requestHash,
+        auth_user_id: randomUUID(), state: 'pending_auth',
       })
-      .select('id, name, slug, status')
-      .single();
-    if (organizationError || !organization) throw organizationError ?? new Error('Organização não criada.');
-
-    organizationId = organization.id;
-
-    const { error: copyYearsError } = await supabaseAdmin.from('reference_years').insert(
-      referenceYears.map((item) => ({ ...item, organization_id: organization.id })),
-    );
-    if (copyYearsError) throw copyYearsError;
-
-    const lookupsToCopy = lookupOptions.map((item) => ({ ...item, organization_id: organization.id }));
-    if (data.seed_default_neighborhoods !== false) {
-      // Sugestões editáveis; não são uma lista oficial de bairros do município.
-      const bairrosSugeridos = ['Centro', 'Zona Rural', 'Cidade Nova', 'Aeroporto', 'São José', 'Santa Terezinha', 'Nova Esperança'];
-      const existentes = new Set(lookupOptions.filter((item) => item.category === 'neighborhood').map((item) => item.value.trim().toLocaleLowerCase('pt-BR')));
-      const ordem = Math.max(0, ...lookupOptions.filter((item) => item.category === 'neighborhood').map((item) => Number(item.sort_order) || 0)) + 1;
-      const novos = bairrosSugeridos.map((label) => ({ label, value: label.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_') }))
-        .filter((item) => !existentes.has(item.value.toLocaleLowerCase('pt-BR')))
-        .map((item, index) => ({ organization_id: organization.id, category: 'neighborhood', label: item.label, value: item.value, sort_order: ordem + index, active: true, color: null }));
-      lookupsToCopy.push(...novos);
-    }
-    const { error: copyLookupsError } = await supabaseAdmin.from('lookup_options').insert(lookupsToCopy);
-    if (copyLookupsError) throw copyLookupsError;
-
-    const { data: created, error: creationError } = await supabaseAdmin.auth.admin.createUser({
-      email: data.admin_email,
-      password: data.admin_password,
-      email_confirm: true,
-      user_metadata: { full_name: data.admin_full_name },
-    });
-    if (creationError || !created.user) throw creationError ?? new Error('Administrador não criado.');
-    authUserId = created.user.id;
-
-    const { error: provisionError } = await cadCaller.rpc('fn_provision_cad_user', {
-      p_user_id: created.user.id,
-      p_full_name: data.admin_full_name,
-      p_email: created.user.email ?? data.admin_email,
-      p_phone: '',
-      p_role: 'admin',
-      p_organization_id: organization.id,
-    });
-    if (provisionError) throw provisionError;
-
-    return {
-      ok: true,
-      organization: { id: organization.id, name: organization.name, slug: organization.slug, status: organization.status },
-      admin: { id: created.user.id, email: created.user.email ?? data.admin_email, role: 'admin' as const },
-    };
-  } catch (error) {
-    let rollbackComplete = true;
-    if (authUserId) {
-      try {
-        const { error: authRollbackError } = await supabaseAdmin.auth.admin.deleteUser(authUserId);
-        if (authRollbackError) rollbackComplete = false;
-      } catch {
-        rollbackComplete = false;
+      .select('actor_id, idempotency_key, request_hash, auth_user_id, state, organization_id').single();
+    if (insertError || !inserted) {
+      if (insertError?.code !== '23505') throw new Error('Não foi possível reservar a chave de idempotência do cadastro Master.');
+      const { data: concurrent, error: concurrentError } = await reservations()
+        .select('actor_id, idempotency_key, request_hash, auth_user_id, state, organization_id')
+        .eq('actor_id', actorId).eq('idempotency_key', data.idempotency_key).maybeSingle();
+      if (concurrentError || !concurrent || concurrent.request_hash !== requestHash) {
+        throw new Error('Já existe uma solicitação concorrente com esta chave. Recarregue o painel e confira as organizações antes de repetir.');
       }
+      reservation = concurrent;
+      if (reservation.state === 'completed' && reservation.organization_id) return loadOrganization(reservation.organization_id, reservation.auth_user_id);
+      if (reservation.state !== 'pending_auth') throw new Error('A solicitação concorrente foi encerrada. Gere uma nova chave.');
+    } else {
+      reservation = inserted;
     }
-    if (organizationId) {
-      try {
-        const { error: organizationRollbackError } = await cadAdmin
-          .from('organizations').delete().eq('id', organizationId);
-        if (organizationRollbackError) rollbackComplete = false;
-      } catch {
-        rollbackComplete = false;
-      }
-    }
-
-    const detail = explicarFalhaCadastro(error);
-    console.error('[CADvisita] Falha ao criar organização e administrador.', {
-      reason: textoErro(error).slice(0, 260),
-      rollbackComplete,
-      organizationId,
-      authUserCreated: Boolean(authUserId),
-    });
-    if (!rollbackComplete) {
-      throw new Error(detail + ' A reversão automática não pôde ser confirmada. Não repita o cadastro antes de conferir a organização e o usuário no Supabase.');
-    }
-    throw new Error(detail);
   }
+
+  const authUserId = reservation.auth_user_id;
+  const cadCaller = cadUsersClient(caller);
+  try {
+    const { data: existingAuth, error: authLookupError } = await supabaseAdmin.auth.admin.getUserById(authUserId);
+    let authUser = existingAuth.user;
+    if (authLookupError) {
+      const message = textoErro(authLookupError).toLowerCase();
+      const notFound = message.includes('not found') || message.includes('user_not_found')
+        || ('status' in authLookupError && Number((authLookupError as { status?: unknown }).status) === 404);
+      if (!notFound) throw authLookupError;
+    }
+    if (!authUser) {
+      const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
+        id: authUserId, email: data.admin_email, password: data.admin_password,
+        email_confirm: true, user_metadata: { full_name: data.admin_full_name },
+      });
+      if (createError || !created.user) throw createError ?? new Error('Administrador não criado no Auth.');
+      authUser = created.user;
+    } else if (authUser.email?.toLowerCase() !== data.admin_email.toLowerCase()) {
+      throw new Error('O usuário Auth reservado para esta chave pertence a outro e-mail.');
+    }
+
+    const { data: organizationId, error: bundleError } = await cadCaller.rpc('fn_create_organization_bundle', {
+      p_org_payload: {
+        name: data.name, slug: data.slug, acronym: data.acronym?.trim() || null, city: data.city?.trim() || null,
+        state: data.state, organization_type: data.organization_type, plan_id: data.plan_id, plan_name: data.plan_name,
+        monthly_fee: data.monthly_fee, billing_cycle: data.billing_cycle, due_day: data.due_day, max_users: data.max_users,
+        contract_notes: data.contract_notes?.trim() || null, prefeitura_cnpj: data.prefeitura_cnpj ?? null,
+        seed_default_neighborhoods: data.seed_default_neighborhoods !== false,
+      },
+      p_admin_payload: {
+        user_id: authUserId, full_name: data.admin_full_name, email: authUser.email ?? data.admin_email,
+        phone: '', request_hash: requestHash,
+      },
+      p_idempotency_key: data.idempotency_key,
+    });
+    if (bundleError || typeof organizationId !== 'string' || !organizationId) {
+      throw bundleError ?? new Error('O banco não retornou o identificador da prefeitura criada.');
+    }
+    return loadOrganization(organizationId, authUserId);
+  } catch (error) {
+    const { data: resolution, error: resolutionError } = await cadCaller.rpc('fn_cancel_master_organization_request', {
+      p_idempotency_key: data.idempotency_key,
+    });
+    if (resolutionError || !resolution || typeof resolution !== 'object') {
+      throw new Error(explicarFalhaCadastro(error) + ' O resultado ainda não pôde ser confirmado; repita usando a mesma chave para recuperar a solicitação sem duplicar a prefeitura.');
+    }
+    if (resolution.status === 'completed' && typeof resolution.organization_id === 'string') {
+      return loadOrganization(resolution.organization_id, authUserId);
+    }
+    if (resolution.status !== 'cancelled') {
+      throw new Error(explicarFalhaCadastro(error) + ' A reserva não foi confirmada como cancelada. Não tente outra chave antes de revisar o cadastro.');
+    }
+    try {
+      await removerAuthUserSeExistir(supabaseAdmin, authUserId);
+    } catch (cleanupError) {
+      console.error('[CADvisita] Não foi possível remover usuário Auth da tentativa revertida.', {
+        userId: authUserId, reason: textoErro(cleanupError).slice(0, 200),
+      });
+      throw new Error(explicarFalhaCadastro(error) + ' O banco confirmou rollback, mas o usuário Auth reservado não pôde ser removido. Revise a conta técnica antes de tentar novamente.');
+    }
+    throw new Error(explicarFalhaCadastro(error));
+  }
+}
+
+async function removerAuthUserSeExistir(
+  supabaseAdmin: typeof import('@/integrations/supabase/client.server').supabaseAdmin,
+  userId: string,
+): Promise<void> {
+  const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
+  if (error) {
+    const message = textoErro(error).toLowerCase();
+    const notFound = message.includes('not found') || message.includes('user_not_found')
+      || ('status' in error && Number((error as { status?: unknown }).status) === 404);
+    if (notFound) return;
+    throw error;
+  }
+  if (!data.user) return;
+  const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId);
+  if (deleteError) throw deleteError;
 }
 
 /** Adiciona um administrador a uma organização municipal existente. Modelos não recebem usuários. */
