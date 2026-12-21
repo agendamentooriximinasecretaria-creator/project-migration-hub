@@ -183,7 +183,7 @@ describe('Roteirização e operação de campo', () => {
   it('exibe métricas de visitas concluídas e pendentes', () => {
     render(<RoutingPage />);
     expect(screen.getByText('Concluídas / pendentes')).toBeInTheDocument();
-    expect(screen.getByText('Concluídas / pendentes').parentElement).toHaveTextContent(/1\\s*\\/\\s*3/);
+    expect(screen.getByText('Concluídas / pendentes').parentElement).toHaveTextContent(/1\s*\/\s*3/);
     expect(screen.getByText('Conclusões com GPS')).toBeInTheDocument();
   });
 });
