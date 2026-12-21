@@ -713,7 +713,7 @@ export async function updateAppointment(id: string, dados: Partial<Pick<Appointm
 /* --------------------------------------------------------------- visitas --- */
 
 const JOIN_VISIT =
-  '*, case_item:service_cases!visits_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, phone, mobile, birth_date)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, latitude, longitude, accuracy, captured_at, signature_base64, signed_by_name, signed_by_cpf, created_at)';
+  '*, case_item:service_cases!visits_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, nis, phone, mobile, birth_date)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, latitude, longitude, accuracy, captured_at, signature_base64, signed_by_name, signed_by_cpf, created_at)';
 
 export async function listVisits(filters: {
   status?: VisitStatus | 'todos' | undefined;
@@ -725,8 +725,9 @@ export async function listVisits(filters: {
   search?: string | undefined;
 } = {}): Promise<Visit[]> {
   if (modoDemo) return demo.demoListVisits(filters);
+  const organizationId = await orgId();
   const sb = exigirSupabase();
-  let consulta = sb.from('visits').select(JOIN_VISIT);
+  let consulta = sb.from('visits').select(JOIN_VISIT).eq('organization_id', organizationId);
   if (filters.status && filters.status !== 'todos') consulta = consulta.eq('status', filters.status);
   if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('interviewer_id', filters.interviewer_id);
   if (filters.date) {
