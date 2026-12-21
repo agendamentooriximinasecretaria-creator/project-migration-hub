@@ -19,7 +19,14 @@ import { CadUnicoValidityBadge } from '@/cad/components/CadUnicoValidityBadge';
 import { SituationBadge, TempoEsperaBadge, VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useAssignCase, useCases, useDeleteCase, useNeighborhoods, useReferenceYears, useRestoreCase, useTeam } from '@/cad/features/hooks';
-import { CASE_TYPE_LABEL, RESULT_LABEL, SITUATIONS, VISIT_STATUSES } from '@/cad/lib/constants';
+import {
+  CASE_TYPE_LABEL,
+  getSituationSelectPresentation,
+  getVisitStatusSelectPresentation,
+  RESULT_LABEL,
+  SITUATIONS,
+  VISIT_STATUSES,
+} from '@/cad/lib/constants';
 import { cn, formatarCpf, formatarData, formatarTelefone, hojeISO } from '@/cad/lib/utils';
 import { exportarCsv, exportarExcel } from '@/cad/lib/export';
 import type { CaseFilters, CaseType, ServiceCase, Situation, VisitStatus } from '@/cad/lib/types';
@@ -166,7 +173,7 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                 setStatus(v as VisitStatus | 'todos');
                 setPagina(1);
               }}
-              options={[{ value: 'todos', label: 'Todos os status' }, ...VISIT_STATUSES.map((s) => ({ value: s.value, label: s.label }))]}
+              options={[{ value: 'todos', label: 'Todos os status' }, ...VISIT_STATUSES.map((s) => ({ value: s.value, label: s.label, ...getVisitStatusSelectPresentation(s.value) }))]}
             />
             <Select
               aria-label="Situação"
@@ -175,7 +182,7 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
                 setSituacao(v as Situation | 'todos');
                 setPagina(1);
               }}
-              options={[{ value: 'todos', label: 'Todas as situações' }, ...SITUATIONS.map((s) => ({ value: s.value, label: s.label }))]}
+              options={[{ value: 'todos', label: 'Todas as situações' }, ...SITUATIONS.map((s) => ({ value: s.value, label: s.label, ...getSituationSelectPresentation(s.value) }))]}
             />
             <Select
               aria-label="Entrevistador"
