@@ -634,13 +634,6 @@ export type Database = {
           is_active: boolean
           max_users: number
           monthly_fee: number
-          module_igd_pbf: boolean
-          module_field_gps: boolean
-          module_cecad_import: boolean
-          modules_configured_at: string | null
-          onboarding_notes: string | null
-          onboarding_completed_at: string | null
-          onboarding_completed_by: string | null
           name: string
           organization_type: string
           updated_at: string
@@ -668,13 +661,6 @@ export type Database = {
           is_active?: boolean
           max_users?: number
           monthly_fee?: number
-          module_igd_pbf?: boolean
-          module_field_gps?: boolean
-          module_cecad_import?: boolean
-          modules_configured_at?: string | null
-          onboarding_notes?: string | null
-          onboarding_completed_at?: string | null
-          onboarding_completed_by?: string | null
           name?: string
           organization_type?: string
           updated_at?: string
