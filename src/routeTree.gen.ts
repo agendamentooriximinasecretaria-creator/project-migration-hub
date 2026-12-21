@@ -452,11 +452,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedImportacaoRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-      preLoaderRoute: typeof AuthenticatedImportacaoRouteImport
+    '/_authenticated/metas': {
+      id: '/_authenticated/metas'
+      path: '/metas'
+      fullPath: '/metas'
+      preLoaderRoute: typeof AuthenticatedMetasRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/metas': { id: '/_authenticated/metas'; path: '/metas'; fullPath: '/metas'; preLoaderRoute: typeof AuthenticatedMetasRouteImport; parentRoute: typeof AuthenticatedRoute }
-    '/_authenticated/roteirizacao': { id: '/_authenticated/roteirizacao'; path: '/roteirizacao'; fullPath: '/roteirizacao'; preLoaderRoute: typeof AuthenticatedRoteirizacaoRouteImport; parentRoute: typeof AuthenticatedRoute }
+    '/_authenticated/roteirizacao': {
+      id: '/_authenticated/roteirizacao'
+      path: '/roteirizacao'
+      fullPath: '/roteirizacao'
+      preLoaderRoute: typeof AuthenticatedRoteirizacaoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/inclusoes': {
       id: '/_authenticated/inclusoes'
       path: '/inclusoes'
