@@ -148,7 +148,8 @@ export function GoalsPage() {
   const totalVencidas = validade?.expired ?? 0;
   const totalSemData = validade?.unknown ?? 0;
   const tacAtual = calculateTacPercent(totalAtualizadas, familiasReferencia);
-  const simulacao = simulateCadUnicoUpdates(totalAtualizadas, totalVencidas, familiasReferencia, familiasParaAtualizar);
+  const familiasSimuladas = Math.min(familiasParaAtualizar, totalVencidas);
+  const simulacao = simulateCadUnicoUpdates(totalAtualizadas, totalVencidas, familiasReferencia, familiasSimuladas);
   const metaGlobal = produtividade.reduce((total, item) => total + item.meta, 0);
   const visitasConcluidas = visitas.filter((visita) => visita.status === 'realizado').length;
   const progressoGlobal = calculateGoalProgress(visitasConcluidas, metaGlobal);
@@ -458,7 +459,7 @@ export function GoalsPage() {
                   type="number"
                   min={0}
                   max={totalVencidas}
-                  value={familiasParaAtualizar}
+                  value={familiasSimuladas}
                   onChange={(event) => setFamiliasParaAtualizar(Math.max(0, Math.min(totalVencidas, Math.trunc(Number(event.target.value) || 0))))}
                 />
                 <p className="text-xs text-muted-foreground">Limite atual: {totalVencidas.toLocaleString('pt-BR')} famílias vencidas disponíveis na base.</p>
