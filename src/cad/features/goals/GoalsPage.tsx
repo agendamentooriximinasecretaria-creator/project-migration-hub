@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   CalendarDays,
   CheckCircle2,
-  Download,
   FileSpreadsheet,
   FileText,
   Target,
@@ -388,7 +387,7 @@ export function GoalsPage() {
                     <p className="text-xs text-muted-foreground">{item.membro.role_title ?? 'Entrevistador(a)'}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <Badge variant="outline">{item.agendadas} agendadas</Badge>
+                    <Badge className="bg-muted text-foreground ring-border">{item.agendadas} agendadas</Badge>
                     <Badge className="bg-emerald-50 text-emerald-800 ring-emerald-200">{item.success} sucesso</Badge>
                     <Badge className="bg-amber-50 text-amber-800 ring-amber-200">{item.difficulties} dificuldades</Badge>
                   </div>
@@ -499,7 +498,7 @@ export function GoalsPage() {
           <Card>
             <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div><p className="font-semibold">Buscar famílias com cadastro vencido</p><p className="text-xs text-muted-foreground">{totalVencidas.toLocaleString('pt-BR')} registros prioritários para atualização.</p></div>
-              <Button type="button" onClick={() => void navigate({ to: '/cidadaos', search: { cadunico: 'expired' } })} disabled={totalVencidas === 0}>
+              <Button type="button" onClick={() => void navigate('/cidadaos?cadunico=expired')} disabled={totalVencidas === 0}>
                 Iniciar busca ativa
               </Button>
             </CardContent>
@@ -507,7 +506,7 @@ export function GoalsPage() {
           <Card>
             <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div><p className="font-semibold">Antecipar revisões cadastrais</p><p className="text-xs text-muted-foreground">{totalEmRevisao.toLocaleString('pt-BR')} registros em janela de revisão.</p></div>
-              <Button type="button" variant="outline" onClick={() => void navigate({ to: '/cidadaos', search: { cadunico: 'review' } })} disabled={totalEmRevisao === 0}>
+              <Button type="button" variant="outline" onClick={() => void navigate('/cidadaos?cadunico=review')} disabled={totalEmRevisao === 0}>
                 Ver famílias em revisão
               </Button>
             </CardContent>
