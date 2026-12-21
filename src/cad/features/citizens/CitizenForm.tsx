@@ -161,6 +161,7 @@ export function CitizenForm({
           {rascunho.restored ? 'Rascunho recuperado. Você pode continuar de onde parou.' : null}
           {rascunho.status === 'pending' || rascunho.status === 'saving' ? 'Salvando rascunho…' : null}
           {rascunho.status === 'saved' && !rascunho.restored ? 'Rascunho salvo automaticamente.' : null}
+          {rascunho.status === 'offline-saved' ? 'Rascunho salvo neste dispositivo. Será sincronizado quando a internet voltar.' : null}
           {rascunho.status === 'error' ? (
             <span className="flex flex-wrap items-center gap-2 text-rose-700">
               Não foi possível confirmar o salvamento automático.

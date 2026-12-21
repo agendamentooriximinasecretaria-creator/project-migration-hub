@@ -68,6 +68,7 @@ export function useCadFormDraft<TPayload>({
   const loadRef = useRef<() => Promise<void>>(async () => undefined);
   const loadGenerationRef = useRef(0);
   const loadFailedRef = useRef(false);
+  const loadFailedRef = useRef(false);
 
   const updateStatus = useCallback((next: DraftStatus) => {
     statusRef.current = next;
