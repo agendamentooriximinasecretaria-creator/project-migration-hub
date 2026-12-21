@@ -32,7 +32,7 @@ function useInvalidar() {
   const cliente = useQueryClient();
   return (extra: string[] = []) => {
     const chaves = [
-      'dashboard', 'cases', 'case', 'case-events', 'citizens', 'citizen', 'team',
+      'dashboard', 'cases', 'case', 'case-events', 'citizens', 'citizen', 'citizen-current-address', 'team',
       'appointments', 'visits', 'pending', 'history', 'audit', 'search',
       'lookups', 'years', 'organization', 'organization-license', 'import-batches', 'users', 'notifications', 'relatorio', 'neighborhoods',
       ...extra,
@@ -211,6 +211,14 @@ export function useNeighborhoods() {
 
 export function useCitizen(id: string | undefined) {
   return useQuery({ queryKey: ['citizen', id], queryFn: () => api.getCitizen(id as string), enabled: Boolean(id) });
+}
+
+export function useCitizenCurrentAddress(id: string | undefined) {
+  return useQuery({
+    queryKey: ['citizen-current-address', id],
+    queryFn: () => api.getCitizenCurrentAddress(id as string),
+    enabled: Boolean(id),
+  });
 }
 
 export function useCitizen360(id: string | undefined) {

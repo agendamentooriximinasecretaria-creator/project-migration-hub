@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   deleteDependent: vi.fn(),
   citizensQuery: null as any,
   citizen360Query: null as any,
+  citizenCurrentAddressQuery: null as any,
 }));
 
 vi.mock('@/lib/cad-navigation', () => ({
@@ -30,6 +31,7 @@ vi.mock('@/cad/features/hooks', () => ({
   useCitizens: () => mocks.citizensQuery,
   useCreateCitizen: () => ({ mutateAsync: mocks.createCitizen, isPending: false }),
   useCitizen360: () => mocks.citizen360Query,
+  useCitizenCurrentAddress: () => mocks.citizenCurrentAddressQuery,
   useUpdateCitizen: () => ({ mutateAsync: mocks.updateCitizen, isPending: false }),
   useSaveCitizenDependent: () => ({ mutateAsync: mocks.saveDependent, isPending: false }),
   useDeleteCitizenDependent: () => ({ mutate: mocks.deleteDependent, isPending: false }),
@@ -92,14 +94,19 @@ vi.mock('@/cad/lib/export', () => ({
 vi.mock('@/cad/features/citizens/CitizenForm', () => ({
   CitizenForm: ({
     citizen,
+    address,
     onSubmit,
     onSaved,
   }: {
     citizen?: unknown;
+    address?: { id: string } | null;
     onSubmit: (values: { full_name: string }) => Promise<boolean | void> | boolean | void;
     onSaved?: () => void;
   }) => (
-    <div data-testid={citizen ? 'citizen-edit-form' : 'citizen-create-form'}>
+    <div
+      data-testid={citizen ? 'citizen-edit-form' : 'citizen-create-form'}
+      data-address-id={address?.id ?? 'none'}
+    >
       <button
         type="button"
         onClick={async () => {
@@ -107,7 +114,7 @@ vi.mock('@/cad/features/citizens/CitizenForm', () => ({
           if (persisted === true || persisted === false) onSaved?.();
         }}
       >
-        Confirmar cadastro de teste
+        {citizen ? 'Salvar edição de teste' : 'Confirmar cadastro de teste'}
       </button>
     </div>
   ),
@@ -172,6 +179,12 @@ function configureQueries() {
     isError: false,
     error: null,
   };
+  mocks.citizenCurrentAddressQuery = {
+    data: address,
+    isLoading: false,
+    isError: false,
+    error: null,
+  };
 }
 
 describe('Fluxo de usabilidade da Ficha 360°', () => {
@@ -220,6 +233,38 @@ describe('Fluxo de usabilidade da Ficha 360°', () => {
       'href',
       `/cidadaos/${citizen.id}`,
     );
+    expect(screen.getByRole('link', { name: 'Ficha 360°' })).toHaveAttribute(
+      'href',
+      `/cidadaos/${citizen.id}`,
+    );
+  });
+
+  it('permite editar diretamente na listagem desktop e mobile usando o endereço atual', async () => {
+    render(<CitizensPage />);
+
+    const botoesEditar = screen.getAllByRole('button', { name: 'Editar' });
+    expect(botoesEditar).toHaveLength(2);
+    fireEvent.click(botoesEditar[0]!);
+
+    expect(screen.getByRole('dialog', { name: 'Editar cidadão' })).toBeInTheDocument();
+    expect(screen.getByTestId('citizen-edit-form')).toHaveAttribute('data-address-id', address.id);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar edição de teste' }));
+
+    await waitFor(() => {
+      expect(mocks.updateCitizen).toHaveBeenCalledWith({
+        id: citizen.id,
+        values: { full_name: 'Pessoa de teste' },
+      });
+      expect(screen.queryByRole('dialog', { name: 'Editar cidadão' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('oculta a edição direta da listagem quando o usuário não tem permissão de escrita', () => {
+    mocks.canWrite = false;
+    render(<CitizensPage />);
+
+    expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ficha 360°' })).toHaveAttribute(
       'href',
       `/cidadaos/${citizen.id}`,

@@ -31,7 +31,7 @@ import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedVisitasRouteImport } from './routes/_authenticated.visitas'
 import { Route as AuthenticatedCasosIdRouteImport } from './routes/_authenticated.casos_.$id'
 import { Route as AuthenticatedCasosNovoRouteImport } from './routes/_authenticated.casos_.novo'
-import { Route as AuthenticatedCidadaosIdRouteImport } from './routes/_authenticated.cidadaos.$id'
+import { Route as AuthenticatedCidadaosIdRouteImport } from './routes/_authenticated.cidadaos_.$id'
 import { Route as ApiPublicAdminUsuariosRouteImport } from './routes/api/public/admin-usuarios'
 import { Route as AuthenticatedCasosIdEditarRouteImport } from './routes/_authenticated.casos_.$id_.editar'
 
@@ -147,9 +147,9 @@ const AuthenticatedCasosNovoRoute = AuthenticatedCasosNovoRouteImport.update({
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedCidadaosIdRoute = AuthenticatedCidadaosIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => AuthenticatedCidadaosRoute,
+  id: '/_authenticated/cidadaos_/$id',
+  path: '/cidadaos/$id',
+  getParentRoute: () => AuthenticatedRoute,
 } as any)
 const ApiPublicAdminUsuariosRoute = ApiPublicAdminUsuariosRouteImport.update({
   id: '/api/public/admin-usuarios',
@@ -172,7 +172,7 @@ export interface FileRoutesByFullPath {
   '/atualizacoes': typeof AuthenticatedAtualizacoesRoute
   '/busca': typeof AuthenticatedBuscaRoute
   '/casos': typeof AuthenticatedCasosRoute
-  '/cidadaos': typeof AuthenticatedCidadaosRouteWithChildren
+  '/cidadaos': typeof AuthenticatedCidadaosRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/equipe': typeof AuthenticatedEquipeRoute
@@ -198,7 +198,7 @@ export interface FileRoutesByTo {
   '/atualizacoes': typeof AuthenticatedAtualizacoesRoute
   '/busca': typeof AuthenticatedBuscaRoute
   '/casos': typeof AuthenticatedCasosRoute
-  '/cidadaos': typeof AuthenticatedCidadaosRouteWithChildren
+  '/cidadaos': typeof AuthenticatedCidadaosRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/equipe': typeof AuthenticatedEquipeRoute
@@ -226,7 +226,7 @@ export interface FileRoutesById {
   '/_authenticated/atualizacoes': typeof AuthenticatedAtualizacoesRoute
   '/_authenticated/busca': typeof AuthenticatedBuscaRoute
   '/_authenticated/casos': typeof AuthenticatedCasosRoute
-  '/_authenticated/cidadaos': typeof AuthenticatedCidadaosRouteWithChildren
+  '/_authenticated/cidadaos': typeof AuthenticatedCidadaosRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/equipe': typeof AuthenticatedEquipeRoute
@@ -239,7 +239,7 @@ export interface FileRoutesById {
   '/_authenticated/visitas': typeof AuthenticatedVisitasRoute
   '/_authenticated/casos_/$id': typeof AuthenticatedCasosIdRoute
   '/_authenticated/casos_/novo': typeof AuthenticatedCasosNovoRoute
-  '/_authenticated/cidadaos/$id': typeof AuthenticatedCidadaosIdRoute
+  '/_authenticated/cidadaos_/$id': typeof AuthenticatedCidadaosIdRoute
   '/api/public/admin-usuarios': typeof ApiPublicAdminUsuariosRoute
   '/_authenticated/casos_/$id_/editar': typeof AuthenticatedCasosIdEditarRoute
 }
@@ -320,7 +320,7 @@ export interface FileRouteTypes {
     | '/_authenticated/visitas'
     | '/_authenticated/casos_/$id'
     | '/_authenticated/casos_/novo'
-    | '/_authenticated/cidadaos/$id'
+    | '/_authenticated/cidadaos_/$id'
     | '/api/public/admin-usuarios'
     | '/_authenticated/casos_/$id_/editar'
   fileRoutesById: FileRoutesById
@@ -489,12 +489,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCasosNovoRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/cidadaos/$id': {
-      id: '/_authenticated/cidadaos/$id'
-      path: '/$id'
+    '/_authenticated/cidadaos_/$id': {
+      id: '/_authenticated/cidadaos_/$id'
+      path: '/cidadaos/$id'
       fullPath: '/cidadaos/$id'
       preLoaderRoute: typeof AuthenticatedCidadaosIdRouteImport
-      parentRoute: typeof AuthenticatedCidadaosRoute
+      parentRoute: typeof AuthenticatedRoute
     }
     '/api/public/admin-usuarios': {
       id: '/api/public/admin-usuarios'
@@ -513,26 +513,13 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface AuthenticatedCidadaosRouteChildren {
-  AuthenticatedCidadaosIdRoute: typeof AuthenticatedCidadaosIdRoute
-}
-
-const AuthenticatedCidadaosRouteChildren: AuthenticatedCidadaosRouteChildren = {
-  AuthenticatedCidadaosIdRoute: AuthenticatedCidadaosIdRoute,
-}
-
-const AuthenticatedCidadaosRouteWithChildren =
-  AuthenticatedCidadaosRoute._addFileChildren(
-    AuthenticatedCidadaosRouteChildren,
-  )
-
 interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedAgendaRoute: typeof AuthenticatedAgendaRoute
   AuthenticatedAtualizacoesRoute: typeof AuthenticatedAtualizacoesRoute
   AuthenticatedBuscaRoute: typeof AuthenticatedBuscaRoute
   AuthenticatedCasosRoute: typeof AuthenticatedCasosRoute
-  AuthenticatedCidadaosRoute: typeof AuthenticatedCidadaosRouteWithChildren
+  AuthenticatedCidadaosRoute: typeof AuthenticatedCidadaosRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedEquipeRoute: typeof AuthenticatedEquipeRoute
@@ -554,7 +541,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAtualizacoesRoute: AuthenticatedAtualizacoesRoute,
   AuthenticatedBuscaRoute: AuthenticatedBuscaRoute,
   AuthenticatedCasosRoute: AuthenticatedCasosRoute,
-  AuthenticatedCidadaosRoute: AuthenticatedCidadaosRouteWithChildren,
+  AuthenticatedCidadaosRoute: AuthenticatedCidadaosRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedEquipeRoute: AuthenticatedEquipeRoute,
