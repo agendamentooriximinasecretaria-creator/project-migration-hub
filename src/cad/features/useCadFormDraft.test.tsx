@@ -244,6 +244,48 @@ describe('useCadFormDraft', () => {
     await waitFor(() => expect(onRestore).toHaveBeenCalledWith({ values: { full_name: 'Versão local mais nova' } }));
   });
 
+  it('recupera primeiro o rascunho remoto quando o cache local não é mais recente', async () => {
+    draftFns.load.mockResolvedValue({
+      payload: { values: { full_name: 'Rascunho do servidor' } },
+      updatedAt: '2026-12-21T11:00:00.000Z',
+      revision: '22222222-2222-4222-8222-222222222222',
+    });
+    const onRestore = vi.fn((value: Payload) => value);
+    const { result } = renderHook(() => useTestDraft({ values: { full_name: '' } }, onRestore));
+
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(onRestore).toHaveBeenCalledWith({ values: { full_name: 'Rascunho do servidor' } });
+    expect(result.current.revision).toBe('22222222-2222-4222-8222-222222222222');
+    expect(result.current.status).toBe('saved');
+    expect(draftFns.save).not.toHaveBeenCalled();
+  });
+
+  it('não sobrescreve dados digitados enquanto a consulta remota ainda está carregando', async () => {
+    let finishLoad: ((value: unknown) => void) | undefined;
+    draftFns.load.mockReturnValue(new Promise((resolve) => {
+      finishLoad = resolve;
+    }));
+
+    const onRestore = vi.fn((value: Payload) => value);
+    const { result, rerender } = renderHook(
+      ({ payload }: { payload: Payload }) => useTestDraft(payload, onRestore),
+      { initialProps: { payload: { values: { full_name: '' } } } },
+    );
+
+    rerender({ payload: { values: { full_name: 'Nome digitado nesta aba' } } });
+
+    await act(async () => {
+      finishLoad?.({
+        payload: { values: { full_name: 'Rascunho de outra aba' } },
+        updatedAt: '2026-12-21T11:00:00.000Z',
+        revision: '33333333-3333-4333-8333-333333333333',
+      });
+    });
+
+    await waitFor(() => expect(result.current.status).toBe('conflict'));
+    expect(onRestore).not.toHaveBeenCalled();
+  });
+
   it('limpa o cache local e o rascunho remoto após a conclusão do cadastro', async () => {
     draftFns.load.mockResolvedValue({
       payload: { values: { full_name: 'Maria' } },
