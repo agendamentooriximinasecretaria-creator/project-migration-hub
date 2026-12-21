@@ -14,6 +14,7 @@ import type {
   VisitStatus,
 } from '@/cad/lib/types';
 import * as api from './api';
+import type { CadUnicoStatusFilter } from '@/cad/features/goals/goals-utils';
 import { novoIdempotencyKey } from '@/cad/lib/idempotency';
 import { supabase } from '@/cad/lib/supabase';
 import {
@@ -34,7 +35,7 @@ function useInvalidar() {
     const chaves = [
       'dashboard', 'cases', 'case', 'case-events', 'citizens', 'citizen', 'citizen-current-address', 'team',
       'appointments', 'visits', 'pending', 'history', 'audit', 'search',
-      'lookups', 'years', 'organization', 'organization-license', 'import-batches', 'users', 'notifications', 'relatorio', 'neighborhoods',
+      'lookups', 'years', 'organization', 'organization-license', 'cadunico-validity', 'import-batches', 'users', 'notifications', 'relatorio', 'neighborhoods',
       ...extra,
     ];
     chaves.forEach((chave) => void cliente.invalidateQueries({ queryKey: [chave] }));
@@ -197,11 +198,19 @@ export function useFindDuplicates() {
 
 /* -------------------------------------------------------------- cidadãos --- */
 
-export function useCitizens(search: string, page: number, pageSize = 20, dueSoon60 = false, includeDeleted = false) {
+export function useCitizens(search: string, page: number, pageSize = 20, dueSoon60 = false, includeDeleted = false, cadunicoStatus?: CadUnicoStatusFilter) {
   return useQuery({
-    queryKey: ['citizens', search, page, pageSize, dueSoon60, includeDeleted],
-    queryFn: () => api.listCitizens(search, page, pageSize, dueSoon60, includeDeleted),
+    queryKey: ['citizens', search, page, pageSize, dueSoon60, includeDeleted, cadunicoStatus],
+    queryFn: () => api.listCitizens(search, page, pageSize, dueSoon60, includeDeleted, cadunicoStatus),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useCadUnicoValidityCounts() {
+  return useQuery({
+    queryKey: ['cadunico-validity'],
+    queryFn: api.getCadUnicoValidityCounts,
+    staleTime: 60_000,
   });
 }
 
