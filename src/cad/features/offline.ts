@@ -88,22 +88,37 @@ function chaveContagem(contexto: ContextoOffline): string {
   return `${CHAVE_CONTAGEM}:${contexto.organizationId}:${contexto.userId}`;
 }
 
+function parseContagem(value: string | null): number | null {
+  if (value === null || !/^\d+$/.test(value)) return null;
+  const total = Number(value);
+  return Number.isSafeInteger(total) ? total : null;
+}
+
 function salvarContagem(contexto: ContextoOffline, total: number): void {
   try {
-    // Somente um contador sem PII permanece no localStorage; os payloads ficam cifrados no IndexedDB.
+    // Apenas contadores agregados sem payload/PII permanecem no localStorage.
     localStorage.setItem(chaveContagem(contexto), String(Math.max(0, Math.floor(total))));
+    let totalGlobal = 0;
+    const prefix = `${CHAVE_CONTAGEM}:`;
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(prefix)) {
+        totalGlobal += parseContagem(localStorage.getItem(key)) ?? 0;
+      }
+    }
+    localStorage.setItem(CHAVE_CONTAGEM, String(totalGlobal));
   } catch {
     // A fila criptografada continua sendo a fonte de verdade.
   }
 }
 
 function lerContagem(contexto: ContextoOffline | null): number | null {
-  if (!contexto) return null;
   try {
-    const value = localStorage.getItem(chaveContagem(contexto));
-    if (value === null || !/^\\d+$/.test(value)) return null;
-    const total = Number(value);
-    return Number.isSafeInteger(total) ? total : null;
+    const global = parseContagem(localStorage.getItem(CHAVE_CONTAGEM));
+    if (global !== null) return global;
+    const scoped = contexto ? parseContagem(localStorage.getItem(chaveContagem(contexto))) : null;
+    if (scoped !== null) return scoped;
+    return parseContagem(localStorage.getItem(`${CHAVE_FILA_LEGADA}:count`));
   } catch {
     return null;
   }
@@ -180,6 +195,7 @@ async function migrarFilaLegada(): Promise<void> {
     for (const operation of operations) {
       await saveCadOfflineQueueOperation(scope, operation.id, operation);
     }
+    salvarContagem(scope, operations.length);
   }
   try {
     localStorage.removeItem(CHAVE_FILA_LEGADA);
@@ -277,11 +293,11 @@ export async function contarPendenciasLocaisRapida(): Promise<number> {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível migrar a fila offline antiga.');
     }
-    return 0;
+    return lerContagem(null) ?? 0;
   }
   try {
     await garantirFilaCarregada();
-    return filaEmMemoria.length;
+    return lerContagem(contextoOffline) ?? filaEmMemoria.length;
   } catch {
     return lerContagem(contextoOffline) ?? 0;
   }

@@ -83,8 +83,7 @@ describe('fila offline criptografada: concorrência e persistência', () => {
 
     await enfileirar('createTeamMember', { full_name: 'Servidor inicial' });
     const sincronizacao = sincronizarFila();
-
-    expect(storage.createTeamMember).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(storage.createTeamMember).toHaveBeenCalledOnce());
     await enfileirar('createTeamMember', { full_name: 'Servidor incluído durante a sincronização' });
     concluirEnvio();
 
@@ -95,6 +94,7 @@ describe('fila offline criptografada: concorrência e persistência', () => {
   });
 
   it('não executa fallback se o armazenamento criptografado falhar', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
     storage.save.mockRejectedValueOnce(new DOMException('Quota excedida', 'QuotaExceededError'));
     const fallback = vi.fn(() => ({ id: 'pendente-falso' }));
     const alerta = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-test');
