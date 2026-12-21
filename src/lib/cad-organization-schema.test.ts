@@ -14,6 +14,7 @@ const baseOrganization = {
   admin_full_name: 'Administrador Municipal',
   admin_email: 'admin@prefeitura.gov.br',
   admin_password: 'Senha-Segura-2026!',
+    idempotency_key: '11111111-1111-4111-8111-111111111111',
 };
 
 describe('cadOrganizationSchema — plano e licenças', () => {

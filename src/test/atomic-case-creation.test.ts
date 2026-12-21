@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CaseFormValues } from '@/cad/lib/types';
 
-const { rpcMock, fromMock } = vi.hoisted(() => ({ rpcMock: vi.fn(), fromMock: vi.fn() }));
+const { rpcMock, fromMock, outbox } = vi.hoisted(() => ({
+  rpcMock: vi.fn(),
+  fromMock: vi.fn(),
+  outbox: { rows: [] as any[] },
+}));
 
 vi.mock('@/cad/lib/supabase', () => ({
   exigirSupabase: () => ({ rpc: rpcMock, from: fromMock }),
@@ -10,6 +14,16 @@ vi.mock('@/cad/lib/supabase', () => ({
 vi.mock('@/cad/demo/localDb', () => ({
   demoCreateCase: vi.fn(),
   demoCreateAppointment: vi.fn(),
+}));
+vi.mock('@/cad/lib/cad-offline-queue-storage', () => ({
+  saveCadOfflineQueueOperation: vi.fn(async (_scope: any, id: string, payload: any) => {
+    outbox.rows = [...outbox.rows.filter((row) => row.id !== id), { id, payload: structuredClone(payload) }];
+  }),
+  loadCadOfflineQueueOperations: vi.fn(async () => outbox.rows.map((row) => structuredClone(row.payload))),
+  deleteCadOfflineQueueOperations: vi.fn(async (_scope: any, ids: string[]) => {
+    outbox.rows = outbox.rows.filter((row) => !ids.includes(row.id));
+  }),
+  clearCadOfflineQueueScope: vi.fn(async () => { outbox.rows = []; }),
 }));
 
 import * as api from '@/cad/features/api';
@@ -39,9 +53,12 @@ const CASE_RECORD = {
 function queryBuilder(table: string) {
   const response = table === 'service_cases' ? { data: CASE_RECORD, error: null } : table === 'appointments' ? { data: { id: APPOINTMENT_ID, organization_id: ORG_ID, case_id: CASE_ID, scheduled_date: CASE.appointment_date, scheduled_time: CASE.appointment_time, assigned_to: null, status: 'agendado', notes: null, created_by: null, created_at: '2026-12-21T10:00:00Z', updated_at: '2026-12-21T10:00:00Z' }, error: null } : { data: [], error: null };
   const builder: Record<string, unknown> = {};
-  for (const method of ['select', 'update', 'insert', 'eq', 'in', 'neq', 'order']) builder[method] = vi.fn(() => builder);
+  for (const method of ['select', 'update', 'insert', 'eq', 'in', 'neq', 'is', 'order']) builder[method] = vi.fn(() => builder);
   builder['single'] = vi.fn(async () => response);
-  builder['maybeSingle'] = vi.fn(async () => ({ data: null, error: null }));
+  builder['maybeSingle'] = vi.fn(async () => ({
+    data: table === 'citizens' ? { id: CITIZEN_ID } : null,
+    error: null,
+  }));
   builder['then'] = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
     Promise.resolve(response).then(resolve, reject);
   return builder;
@@ -51,6 +68,7 @@ function sampleInput(): CaseFormValues { return { ...CASE }; }
 beforeEach(() => {
   rpcMock.mockReset();
   fromMock.mockReset();
+  outbox.rows = [];
   fromMock.mockImplementation((table: string) => queryBuilder(table));
   rpcMock.mockImplementation(async (name: string) => {
     if (name === 'fn_current_org') return { data: ORG_ID, error: null };

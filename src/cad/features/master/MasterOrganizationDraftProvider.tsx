@@ -15,6 +15,7 @@ export type OrganizationForm = {
   name: string;
   acronym: string;
   city: string;
+  prefeitura_cnpj: string;
   state: string;
   organization_type: OrganizationType;
   plan_id: string | null;
@@ -35,6 +36,7 @@ function createInitialOrganizationForm(): OrganizationForm {
     name: '',
     acronym: '',
     city: '',
+    prefeitura_cnpj: '',
     state: '',
     organization_type: 'public',
     plan_id: null,

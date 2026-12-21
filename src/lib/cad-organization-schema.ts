@@ -25,7 +25,12 @@ export const cadOrganizationSchema = z.object({
   due_day: z.coerce.number().int().min(1).max(31).default(10),
   max_users: z.coerce.number().int().min(1).max(1_000_000).default(10),
   contract_notes: z.string().trim().max(4000).nullable().optional(),
+  prefeitura_cnpj: z.string().trim().max(24).optional().transform((value) => {
+    const digits = (value ?? '').replace(/\D/g, '');
+    return digits || null;
+  }).refine((value) => value === null || value.length === 14, 'Informe um CNPJ válido com 14 dígitos.'),
   seed_default_neighborhoods: z.boolean().optional(),
+  idempotency_key: z.uuid(),
   admin_full_name: z.string().trim().min(3).max(160),
   admin_email: z.email().trim().toLowerCase(),
   admin_password: z.string().min(12).max(128),

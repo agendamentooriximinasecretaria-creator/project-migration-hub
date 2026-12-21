@@ -4,7 +4,7 @@ import {
 } from '@/cad/lib/form-drafts';
 
 const DB_NAME = 'cad-visita-form-drafts';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const DRAFT_STORE = 'drafts';
 const KEY_STORE = 'keys';
 const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
@@ -50,6 +50,9 @@ function openDatabase(): Promise<IDBDatabase> {
       }
       if (!request.result.objectStoreNames.contains(KEY_STORE)) {
         request.result.createObjectStore(KEY_STORE);
+      }
+      if (!request.result.objectStoreNames.contains('outbox')) {
+        request.result.createObjectStore('outbox');
       }
     };
     request.onsuccess = () => {
@@ -114,7 +117,7 @@ async function obterChaveExistente(organizationId: string, userId: string): Prom
   return typeof CryptoKey !== 'undefined' && key instanceof CryptoKey ? key : null;
 }
 
-async function obterOuCriarChave(organizationId: string, userId: string): Promise<CryptoKey> {
+export async function getOrCreateCadLocalEncryptionKey(organizationId: string, userId: string): Promise<CryptoKey> {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
     throw new Error('Este navegador não oferece criptografia local segura para rascunhos.');
   }
@@ -223,7 +226,7 @@ export async function saveCadLocalFormDraft(
   const payload = parseCadFormDraftPayload(input.formType, input.payload);
   if (!payload) throw new Error('O rascunho local não passou pela validação de segurança.');
 
-  const key = await obterOuCriarChave(input.organizationId, input.userId);
+  const key = await getOrCreateCadLocalEncryptionKey(input.organizationId, input.userId);
   const updatedAt = input.updatedAt ?? new Date().toISOString();
   const storageKey = cadLocalFormDraftStorageKey(
     input.organizationId,

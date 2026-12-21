@@ -130,6 +130,9 @@ export interface Citizen {
   cadunico_last_updated_at?: string | null;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deleted_reason?: string | null;
 }
 
 export interface CitizenDependent {
@@ -151,6 +154,9 @@ export interface CitizenAddress {
   is_current: boolean;
   created_at: string;
   created_by: string | null;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deleted_reason?: string | null;
 }
 
 export interface ReferenceYear {

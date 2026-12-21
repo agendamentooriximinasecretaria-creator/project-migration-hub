@@ -14,6 +14,12 @@ import type {
 import * as api from './api';
 import { idempotencyKeyFromOperationId } from '@/cad/lib/idempotency';
 import { deleteCadLocalFormDraft } from '@/cad/lib/cad-form-draft-local';
+import {
+  clearCadOfflineQueueScope,
+  deleteCadOfflineQueueOperations,
+  loadCadOfflineQueueOperations,
+  saveCadOfflineQueueOperation,
+} from '@/cad/lib/cad-offline-queue-storage';
 
 /* ============================================================================
  * Modo offline seguro (simples e prático)
@@ -62,99 +68,69 @@ interface ContextoOffline {
 
 let contextoOffline: ContextoOffline | null = null;
 
-/** Define o contexto confiável a partir do perfil carregado no servidor. */
-export function definirContextoOffline(userId: string | null, organizationId: string | null): void {
-  contextoOffline = userId && organizationId ? { userId, organizationId } : null;
-}
-
-const CHAVE_FILA = 'cad-visita-fila-offline-v1';
-const CHAVE_CONTAGEM_FILA = `${CHAVE_FILA}:count`;
+const CHAVE_FILA_LEGADA = 'cad-visita-fila-offline-v1';
+const CHAVE_CONTAGEM = 'cad-visita-fila-offline-count';
 const EVENTO_FILA = 'cad-fila-alterada';
 let sincronizando = false;
+let filaEmMemoria: Operacao[] = [];
+let contextoCarregado: string | null = null;
+let cargaContexto: Promise<void> | null = null;
 
-function salvarContagemRapida(total: number): void {
+function agora(): string {
+  return new Date().toISOString();
+}
+
+function chaveContexto(contexto: ContextoOffline): string {
+  return `${contexto.organizationId}:${contexto.userId}`;
+}
+
+function chaveContagem(contexto: ContextoOffline): string {
+  return `${CHAVE_CONTAGEM}:${contexto.organizationId}:${contexto.userId}`;
+}
+
+function parseContagem(value: string | null): number | null {
+  if (value === null || !/^\d+$/.test(value)) return null;
+  const total = Number(value);
+  return Number.isSafeInteger(total) ? total : null;
+}
+
+function salvarContagem(contexto: ContextoOffline, total: number): void {
   try {
-    localStorage.setItem(CHAVE_CONTAGEM_FILA, String(Math.max(0, Math.floor(total))));
+    // Apenas contadores agregados sem payload/PII permanecem no localStorage.
+    localStorage.setItem(chaveContagem(contexto), String(Math.max(0, Math.floor(total))));
+    let totalGlobal = 0;
+    const prefix = `${CHAVE_CONTAGEM}:`;
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(prefix)) {
+        totalGlobal += parseContagem(localStorage.getItem(key)) ?? 0;
+      }
+    }
+    localStorage.setItem(CHAVE_CONTAGEM, String(totalGlobal));
   } catch {
-    // A contagem é apenas um atalho; a fila original continua sendo a fonte da verdade.
+    // A fila criptografada continua sendo a fonte de verdade.
   }
 }
 
-function lerContagemRapida(): number | null {
+function lerContagem(contexto: ContextoOffline | null): number | null {
   try {
-    const valor = localStorage.getItem(CHAVE_CONTAGEM_FILA);
-    if (valor === null || !/^\d+$/.test(valor)) return null;
-    const total = Number(valor);
-    return Number.isSafeInteger(total) ? total : null;
+    const global = parseContagem(localStorage.getItem(CHAVE_CONTAGEM));
+    if (global !== null) return global;
+    const scoped = contexto ? parseContagem(localStorage.getItem(chaveContagem(contexto))) : null;
+    if (scoped !== null) return scoped;
+    return parseContagem(localStorage.getItem(`${CHAVE_FILA_LEGADA}:count`));
   } catch {
     return null;
   }
 }
 
-/** Conta elementos do array JSON em blocos, cedendo a thread entre blocos grandes. */
-async function contarArrayJsonSemBloquear(texto: string): Promise<number> {
-  const json = texto.trim();
-  if (!json.startsWith('[')) return 0;
-
-  let profundidade = 0;
-  let dentroDeString = false;
-  let escape = false;
-  let temItem = false;
-  let separadores = 0;
-
-  for (let indice = 1; indice < json.length; indice += 1) {
-    if (indice % 65_536 === 0) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    }
-
-    const caractere = json[indice]!;
-    if (dentroDeString) {
-      if (escape) escape = false;
-      else if (caractere === '\\') escape = true;
-      else if (caractere === '"') dentroDeString = false;
-      continue;
-    }
-
-    if (caractere === '"') {
-      dentroDeString = true;
-      if (profundidade === 0) temItem = true;
-    } else if (caractere === '{' || caractere === '[') {
-      if (profundidade === 0) temItem = true;
-      profundidade += 1;
-    } else if (caractere === '}' || caractere === ']') {
-      if (caractere === ']' && profundidade === 0) break;
-      profundidade = Math.max(0, profundidade - 1);
-    } else if (caractere === ',' && profundidade === 0) {
-      separadores += 1;
-    } else if (!/\s/.test(caractere) && profundidade === 0) {
-      temItem = true;
-    }
-  }
-
-  return temItem ? separadores + 1 : 0;
-}
-
-// Uma gravação feita por outra aba invalida apenas o atalho; nunca altera a fila.
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (evento) => {
-    if (evento.key === CHAVE_FILA) {
-      try {
-        localStorage.removeItem(CHAVE_CONTAGEM_FILA);
-        void contarPendenciasLocaisRapida();
-      } catch {
-        // A próxima leitura poderá recalcular a contagem.
-      }
-    }
-  });
+function notificarFilaAlterada(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_FILA));
 }
 
 function uid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `op-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
-}
-
-function agora(): string {
-  return new Date().toISOString();
 }
 
 export function estaOnline(): boolean {
@@ -166,157 +142,173 @@ export function falhaDeRede(erro: unknown): boolean {
   if (!erro) return false;
   const mensagens = [
     erro instanceof Error ? erro.message : '',
-    typeof erro === 'object' && 'message' in (erro as object) ? String((erro as { message?: unknown  | undefined}).message ?? '') : '',
+    typeof erro === 'object' && 'message' in (erro as object) ? String((erro as { message?: unknown }).message ?? '') : '',
     String(erro),
-  ]
-    .join(' ')
-    .toLowerCase();
+  ].join(' ').toLowerCase();
   return [
-    'failed to fetch',
-    'networkerror',
-    'network error',
-    'network request failed',
-    'err_network',
-    'fetch failed',
-    'load failed',
-    'timeout',
-    'offline',
-  ].some((t) => mensagens.includes(t));
+    'failed to fetch', 'networkerror', 'network error', 'network request failed',
+    'err_network', 'fetch failed', 'load failed', 'timeout', 'offline',
+  ].some((value) => mensagens.includes(value));
 }
 
-type LeituraFila =
-  | { ok: true; fila: Operacao[] }
-  | { ok: false };
-
-/** Lê a fila distinguindo uma fila vazia de uma falha de armazenamento/leitura. */
-function lerFilaPersistida(): LeituraFila {
+async function migrarFilaLegada(): Promise<void> {
+  let raw: string | null;
   try {
-    const bruto = localStorage.getItem(CHAVE_FILA);
-    const lista = bruto ? (JSON.parse(bruto) as unknown) : [];
-    if (!Array.isArray(lista)) return { ok: false };
-    salvarContagemRapida(lista.length);
-    return { ok: true, fila: lista as Operacao[] };
+    raw = localStorage.getItem(CHAVE_FILA_LEGADA);
   } catch {
-    return { ok: false };
+    throw new Error('Não foi possível ler a fila offline antiga. As pendências foram preservadas.');
   }
+  if (!raw) return;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    throw new Error('A fila offline antiga está inválida. Ela foi mantida para recuperação; nenhuma pendência foi removida.');
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error('A fila offline antiga não está em formato reconhecido. Ela foi mantida para recuperação.');
+  }
+
+  const grouped = new Map<string, { scope: ContextoOffline; operations: Operacao[] }>();
+  for (const item of parsed) {
+    if (
+      !item || typeof item !== 'object'
+      || typeof (item as Operacao).id !== 'string'
+      || typeof (item as Operacao).userId !== 'string'
+      || typeof (item as Operacao).organizationId !== 'string'
+      || !(item as Operacao).userId
+      || !(item as Operacao).organizationId
+    ) {
+      throw new Error('Há uma pendência offline antiga sem identificação segura de usuário e município. A fila original foi mantida, sem sincronização ou descarte.');
+    }
+    const operation = item as Operacao;
+    const scope = { userId: operation.userId!, organizationId: operation.organizationId! };
+    const key = chaveContexto(scope);
+    const group = grouped.get(key) ?? { scope, operations: [] };
+    group.operations.push(operation);
+    grouped.set(key, group);
+  }
+
+  // Persiste cada operação com AES-GCM antes de apagar a fila legada em texto puro.
+  for (const { scope, operations } of grouped.values()) {
+    for (const operation of operations) {
+      await saveCadOfflineQueueOperation(scope, operation.id, operation);
+    }
+    salvarContagem(scope, operations.length);
+  }
+  try {
+    localStorage.removeItem(CHAVE_FILA_LEGADA);
+    localStorage.removeItem(`${CHAVE_FILA_LEGADA}:count`);
+  } catch {
+    // Repetir a migração é seguro: gravações usam a chave estável da operação.
+    throw new Error('As operações foram criptografadas, mas não foi possível remover a cópia antiga. Tente novamente.');
+  }
+}
+
+async function carregarFilaDoContexto(contexto: ContextoOffline): Promise<void> {
+  const key = chaveContexto(contexto);
+  if (contextoCarregado === key) return;
+  await migrarFilaLegada();
+  const operations = await loadCadOfflineQueueOperations(contexto);
+  filaEmMemoria = operations as Operacao[];
+  contextoCarregado = key;
+  salvarContagem(contexto, filaEmMemoria.length);
+  notificarFilaAlterada();
+}
+
+export function definirContextoOffline(userId: string | null, organizationId: string | null): void {
+  contextoOffline = userId && organizationId ? { userId, organizationId } : null;
+  contextoCarregado = null;
+  filaEmMemoria = [];
+  cargaContexto = contextoOffline
+    ? carregarFilaDoContexto(contextoOffline).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Não foi possível carregar a fila offline segura.';
+      toast.error(message);
+    }).finally(() => { cargaContexto = null; })
+    : null;
+  notificarFilaAlterada();
+}
+
+async function garantirFilaCarregada(): Promise<ContextoOffline> {
+  const contexto = contextoOffline;
+  if (!contexto) {
+    throw new Error('Não foi possível vincular a operação offline a uma organização autenticada. Reconecte e entre novamente.');
+  }
+  if (cargaContexto) await cargaContexto;
+  if (contextoCarregado !== chaveContexto(contexto)) await carregarFilaDoContexto(contexto);
+  return contexto;
 }
 
 export function lerFila(): Operacao[] {
-  const leitura = lerFilaPersistida();
-  return leitura.ok ? leitura.fila : [];
+  return [...filaEmMemoria];
 }
 
-/** Retorna false quando a fila principal não pôde ser persistida. */
-function gravarFila(fila: Operacao[]): boolean {
-  try {
-    localStorage.setItem(CHAVE_FILA, JSON.stringify(fila));
-  } catch {
-    return false;
-  }
-
-  salvarContagemRapida(fila.length);
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_FILA));
-  return true;
-}
-
-export function enfileirar(tipo: TipoOperacao, payload: unknown, draftToClear?: DraftCleanup): Operacao {
-  const leitura = lerFilaPersistida();
-  if (!leitura.ok) {
-    const mensagem = 'Não foi possível acessar a fila offline deste dispositivo. A operação não foi registrada; reconecte-se à internet e tente novamente.';
-    toast.error(mensagem);
-    throw new Error('Falha ao ler a fila offline no dispositivo (armazenamento indisponível ou inválido).');
-  }
-
-  const contexto = contextoOffline;
-  if (!contexto) throw new Error('Não foi possível vincular a operação offline a uma organização autenticada. Reconecte e entre novamente.');
-
-  const op: Operacao = {
-    id: uid(), tipo, payload, criadaEm: agora(),
-    userId: contexto.userId, organizationId: contexto.organizationId,
+export async function enfileirar(
+  tipo: TipoOperacao,
+  payload: unknown,
+  draftToClear?: DraftCleanup,
+): Promise<Operacao> {
+  const contexto = await garantirFilaCarregada();
+  const operation: Operacao = {
+    id: uid(),
+    tipo,
+    payload,
+    criadaEm: agora(),
+    userId: contexto.userId,
+    organizationId: contexto.organizationId,
     ...(draftToClear ? { draftToClear } : {}),
   };
-  const fila = [...leitura.fila, op];
-  if (!gravarFila(fila)) {
-    toast.error('Não há espaço no armazenamento do navegador para salvar esta operação offline. Sincronize suas pendências com a internet para liberar espaço.');
-    throw new Error('Falha ao persistir operação offline no dispositivo (armazenamento cheio ou indisponível).');
-  }
-  return op;
+  await saveCadOfflineQueueOperation(contexto, operation.id, operation);
+  filaEmMemoria = [...filaEmMemoria, operation];
+  salvarContagem(contexto, filaEmMemoria.length);
+  notificarFilaAlterada();
+  return operation;
 }
 
 export function tamanhoFila(): number {
-  if (!contextoOffline) return 0;
-  return lerFila().filter(
-    (op) => op.userId === contextoOffline?.userId && op.organizationId === contextoOffline?.organizationId,
-  ).length;
+  return contextoOffline ? (lerContagem(contextoOffline) ?? filaEmMemoria.length) : 0;
 }
 
-export function limparFila(): void {
-  if (!contextoOffline) return;
-  const contexto = contextoOffline;
-  const fila = lerFilaPersistida();
-  if (!fila.ok || !gravarFila(fila.fila.filter(
-    (op) => op.userId !== contexto.userId || op.organizationId !== contexto.organizationId,
-  ))) {
-    toast.error('Não foi possível atualizar a fila offline. Nenhuma pendência foi removida.');
-  }
+export async function limparFila(): Promise<void> {
+  const contexto = await garantirFilaCarregada();
+  await clearCadOfflineQueueScope(contexto);
+  filaEmMemoria = [];
+  salvarContagem(contexto, 0);
+  notificarFilaAlterada();
 }
 
-/** Conta todas as operações locais, inclusive as vinculadas a sessões anteriores. */
 export function contarPendenciasLocais(): number {
-  return lerFila().length;
+  return tamanhoFila();
 }
 
-/**
- * Contagem estritamente não bloqueante para o clique em Sair.
- * Lê somente o pequeno metadado lateral. Quando ele não existe (fila antiga),
- * retorna null em vez de ler/serializar a fila completa durante o logout.
- * A fila original nunca é removida por esta função.
- */
 export function contarPendenciasLocaisParaLogout(): number | null {
-  return lerContagemRapida();
+  return lerContagem(contextoOffline);
 }
 
-/**
- * Migração da contagem de filas antigas. Executada em segundo plano no boot,
- * nunca aguardada no clique de logout.
- */
-let contagemEmAndamento: Promise<number> | null = null;
-
-export function contarPendenciasLocaisRapida(): Promise<number> {
-  const contagemSalva = lerContagemRapida();
-  if (contagemSalva !== null) return Promise.resolve(contagemSalva);
-  if (contagemEmAndamento) return contagemEmAndamento;
-
-  contagemEmAndamento = Promise.resolve().then(async () => {
-    let bruto: string | null;
+export async function contarPendenciasLocaisRapida(): Promise<number> {
+  if (!contextoOffline) {
     try {
-      bruto = localStorage.getItem(CHAVE_FILA);
-    } catch {
-      return 0;
+      await migrarFilaLegada();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível migrar a fila offline antiga.');
     }
-
-    if (!bruto) {
-      salvarContagemRapida(0);
-      return 0;
-    }
-
-    const total = await contarArrayJsonSemBloquear(bruto);
-    salvarContagemRapida(total);
-    return total;
-  }).finally(() => {
-    contagemEmAndamento = null;
-  });
-
-  return contagemEmAndamento;
+    return lerContagem(null) ?? 0;
+  }
+  try {
+    await garantirFilaCarregada();
+    return lerContagem(contextoOffline) ?? filaEmMemoria.length;
+  } catch {
+    return lerContagem(contextoOffline) ?? 0;
+  }
 }
 
-/** Descarta a fila local somente após confirmação explícita do usuário. */
-export function descartarFilaLocal(): void {
-  if (!gravarFila([])) {
-    toast.error('Não foi possível limpar a fila offline deste dispositivo. As pendências foram mantidas.');
-    return;
-  }
-  contextoOffline = null;
+export async function descartarFilaLocal(): Promise<void> {
+  const contexto = await garantirFilaCarregada();
+  await clearCadOfflineQueueScope(contexto);
+  filaEmMemoria = [];
+  salvarContagem(contexto, 0);
+  notificarFilaAlterada();
 }
 
 /* ------------------------------------------------------------ fallbacks ---- */
@@ -429,7 +421,14 @@ export async function executarOffline<T>(
       if (!falhaDeRede(erro)) throw erro;
     }
   }
-  enfileirar(tipo, payload, draftToClear);
+  try {
+    await enfileirar(tipo, payload, draftToClear);
+  } catch (error) {
+    toast.error(error instanceof Error
+      ? error.message
+      : 'Não foi possível salvar a operação offline com segurança. Nenhuma alteração foi registrada.');
+    throw error;
+  }
   return fallback();
 }
 
@@ -560,49 +559,39 @@ export async function sincronizarFila(): Promise<{ ok: number; erros: number }> 
   if (modoDemo || !estaOnline() || sincronizando || !contextoOffline) {
     return { ok: 0, erros: 0 };
   }
-  const leituraInicial = lerFilaPersistida();
-  if (!leituraInicial.ok) {
-    toast.error('Não foi possível acessar a fila offline. As pendências foram mantidas e não foram sincronizadas.');
-    return { ok: 0, erros: 1 };
-  }
 
   sincronizando = true;
-  const fila = leituraInicial.fila;
-  const contexto = contextoOffline;
-  const executaveis = fila.filter(
-    (op) => op.userId === contexto.userId && op.organizationId === contexto.organizationId,
-  );
-  const concluidas = new Set<string>();
   let ok = 0;
-
+  const concluidas: string[] = [];
   try {
-    for (const op of executaveis) {
+    const contexto = await garantirFilaCarregada();
+    const executaveis = [...filaEmMemoria];
+    for (const operation of executaveis) {
       try {
-        await executarOperacao(op);
-        concluidas.add(op.id);
+        await executarOperacao(operation);
+        concluidas.push(operation.id);
         ok += 1;
       } catch {
-        // Erro de rede ou de negócio: mantém esta e as próximas operações para revisão.
+        // Erro de rede ou negócio: mantém esta e as próximas operações cifradas.
         break;
       }
     }
-  } finally {
-    // Relê a fila no momento da gravação para não apagar operações adicionadas
-    // enquanto as requisições anteriores estavam sendo transmitidas.
-    // Preserva operações de outros usuários/organizações e filas legadas sem vínculo.
-    const leituraAtualizada = lerFilaPersistida();
-    if (!leituraAtualizada.ok) {
-      toast.error('A sincronização terminou, mas não foi possível reler a fila local. As pendências foram mantidas; revise-as antes de sincronizar novamente.');
-    } else if (!gravarFila(leituraAtualizada.fila.filter((op) => !concluidas.has(op.id)))) {
-      toast.error('A sincronização terminou, mas o navegador não conseguiu atualizar a fila local. As operações enviadas continuam registradas; revise as pendências antes de sincronizar novamente.');
+
+    if (concluidas.length > 0) {
+      // Apaga somente IDs concluídos; novas operações enfileiradas durante o envio permanecem.
+      await deleteCadOfflineQueueOperations(contexto, concluidas);
+      const concluidasSet = new Set(concluidas);
+      filaEmMemoria = filaEmMemoria.filter((operation) => !concluidasSet.has(operation.id));
+      salvarContagem(contexto, filaEmMemoria.length);
+      notificarFilaAlterada();
     }
+    return { ok, erros: filaEmMemoria.length };
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : 'A fila offline não pôde ser lida com segurança. As pendências foram preservadas.');
+    return { ok, erros: Math.max(1, filaEmMemoria.length) };
+  } finally {
     sincronizando = false;
   }
-
-  const erros = lerFila().filter(
-    (op) => op.userId === contexto.userId && op.organizationId === contexto.organizationId,
-  ).length;
-  return { ok, erros };
 }
 
 /* ------------------------------------------------------------------ hook ---- */

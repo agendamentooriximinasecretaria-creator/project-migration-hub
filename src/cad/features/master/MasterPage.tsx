@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Copy, CreditCard, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, StickyNote, UserPlus } from 'lucide-react';
@@ -17,6 +17,7 @@ import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, creat
 import { MasterPlansPanel } from './MasterPlansPanel';
 import { MasterCommercialSimulator } from './MasterCommercialSimulator';
 import { useMasterOrganizationDraft, type OrganizationForm } from './MasterOrganizationDraftProvider';
+import { novoIdempotencyKey } from '@/cad/lib/idempotency';
 
 type OrganizationEditForm = {
   id: string; name: string; acronym: string; city: string; state: string;
@@ -136,6 +137,7 @@ export function MasterPage() {
   const [buscaOrganizacao, setBuscaOrganizacao] = useState('');
   const [pixConfigAberta,setPixConfigAberta]=useState(false);
   const [pixForm,setPixForm]=useState<MasterPixForm>(PIX_FORM_INICIAL);
+  const createRequestRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const planCatalog = useQuery({
     queryKey: ['master', 'organization-plans'],
@@ -153,10 +155,19 @@ export function MasterPage() {
   useEffect(()=>{if(!pixSettings.data)return;setPixForm({recipient_name:pixSettings.data.recipient_name??'',recipient_document:pixSettings.data.recipient_document??'',pix_key:pixSettings.data.pix_key??'',bank_name:pixSettings.data.bank_name??'',bank_branch:pixSettings.data.bank_branch??'',bank_account:pixSettings.data.bank_account??'',billing_contact:pixSettings.data.billing_contact??''});},[pixSettings.data]);
 
   const createMutation = useMutation({
-    mutationFn: (values: OrganizationForm) => criar({
-      data: { ...values, slug: gerarSlug(values.name) },
-    }),
+    mutationFn: (values: OrganizationForm) => {
+      // Reutiliza a chave apenas para retry do mesmo formulário; alterações geram nova tentativa.
+      const payload = { ...values, slug: gerarSlug(values.name) };
+      const fingerprint = JSON.stringify(payload);
+      if (!createRequestRef.current || createRequestRef.current.fingerprint !== fingerprint) {
+        createRequestRef.current = { fingerprint, key: novoIdempotencyKey() };
+      }
+      return criar({
+        data: { ...payload, idempotency_key: createRequestRef.current.key },
+      });
+    },
     onSuccess: async (result) => {
+      createRequestRef.current = null;
       setNotice(`Organização "${result.organization.name}" criada e primeiro administrador liberado.`);
       resetOrganizationDraft();
       await Promise.all([
@@ -961,6 +972,19 @@ export function MasterPage() {
                 <Label htmlFor="org-name">{form.organization_type === 'public' ? 'Nome do órgão público / Prefeitura' : 'Razão social da empresa'}</Label>
                 <Input id="org-name" value={form.name} onChange={(e) => atualizar('name', e.target.value)} required minLength={3} maxLength={160} placeholder={form.organization_type === 'public' ? 'Ex.: Prefeitura Municipal de ...' : 'Ex.: Empresa Exemplo Ltda.'} />
               </div>
+              {form.organization_type === 'public' ? (
+                <div className="space-y-1">
+                  <Label htmlFor="org-cnpj">CNPJ da prefeitura (opcional)</Label>
+                  <Input
+                    id="org-cnpj"
+                    value={form.prefeitura_cnpj}
+                    onChange={(event) => setForm((current) => ({ ...current, prefeitura_cnpj: event.target.value.replace(/\D/g, '').slice(0, 14) }))}
+                    inputMode="numeric"
+                    maxLength={14}
+                    placeholder="Somente números"
+                  />
+                </div>
+              ) : null}
               <div className="space-y-1">
                 <Label htmlFor="org-slug">Identificador</Label>
                 <Input id="org-slug" value={slugAtual} readOnly />
