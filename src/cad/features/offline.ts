@@ -38,6 +38,12 @@ export type TipoOperacao =
   | 'createTeamMember'
   | 'updateTeamMember';
 
+export type DraftCleanup = {
+  formType: 'case-create' | 'citizen-create';
+  draftKey: string;
+  expectedRevision: string | null;
+};
+
 interface Operacao {
   id: string;
   tipo: TipoOperacao;
@@ -45,6 +51,7 @@ interface Operacao {
   criadaEm: string;
   userId?: string;
   organizationId?: string;
+  draftToClear?: DraftCleanup;
 }
 
 interface ContextoOffline {
@@ -211,7 +218,7 @@ function gravarFila(fila: Operacao[]): boolean {
   return true;
 }
 
-export function enfileirar(tipo: TipoOperacao, payload: unknown): Operacao {
+export function enfileirar(tipo: TipoOperacao, payload: unknown, draftToClear?: DraftCleanup): Operacao {
   const leitura = lerFilaPersistida();
   if (!leitura.ok) {
     const mensagem = 'Não foi possível acessar a fila offline deste dispositivo. A operação não foi registrada; reconecte-se à internet e tente novamente.';
@@ -225,6 +232,7 @@ export function enfileirar(tipo: TipoOperacao, payload: unknown): Operacao {
   const op: Operacao = {
     id: uid(), tipo, payload, criadaEm: agora(),
     userId: contexto.userId, organizationId: contexto.organizationId,
+    ...(draftToClear ? { draftToClear } : {}),
   };
   const fila = [...leitura.fila, op];
   if (!gravarFila(fila)) {
@@ -410,6 +418,7 @@ export async function executarOffline<T>(
   payload: unknown,
   executar: () => Promise<T>,
   fallback: () => T,
+  draftToClear?: DraftCleanup,
 ): Promise<T> {
   if (modoDemo) return executar();
   if (estaOnline()) {
@@ -419,16 +428,27 @@ export async function executarOffline<T>(
       if (!falhaDeRede(erro)) throw erro;
     }
   }
-  enfileirar(tipo, payload);
+  enfileirar(tipo, payload, draftToClear);
   return fallback();
 }
 
 async function executarOperacao(op: Operacao): Promise<void> {
   switch (op.tipo) {
     case 'createCase': {
-      const payload = op.payload as CaseFormValues | { values: CaseFormValues; requestId: string };
+      const payload = op.payload as CaseFormValues | { values: CaseFormValues; requestId: string; draftToClear?: DraftCleanup };
       if ('values' in payload && 'requestId' in payload) {
         await api.createCase(payload.values, payload.requestId);
+        if ('draftToClear' in payload && payload.draftToClear) {
+          try {
+            await api.deleteFormDraftAfterOfflineSync(
+              payload.draftToClear.formType,
+              payload.draftToClear.draftKey,
+              payload.draftToClear.expectedRevision,
+            );
+          } catch (error) {
+            console.warn('[CADvisita] Não foi possível remover o rascunho após sincronizar o atendimento.', error);
+          }
+        }
       } else {
         // Compatibilidade com itens offline gravados antes da chave explícita.
         await api.createCase(payload as CaseFormValues, idempotencyKeyFromOperationId(op.id));
@@ -448,9 +468,26 @@ async function executarOperacao(op: Operacao): Promise<void> {
     case 'restoreCase':
       await api.restoreCase(op.payload as string);
       break;
-    case 'createCitizen':
-      await api.createCitizen(op.payload as CitizenFormValues);
+    case 'createCitizen': {
+      const payload = op.payload as CitizenFormValues | { values: CitizenFormValues; draftToClear?: DraftCleanup };
+      if ('values' in payload) {
+        await api.createCitizen(payload.values);
+        if (payload.draftToClear) {
+          try {
+            await api.deleteFormDraftAfterOfflineSync(
+              payload.draftToClear.formType,
+              payload.draftToClear.draftKey,
+              payload.draftToClear.expectedRevision,
+            );
+          } catch (error) {
+            console.warn('[CADvisita] Não foi possível remover o rascunho após sincronizar o cidadão.', error);
+          }
+        }
+      } else {
+        await api.createCitizen(payload);
+      }
       break;
+    }
     case 'updateCitizen': {
       const p = op.payload as { id: string; values: CitizenFormValues };
       await api.updateCitizen(p.id, p.values);

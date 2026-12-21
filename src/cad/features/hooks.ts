@@ -25,6 +25,7 @@ import {
   executarOffline,
   falhaDeRede,
   resultadoPendente,
+  type DraftCleanup,
 } from './offline';
 
 function useInvalidar() {
@@ -78,14 +79,17 @@ export function useCreateCase(options: { silentSuccess?: boolean } = {}) {
   const invalidar = useInvalidar();
   const envioEmAndamento = useRef<Promise<Awaited<ReturnType<typeof api.createCase>>> | null>(null);
   return useMutation({
-    mutationFn: async (values: CaseFormValues) => {
+    mutationFn: async (input: CaseFormValues | { values: CaseFormValues; draftToClear?: DraftCleanup }) => {
+      const values = 'values' in input ? input.values : input;
+      const draftToClear = 'values' in input ? input.draftToClear : undefined;
       if (envioEmAndamento.current) return envioEmAndamento.current;
       const requestId = novoIdempotencyKey();
       const envio = executarOffline(
         'createCase',
-        { values, requestId },
+        draftToClear ? { values, requestId, draftToClear } : { values, requestId },
         () => api.createCase(values, requestId),
         () => casoPendente(values, requestId),
+        draftToClear,
       );
       envioEmAndamento.current = envio;
       try {
@@ -216,8 +220,17 @@ export function useCitizen360(id: string | undefined) {
 export function useCreateCitizen() {
   const invalidar = useInvalidar();
   return useMutation({
-    mutationFn: (values: CitizenFormValues) =>
-      executarOffline('createCitizen', values, () => api.createCitizen(values), () => cidadaoPendente(values)),
+    mutationFn: (input: CitizenFormValues | { values: CitizenFormValues; draftToClear?: DraftCleanup }) => {
+      const values = 'values' in input ? input.values : input;
+      const draftToClear = 'values' in input ? input.draftToClear : undefined;
+      return executarOffline(
+        'createCitizen',
+        draftToClear ? { values, draftToClear } : values,
+        () => api.createCitizen(values),
+        () => cidadaoPendente(values),
+        draftToClear,
+      );
+    },
     onSuccess: (cidad) => {
       if (cidad.id.startsWith('pendente-')) toast.info('Sem conexão: cidadão salvo na fila de sincronização.');
       else toast.success('Cidadão cadastrado.');

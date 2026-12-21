@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check, Plus, Save } from 'lucide-react';
 import { Button, Input, Label, Select, Textarea } from '@/cad/components/ui';
@@ -14,6 +14,10 @@ const BENEFICIOS_SOCIAIS = [
   { value: 'BENEFICIO_EVENTUAL', label: 'Benefício Eventual (Cesta Básica)' },
 ] as const;
 import { mascaraCpf, mascaraTelefone } from '@/cad/lib/utils';
+import { useCadFormDraft } from '@/cad/features/useCadFormDraft';
+import { hasMeaningfulCitizenDraft, type CitizenFormDraftPayload } from '@/cad/lib/form-drafts';
+import { toast } from 'sonner';
+import type { DraftCleanup } from '@/cad/features/offline';
 import { useNeighborhoods } from '@/cad/features/hooks';
 import type { Citizen, CitizenAddress, CitizenFormValues } from '@/cad/lib/types';
 
@@ -22,16 +26,34 @@ export function CitizenForm({
   address,
   onSubmit,
   onCancel,
+  onSaved,
   carregando,
 }: {
   citizen?: Citizen | undefined;
   address?: CitizenAddress | null | undefined;
-  onSubmit: (values: CitizenFormValues) => Promise<void> | void;
+  onSubmit: (values: CitizenFormValues, draftToClear?: DraftCleanup) => Promise<boolean | void> | boolean | void;
   onCancel?: () => void;
+  onSaved?: () => void;
   carregando?: boolean | undefined;
 }) {
   const { data: bairros = [] } = useNeighborhoods();
   const [bairroNovoConfirmado, setBairroNovoConfirmado] = useState<string | null>(null);
+  const valoresIniciais = useMemo<CitizenFormInput>(() => ({
+    full_name: '',
+    cpf: '',
+    nis: '',
+    birth_date: '',
+    phone: '',
+    mobile: '',
+    notes: '',
+    street_type: '',
+    street: '',
+    number: '',
+    complement: '',
+    neighborhood: '',
+    social_benefits: [],
+    cadunico_last_updated_at: '',
+  }), []);
   const {
     register,
     handleSubmit,
@@ -42,22 +64,26 @@ export function CitizenForm({
     formState: { errors },
   } = useForm<CitizenFormInput>({
     resolver: zodResolver(citizenFormSchema),
-    defaultValues: {
-      full_name: '',
-      cpf: '',
-      nis: '',
-      birth_date: '',
-      phone: '',
-      mobile: '',
-      notes: '',
-      street_type: '',
-      street: '',
-      number: '',
-      complement: '',
-      neighborhood: '',
-      social_benefits: [],
-      cadunico_last_updated_at: '',
-    },
+    defaultValues: valoresIniciais,
+  });
+
+  const valoresParaRascunho = useWatch({ control });
+  const payloadRascunho = useMemo<CitizenFormDraftPayload>(
+    () => ({ values: valoresParaRascunho }),
+    [valoresParaRascunho],
+  );
+  const restaurarRascunho = useCallback((payload: CitizenFormDraftPayload): CitizenFormDraftPayload => {
+    const values = { ...valoresIniciais, ...payload.values };
+    reset(values);
+    return { values };
+  }, [reset, valoresIniciais]);
+  const rascunho = useCadFormDraft({
+    enabled: !citizen,
+    formType: 'citizen-create',
+    draftKey: 'citizen-create',
+    payload: payloadRascunho,
+    hasContent: (payload) => hasMeaningfulCitizenDraft(payload.values),
+    onRestore: restaurarRascunho,
   });
 
   const bairroDigitado = (watch('neighborhood') ?? '').trim().toLocaleUpperCase('pt-BR');
@@ -85,7 +111,7 @@ export function CitizenForm({
   }, [citizen, address, reset]);
 
   async function enviar(input: CitizenFormInput) {
-    await onSubmit({
+    const values: CitizenFormValues = {
       full_name: input.full_name,
       cpf: input.cpf || '',
       nis: input.nis || '',
@@ -100,11 +126,46 @@ export function CitizenForm({
       neighborhood: input.neighborhood || '',
       social_benefits: input.social_benefits ?? [],
       cadunico_last_updated_at: input.cadunico_last_updated_at || '',
-    });
+    };
+    const draftToClear = !citizen ? {
+      formType: 'citizen-create' as const,
+      draftKey: 'citizen-create',
+      expectedRevision: rascunho.revision,
+    } : undefined;
+    const persisted = await onSubmit(values, draftToClear);
+    if (!citizen && persisted === true) {
+      try {
+        const removed = await rascunho.clear();
+        if (!removed) toast.warning('O rascunho foi atualizado em outra aba e foi mantido por segurança.');
+      } catch {
+        toast.warning('O cadastro foi concluído, mas não foi possível remover o rascunho antigo.');
+      }
+      onSaved?.();
+    } else if (!citizen && persisted === false) {
+      rascunho.suspend();
+      onSaved?.();
+    }
   }
 
   return (
     <form onSubmit={handleSubmit(enviar)} className="space-y-4" noValidate>
+      {!citizen ? (
+        <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs" role="status" aria-live="polite">
+          {rascunho.status === 'loading' ? 'Verificando rascunho salvo…' : null}
+          {rascunho.status === 'idle' ? 'O preenchimento será salvo automaticamente como rascunho.' : null}
+          {rascunho.restored ? 'Rascunho recuperado. Você pode continuar de onde parou.' : null}
+          {rascunho.status === 'pending' || rascunho.status === 'saving' ? 'Salvando rascunho…' : null}
+          {rascunho.status === 'saved' && !rascunho.restored ? 'Rascunho salvo automaticamente.' : null}
+          {rascunho.status === 'error' ? (
+            <span className="flex flex-wrap items-center gap-2 text-rose-700">
+              Não foi possível confirmar o salvamento automático.
+              <button type="button" className="font-semibold underline" onClick={rascunho.retry}>Tentar novamente</button>
+            </span>
+          ) : null}
+          {rascunho.status === 'conflict' ? 'Este rascunho foi alterado em outra aba. Os dados nesta tela serão preservados; recarregue somente depois de decidir qual versão usar.' : null}
+        </div>
+      ) : null}
+      <fieldset disabled={!citizen && !rascunho.ready} className="m-0 min-w-0 space-y-4 border-0 p-0">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="cid_nome">Nome completo *</Label>
@@ -232,10 +293,11 @@ export function CitizenForm({
       </div>
       <div className="flex justify-end gap-2">
         {onCancel ? <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button> : null}
-        <Button type="submit" carregando={carregando}>
+        <Button type="submit" carregando={carregando} disabled={carregando || (!citizen && !rascunho.ready)}>
           <Save className="h-4 w-4" /> Salvar
         </Button>
       </div>
+      </fieldset>
     </form>
   );
 }
