@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  APPOINTMENT_STATUS_TONE,
+  VISIT_STATUS_CHART_COLOR,
   getSituationSelectPresentation,
   getVisitStatusSelectPresentation,
   SITUATIONS,
   VISIT_STATUSES,
 } from '@/cad/lib/constants';
+import type { AppointmentStatus, VisitStatus } from '@/cad/lib/types';
 
 describe('cores das opções de situação e status', () => {
   it.each([
@@ -29,6 +32,26 @@ describe('cores das opções de situação e status', () => {
     const presentation = getSituationSelectPresentation(value);
     expect(presentation.tone).toContain(background);
     expect(presentation.indicatorClassName).toContain(indicator);
+  });
+
+  it.each([
+    ['agendado', 'bg-sky-50'],
+    ['realizado', 'bg-emerald-50'],
+    ['reagendado', 'bg-violet-50'],
+    ['cancelado', 'bg-slate-100'],
+  ])('mantém a cor do status do agendamento %s', (status, tone) => {
+    expect(APPOINTMENT_STATUS_TONE[status as AppointmentStatus]).toContain(tone);
+  });
+
+  it.each([
+    ['agendado', '#0ea5e9'],
+    ['pendente', '#f59e0b'],
+    ['realizado', '#10b981'],
+    ['reagendado', '#8b5cf6'],
+    ['nao_realizado', '#f43f5e'],
+    ['cancelado', '#64748b'],
+  ])('associa uma cor fixa ao status %s nos relatórios', (status, color) => {
+    expect(VISIT_STATUS_CHART_COLOR[status as VisitStatus]).toBe(color);
   });
 
   it('mantém neutras opções desconhecidas e aceita as listas oficiais', () => {
