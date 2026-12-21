@@ -18,7 +18,7 @@ vi.mock('@/cad/features/auth/AuthProvider', () => ({
   useAuth: () => ({
     canWrite: mocks.canWrite,
     sessao: { user: { id: mocks.sessionUserId } },
-    perfil: { organization: { id: 'org-1', name: 'Prefeitura Municipal', city: 'Oriximiná', state: 'PA' } },
+    perfil: { organization: { id: 'org-1', name: 'Prefeitura Municipal', city: 'Oriximiná', state: 'PA', module_field_gps: mocks.moduleEnabled } },
   }),
 }));
 
@@ -106,8 +106,6 @@ function makeVisit(input: {
         birth_date: '1980-01-01',
       },
       address: {
-        id: `address-${input.id}`,
-        citizen_id: `citizen-${input.id}`,
         neighborhood: input.neighborhood,
         street_type: 'Rua',
         street: input.street,
@@ -115,9 +113,6 @@ function makeVisit(input: {
         complement: 'Próximo à escola',
         city: 'Oriximiná',
         state: 'PA',
-        is_current: true,
-        created_at: `${today}T08:00:00.000Z`,
-        created_by: null,
       },
     },
     member: { id: 'team-1', full_name: 'Entrevistadora Maria' },

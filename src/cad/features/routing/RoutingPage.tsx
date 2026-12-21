@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
-  CheckCircle2,
   ChevronDown,
   ClipboardCheck,
   MapPin,
@@ -12,7 +11,6 @@ import {
   Signature,
   UserRound,
   Users,
-  WifiOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -474,7 +472,6 @@ export function RoutingPage() {
       ) : (
         <div className="space-y-4">
           {clusters.map((cluster) => {
-            let numeroParada = paradas.findIndex((stop) => stop.visit.id === cluster.visits[0]?.id) + 1;
             return (
               <Card key={cluster.neighborhood} className="overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-3">
@@ -490,7 +487,7 @@ export function RoutingPage() {
                 <div className="divide-y divide-border">
                   {cluster.visits.map((visit) => {
                     const index = paradas.findIndex((stop) => stop.visit.id === visit.id);
-                    const stopNumber = index >= 0 ? paradas[index]!.stopNumber : numeroParada++;
+                    const stopNumber = index >= 0 ? paradas[index]!.stopNumber : 0;
                     const citizen = visit.case_item?.citizen;
                     const address = visit.case_item?.address;
                     const fullAddress = formatRoutingAddress(address ?? null);

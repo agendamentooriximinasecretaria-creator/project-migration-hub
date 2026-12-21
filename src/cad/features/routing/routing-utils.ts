@@ -71,11 +71,9 @@ export function buildRoutingStops(visits: Visit[]): RoutingStop[] {
   ).map((stop, index) => ({ ...stop, stopNumber: index + 1 }));
 }
 
-export function formatRoutingAddress(
-  address: Visit['case_item'] extends infer T
-    ? T extends { address?: infer A } ? NonNullable<A> : never
-    : never,
-): string {
+export type RoutingAddress = NonNullable<NonNullable<Visit['case_item']>['address']>;
+
+export function formatRoutingAddress(address: RoutingAddress | null | undefined): string {
   if (!address) return '';
   const street = [address.street_type, address.street].filter(Boolean).join(' ').trim();
   return [
