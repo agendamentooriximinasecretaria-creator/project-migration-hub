@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCitizenAddressChange, normalizeCitizenAddress } from './citizen-address';
+import { getCitizenAddressChange, normalizeCitizenAddress, shouldArchiveCitizenAddress } from './citizen-address';
 
 describe('persistência dos campos do endereço do cidadão', () => {
   it('considera tipo de logradouro suficiente para gravar um endereço', () => {
@@ -42,5 +42,15 @@ describe('persistência dos campos do endereço do cidadão', () => {
 
   it('não cria nem limpa um endereço quando todos os campos estão vazios e não existe endereço atual', () => {
     expect(getCitizenAddressChange(null, {})).toBe('unchanged');
+  });
+});
+
+describe('limpeza segura do endereço', () => {
+  it('não arquiva o endereço atual quando a rotina é chamada por um formulário de atendimento', () => {
+    expect(shouldArchiveCitizenAddress('clear', false)).toBe(false);
+  });
+
+  it('permite arquivar o endereço quando o usuário limpa os campos na edição da ficha', () => {
+    expect(shouldArchiveCitizenAddress('clear', true)).toBe(true);
   });
 });

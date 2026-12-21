@@ -46,3 +46,14 @@ export function getCitizenAddressChange(
 
   return normalizedCurrent ? 'clear' : 'unchanged';
 }
+
+/**
+ * A rotina de persistência também atende formulários de atendimento.
+ * Somente a edição explícita da ficha do cidadão pode limpar o endereço.
+ */
+export function shouldArchiveCitizenAddress(
+  change: CitizenAddressChange,
+  editingCitizen: boolean,
+): boolean {
+  return change === 'clear' && editingCitizen;
+}

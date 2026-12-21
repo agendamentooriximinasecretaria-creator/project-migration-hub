@@ -32,7 +32,7 @@ import type {
 import { somenteDigitos } from '@/cad/lib/utils';
 import { novoIdempotencyKey } from '@/cad/lib/idempotency';
 import { cadFormDraftClient, type CadFormDraftType } from '@/cad/lib/form-drafts';
-import { getCitizenAddressChange, normalizeCitizenAddress } from '@/cad/lib/citizen-address';
+import { getCitizenAddressChange, normalizeCitizenAddress, shouldArchiveCitizenAddress } from '@/cad/lib/citizen-address';
 
 const JOIN_CASE =
   '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, cadunico_last_updated_at, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
@@ -297,12 +297,14 @@ async function salvarCidadaoEpidEndereco(
         .in('id', idsAnteriores).neq('id', novoEndereco.id);
       if (archiveError) throw new Error(archiveError.message);
     }
-  } else if (alteracaoEndereco === 'clear' && existingId && (enderecosAtuais ?? []).length > 0) {
+  } else if (shouldArchiveCitizenAddress(alteracaoEndereco, Boolean(existingId))) {
     // Limpa o endereço apenas na edição explícita do cidadão. O formulário de atendimento
     // também reutiliza esta rotina, mas campos vazios nele não devem apagar o endereço atual.
-    const idsAtuais = enderecosAtuais.map((endereco) => endereco.id as string);
-    const { error: archiveError } = await sb.from('citizen_addresses').update({ is_current: false }).in('id', idsAtuais);
-    if (archiveError) throw new Error(archiveError.message);
+    const idsAtuais = (enderecosAtuais ?? []).map((endereco) => endereco.id as string);
+    if (idsAtuais.length > 0) {
+      const { error: archiveError } = await sb.from('citizen_addresses').update({ is_current: false }).in('id', idsAtuais);
+      if (archiveError) throw new Error(archiveError.message);
+    }
   }
   return citizenId;
 }
