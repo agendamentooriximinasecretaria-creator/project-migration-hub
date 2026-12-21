@@ -6,6 +6,7 @@ import {
   executarLogoutComConfirmacao,
 } from '@/cad/features/auth/logoutProtection';
 import {
+  contarPendenciasLocaisParaLogout,
   contarPendenciasLocaisRapida,
   definirContextoOffline,
   enfileirar,
@@ -92,6 +93,28 @@ describe('bloqueio de sessão por município', () => {
 });
 
 describe('proteção do logout com operações offline', () => {
+  it('consulta somente o metadado e nunca lê a fila completa no clique em Sair', () => {
+    const leitura = vi.spyOn(Storage.prototype, 'getItem');
+
+    expect(contarPendenciasLocaisParaLogout()).toBeNull();
+    expect(leitura).toHaveBeenCalledWith(CHAVE_CONTAGEM_TESTE);
+    expect(leitura).not.toHaveBeenCalledWith(CHAVE_FILA_TESTE);
+
+    leitura.mockRestore();
+  });
+
+  it('pede confirmação genérica quando a contagem não está disponível, sem ler a fila', async () => {
+    const confirmar = vi.fn((_mensagem: string) => true);
+    const executarLogout = vi.fn().mockResolvedValue(undefined);
+
+    const resultado = await executarLogoutComConfirmacao(null, confirmar, executarLogout);
+
+    expect(resultado).toBe(true);
+    expect(confirmar).toHaveBeenCalledOnce();
+    expect(confirmar.mock.calls[0]?.[0]).toContain('sem ler a fila completa');
+    expect(executarLogout).toHaveBeenCalledOnce();
+  });
+
   it('executa o logout sem diálogo quando a fila está vazia', async () => {
     const confirmar = vi.fn((_mensagem: string) => false);
     const executarLogout = vi.fn().mockResolvedValue(undefined);
@@ -149,6 +172,25 @@ describe('proteção do logout com operações offline', () => {
 });
 
 describe('serialização da persistência do cache de consultas', () => {
+  it('pausa gravações sem notificar React antes da navegação completa', async () => {
+    const armazenamento = {
+      getItem: vi.fn(async () => 'cache-anterior'),
+      setItem: vi.fn(async () => undefined),
+      removeItem: vi.fn(async () => undefined),
+    };
+    const controle = criarControlePersistenciaQuery(armazenamento);
+    const ouvinte = vi.fn();
+    controle.assinar(ouvinte);
+
+    await controle.pausarEExcluir(CHAVE_CACHE_TESTE, false);
+
+    expect(controle.obterEstado().pausada).toBe(true);
+    expect(ouvinte).not.toHaveBeenCalled();
+    const adaptadorAntigo = controle.criarArmazenamento(0);
+    await adaptadorAntigo.setItem(CHAVE_CACHE_TESTE, 'não-gravar');
+    expect(armazenamento.setItem).not.toHaveBeenCalled();
+  });
+
   it('impede uma gravação antiga de recriar o cache depois da exclusão', async () => {
     let valor: string | null = 'cache-anterior';
     const armazenamento = {
