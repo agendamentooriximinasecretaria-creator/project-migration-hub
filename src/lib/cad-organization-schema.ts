@@ -96,3 +96,15 @@ export const cadMasterPixSettingsSchema = z.object({
   billing_contact: z.string().trim().max(160).nullable(),
 });
 export type CadMasterPixSettingsInput = z.infer<typeof cadMasterPixSettingsSchema>;
+
+export const cadOrganizationModulesSchema=z.object({
+ organization_id:z.uuid(),
+ module_igd_pbf:z.boolean(),
+ module_field_gps:z.boolean(),
+ module_cecad_import:z.boolean(),
+});
+export const cadOrganizationOnboardingSchema=z.object({
+ organization_id:z.uuid(),
+ notes:z.string().trim().max(4000),
+ complete:z.boolean().default(false),
+});

@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import type { CadMasterPixSettingsInput, CadOrganizationAdminInput, CadOrganizationInput, CadOrganizationUpdateInput } from './cad-organization-schema';
 import { cadUsersClient } from './cad-users-database';
+import { calcularChecklistImplantacao } from '@/cad/lib/organization-onboarding';
 
 async function exigirSuperAdmin(caller: SupabaseClient<Database>) {
   const { data: allowed, error } = await cadUsersClient(caller).rpc('fn_is_super_admin');
@@ -38,17 +39,36 @@ export async function getAuthorizedCadMasterMetrics(caller: SupabaseClient<Datab
   return (data ?? []) as unknown as CadMasterMetric[];
 }
 
-export async function listAuthorizedCadOrganizations(caller: SupabaseClient<Database>) {
-  await exigirSuperAdmin(caller);
-  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const { data, error } = await supabaseAdmin
-    .from('organizations')
-    .select('id, slug, name, acronym, city, state, status, is_template, organization_type, plan_id, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, created_at')
-    .order('created_at', { ascending: false });
-  if (error) {
-    throw new Error('Não foi possível listar as organizações. Verifique se a etapa de schema SaaS foi aplicada.');
-  }
-  return data ?? [];
+export async function listAuthorizedCadOrganizations(caller:SupabaseClient<Database>){
+ await exigirSuperAdmin(caller);
+ const{supabaseAdmin}=await import('@/integrations/supabase/client.server');
+ const db=supabaseAdmin as unknown as SupabaseClient<any>;
+ const{data,error}=await db.from('organizations')
+  .select('id,slug,name,acronym,city,state,status,is_template,organization_type,plan_id,plan_name,monthly_fee,billing_cycle,due_day,max_users,contract_notes,prefeitura_cnpj,module_igd_pbf,module_field_gps,module_cecad_import,modules_configured_at,onboarding_notes,onboarding_completed_at,created_at')
+  .order('created_at',{ascending:false});
+ if(error)throw new Error('Não foi possível listar as organizações. Verifique se a etapa de schema SaaS foi aplicada.');
+ const orgs=(data??[]) as Array<Record<string,any>>;
+ const ids=orgs.map(o=>String(o.id)); if(!ids.length)return [];
+ const[roles,neighborhoods,years]=await Promise.all([
+  db.from('user_roles').select('user_id').eq('role','admin'),
+  db.from('lookup_options').select('organization_id').in('organization_id',ids).eq('category','neighborhood').eq('active',true),
+  db.from('reference_years').select('organization_id').in('organization_id',ids).eq('active',true),
+ ]);
+ if(roles.error||neighborhoods.error||years.error)throw new Error('Não foi possível calcular o checklist de implantação.');
+ const adminIds=(roles.data??[]).map((r:{user_id:string})=>r.user_id);
+ const profiles=adminIds.length?await db.from('profiles').select('id,organization_id').in('id',adminIds).eq('active',true):{data:[],error:null};
+ if(profiles.error)throw new Error('Não foi possível consultar os administradores municipais ativos.');
+ const activeIds=new Set((profiles.data??[]).map((p:{id:string})=>p.id));
+ const profileOrg=new Map((profiles.data??[]).map((p:{id:string;organization_id:string|null})=>[p.id,p.organization_id]));
+ const adminCounts=new Map<string,number>();
+ for(const role of roles.data??[]){if(!activeIds.has(role.user_id))continue;const org=profileOrg.get(role.user_id);if(org)adminCounts.set(org,(adminCounts.get(org)??0)+1);}
+ const count=(rows:Array<{organization_id:string}>)=>{const m=new Map<string,number>();for(const r of rows)m.set(r.organization_id,(m.get(r.organization_id)??0)+1);return m;};
+ const neighborhoodCounts=count(neighborhoods.data??[]),yearCounts=count(years.data??[]);
+ return orgs.map(o=>({...o,onboarding:calcularChecklistImplantacao({
+  hasCnpj:Boolean(o.prefeitura_cnpj),hasActiveAdmin:(adminCounts.get(String(o.id))??0)>0,
+  neighborhoodCount:neighborhoodCounts.get(String(o.id))??0,referenceYearCount:yearCounts.get(String(o.id))??0,
+  modulesConfigured:Boolean(o.modules_configured_at),completedAt:o.onboarding_completed_at??null,
+ })}));
 }
 
 type AdminRuntime = {
@@ -360,6 +380,30 @@ export async function updateAuthorizedCadOrganizationStatus(
     .single();
   if (error || !data) throw new Error('A situação foi atualizada, mas não foi possível recarregar a organização.');
   return data;
+}
+
+export async function updateAuthorizedCadOrganizationModules(
+ input:{organization_id:string;module_igd_pbf:boolean;module_field_gps:boolean;module_cecad_import:boolean},
+ caller:SupabaseClient<Database>,
+){
+ await exigirSuperAdmin(caller);
+ const{data,error}=await cadUsersClient(caller).rpc('fn_master_update_organization_modules',{
+  p_id:input.organization_id,p_module_igd_pbf:input.module_igd_pbf,p_module_field_gps:input.module_field_gps,p_module_cecad_import:input.module_cecad_import,
+ });
+ if(error||data!==input.organization_id)throw new Error(error?.message??'Não foi possível atualizar os módulos contratados.');
+ return{id:data};
+}
+
+export async function updateAuthorizedCadOrganizationOnboarding(
+ input:{organization_id:string;notes:string;complete:boolean},
+ caller:SupabaseClient<Database>,
+){
+ await exigirSuperAdmin(caller);
+ const{data,error}=await cadUsersClient(caller).rpc('fn_master_update_organization_onboarding',{
+  p_id:input.organization_id,p_notes:input.notes.trim()||null,p_complete:input.complete,
+ });
+ if(error||data!==input.organization_id)throw new Error(error?.message??'Não foi possível atualizar o checklist de implantação.');
+ return{id:data,complete:input.complete};
 }
 
 export async function updateAuthorizedCadOrganization(
