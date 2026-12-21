@@ -157,12 +157,14 @@ export function criarControlePersistenciaQuery(armazenamento: ArmazenamentoPersi
     },
 
     /** Pausa primeiro, aguarda gravações já iniciadas e só então apaga a chave. */
-    pausarEExcluir(chave: string): Promise<void> {
+    pausarEExcluir(chave: string, notificar = true): Promise<void> {
       if (pausaEmAndamento) return pausaEmAndamento;
 
       if (!estado.pausada) {
         estado = { epoch: estado.epoch + 1, pausada: true };
-        publicar();
+        // No logout completo, não forçamos um render/unmount do provider de cache.
+        // O adaptador já bloqueia gravações; o documento será substituído em seguida.
+        if (notificar) publicar();
       }
 
       const exclusao = (async () => {
@@ -196,6 +198,6 @@ export const assinarEstadoPersistenciaQuery = (ouvinte: () => void) =>
   controlePersistenciaQuery.assinar(ouvinte);
 export const criarArmazenamentoPersistenciaQuery = (epoch: number) =>
   controlePersistenciaQuery.criarArmazenamento(epoch);
-export const pausarPersistenciaQueryEExcluir = () =>
-  controlePersistenciaQuery.pausarEExcluir(CHAVE_CACHE_QUERY);
+export const pausarPersistenciaQueryEExcluir = (notificar = true) =>
+  controlePersistenciaQuery.pausarEExcluir(CHAVE_CACHE_QUERY, notificar);
 export const retomarPersistenciaQuery = () => controlePersistenciaQuery.retomar();
