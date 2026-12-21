@@ -50,15 +50,23 @@ export function deveEncerrarSessaoPorTenantMismatch(
  * Retorna false quando o usuário cancela; nesse caso, nenhuma limpeza é executada.
  */
 export async function executarLogoutComConfirmacao(
-  pendencias: number | Promise<number>,
+  pendencias: number | null | Promise<number | null>,
   confirmar: (mensagem: string) => boolean,
   executarLogout: () => Promise<void>,
 ): Promise<boolean> {
-  // A leitura pode ser assíncrona; falha do contador nunca impede o encerramento.
-  const valorPendencias = await Promise.resolve(pendencias).catch(() => 0);
-  const total = Number.isFinite(valorPendencias) ? Math.max(0, Math.floor(valorPendencias)) : 0;
+  // O logout nunca lê a fila inteira: ausência do metadado é tratada como
+  // quantidade desconhecida e confirmada com uma mensagem genérica.
+  const valorPendencias = await Promise.resolve(pendencias).catch(() => null);
+  const total =
+    valorPendencias === null || !Number.isFinite(valorPendencias)
+      ? null
+      : Math.max(0, Math.floor(valorPendencias));
 
-  if (total > 0) {
+  if (total === null) {
+    const mensagem =
+      'Não foi possível conferir a quantidade de operações offline sem ler a fila completa. Qualquer operação pendente permanecerá salva neste dispositivo e poderá ser sincronizada quando você entrar novamente na mesma conta e organização. Deseja sair mesmo assim?';
+    if (!confirmar(mensagem)) return false;
+  } else if (total > 0) {
     const operacoes = total === 1 ? 'operação pendente' : 'operações pendentes';
     const mensagem =
       `Há ${total} ${operacoes} de sincronização. Se você sair agora, elas permanecerão salvas neste dispositivo e não serão enviadas nesta sessão. Elas só poderão ser sincronizadas quando você entrar novamente na mesma conta e organização. Deseja sair mesmo assim?`;
