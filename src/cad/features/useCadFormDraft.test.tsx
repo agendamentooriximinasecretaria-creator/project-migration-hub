@@ -121,7 +121,7 @@ describe('useCadFormDraft', () => {
   it('armazena localmente o preenchimento enquanto está offline e filtra campos sensíveis', async () => {
     const { result, rerender } = renderHook(
       ({ payload }: { payload: Payload }) => useTestDraft(payload),
-      { initialProps: { payload: { values: { full_name: '' } } as Payload },
+      { initialProps: { payload: { values: { full_name: '' } } as Payload } },
     );
 
     await waitFor(() => expect(result.current.ready).toBe(true));
