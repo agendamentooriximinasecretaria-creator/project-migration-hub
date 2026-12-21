@@ -115,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const resposta = await supabase
           .from('organizations')
-          .select('*')
+          .select('id, name, acronym, city, state, created_at, slug, status, is_template, organization_type, logo_url, prefeitura_cnpj, social_assistance_fund_name, cadunico_total_families, cadunico_manager_name, social_assistance_secretary_name')
           .eq('id', perfilData.organization_id)
           .maybeSingle();
         respostaOrganizacao = { data: resposta.data, error: resposta.error };

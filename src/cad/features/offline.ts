@@ -175,40 +175,61 @@ export function falhaDeRede(erro: unknown): boolean {
   ].some((t) => mensagens.includes(t));
 }
 
-export function lerFila(): Operacao[] {
+type LeituraFila =
+  | { ok: true; fila: Operacao[] }
+  | { ok: false };
+
+/** Lê a fila distinguindo uma fila vazia de uma falha de armazenamento/leitura. */
+function lerFilaPersistida(): LeituraFila {
   try {
     const bruto = localStorage.getItem(CHAVE_FILA);
-    const lista = bruto ? (JSON.parse(bruto) as Operacao[]) : [];
-    if (!Array.isArray(lista)) return [];
+    const lista = bruto ? (JSON.parse(bruto) as unknown) : [];
+    if (!Array.isArray(lista)) return { ok: false };
     salvarContagemRapida(lista.length);
-    return lista;
+    return { ok: true, fila: lista as Operacao[] };
   } catch {
-    return [];
+    return { ok: false };
   }
 }
 
-function gravarFila(fila: Operacao[]): void {
-  let gravou = false;
+export function lerFila(): Operacao[] {
+  const leitura = lerFilaPersistida();
+  return leitura.ok ? leitura.fila : [];
+}
+
+/** Retorna false quando a fila principal não pôde ser persistida. */
+function gravarFila(fila: Operacao[]): boolean {
   try {
     localStorage.setItem(CHAVE_FILA, JSON.stringify(fila));
-    gravou = true;
   } catch {
-    // armazenamento cheio/indisponível
+    return false;
   }
-  if (gravou) salvarContagemRapida(fila.length);
+
+  salvarContagemRapida(fila.length);
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_FILA));
+  return true;
 }
 
 export function enfileirar(tipo: TipoOperacao, payload: unknown): Operacao {
-  const fila = lerFila();
+  const leitura = lerFilaPersistida();
+  if (!leitura.ok) {
+    const mensagem = 'Não foi possível acessar a fila offline deste dispositivo. A operação não foi registrada; reconecte-se à internet e tente novamente.';
+    toast.error(mensagem);
+    throw new Error('Falha ao ler a fila offline no dispositivo (armazenamento indisponível ou inválido).');
+  }
+
   const contexto = contextoOffline;
   if (!contexto) throw new Error('Não foi possível vincular a operação offline a uma organização autenticada. Reconecte e entre novamente.');
+
   const op: Operacao = {
     id: uid(), tipo, payload, criadaEm: agora(),
     userId: contexto.userId, organizationId: contexto.organizationId,
   };
-  fila.push(op);
-  gravarFila(fila);
+  const fila = [...leitura.fila, op];
+  if (!gravarFila(fila)) {
+    toast.error('Não há espaço no armazenamento do navegador para salvar esta operação offline. Sincronize suas pendências com a internet para liberar espaço.');
+    throw new Error('Falha ao persistir operação offline no dispositivo (armazenamento cheio ou indisponível).');
+  }
   return op;
 }
 
@@ -222,9 +243,12 @@ export function tamanhoFila(): number {
 export function limparFila(): void {
   if (!contextoOffline) return;
   const contexto = contextoOffline;
-  gravarFila(lerFila().filter(
+  const fila = lerFilaPersistida();
+  if (!fila.ok || !gravarFila(fila.fila.filter(
     (op) => op.userId !== contexto.userId || op.organizationId !== contexto.organizationId,
-  ));
+  ))) {
+    toast.error('Não foi possível atualizar a fila offline. Nenhuma pendência foi removida.');
+  }
 }
 
 /** Conta todas as operações locais, inclusive as vinculadas a sessões anteriores. */
@@ -278,7 +302,10 @@ export function contarPendenciasLocaisRapida(): Promise<number> {
 
 /** Descarta a fila local somente após confirmação explícita do usuário. */
 export function descartarFilaLocal(): void {
-  gravarFila([]);
+  if (!gravarFila([])) {
+    toast.error('Não foi possível limpar a fila offline deste dispositivo. As pendências foram mantidas.');
+    return;
+  }
   contextoOffline = null;
 }
 
@@ -461,8 +488,14 @@ export async function sincronizarFila(): Promise<{ ok: number; erros: number }> 
   if (modoDemo || !estaOnline() || sincronizando || !contextoOffline) {
     return { ok: 0, erros: 0 };
   }
+  const leituraInicial = lerFilaPersistida();
+  if (!leituraInicial.ok) {
+    toast.error('Não foi possível acessar a fila offline. As pendências foram mantidas e não foram sincronizadas.');
+    return { ok: 0, erros: 1 };
+  }
+
   sincronizando = true;
-  const fila = lerFila();
+  const fila = leituraInicial.fila;
   const contexto = contextoOffline;
   const executaveis = fila.filter(
     (op) => op.userId === contexto.userId && op.organizationId === contexto.organizationId,
@@ -482,8 +515,15 @@ export async function sincronizarFila(): Promise<{ ok: number; erros: number }> 
       }
     }
   } finally {
+    // Relê a fila no momento da gravação para não apagar operações adicionadas
+    // enquanto as requisições anteriores estavam sendo transmitidas.
     // Preserva operações de outros usuários/organizações e filas legadas sem vínculo.
-    gravarFila(fila.filter((op) => !concluidas.has(op.id)));
+    const leituraAtualizada = lerFilaPersistida();
+    if (!leituraAtualizada.ok) {
+      toast.error('A sincronização terminou, mas não foi possível reler a fila local. As pendências foram mantidas; revise-as antes de sincronizar novamente.');
+    } else if (!gravarFila(leituraAtualizada.fila.filter((op) => !concluidas.has(op.id)))) {
+      toast.error('A sincronização terminou, mas o navegador não conseguiu atualizar a fila local. As operações enviadas continuam registradas; revise as pendências antes de sincronizar novamente.');
+    }
     sincronizando = false;
   }
 
