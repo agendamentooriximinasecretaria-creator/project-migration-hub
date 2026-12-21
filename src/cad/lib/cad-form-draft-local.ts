@@ -23,7 +23,7 @@ export type CadLocalFormDraft = {
 
 type PersistedCadLocalFormDraft = Omit<CadLocalFormDraft, 'payload'> & {
   version: 1;
-  iv: Uint8Array;
+  iv: ArrayBuffer;
   encryptedPayload: ArrayBuffer;
 };
 
@@ -167,7 +167,7 @@ export async function loadCadLocalFormDraft(
     || !Number.isFinite(updatedAt)
     || typeof candidate.pending !== 'boolean'
     || !(candidate.revision === null || typeof candidate.revision === 'string')
-    || !(iv instanceof Uint8Array)
+    || !(iv instanceof ArrayBuffer)
     || !(encryptedPayload instanceof ArrayBuffer)
   ) {
     await execute(DRAFT_STORE, 'readwrite', (store) => store.delete(storageKey));
@@ -252,7 +252,7 @@ export async function saveCadLocalFormDraft(
     expiresAt: new Date(Date.now() + RETENTION_MS).toISOString(),
     revision: input.revision,
     pending: input.pending,
-    iv,
+    iv: iv.buffer as ArrayBuffer,
     encryptedPayload,
   };
 

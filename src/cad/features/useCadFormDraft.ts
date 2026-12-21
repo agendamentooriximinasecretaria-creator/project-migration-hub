@@ -242,7 +242,8 @@ export function useCadFormDraft<TPayload>({
 
     if (inFlightRef.current) {
       await inFlightRef.current;
-      if (statusRef.current === 'error' || statusRef.current === 'conflict') return;
+      const statusAfterFlight = statusRef.current as DraftStatus;
+      if (statusAfterFlight === 'error' || statusAfterFlight === 'conflict') return;
       if (JSON.stringify(latestPayloadRef.current) !== savedSnapshotRef.current) {
         return flushRef.current();
       }
