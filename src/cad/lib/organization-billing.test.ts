@@ -46,6 +46,13 @@ describe('régua de cobrança e isenção institucional', () => {
     expect(statusVencimentoOrganizacao(10, 'annual', 1200, new Date('2026-12-19T12:00:00')).kind).toBe('annual');
   });
 
+  it('mantém contratos isentos livres de atraso mesmo muito depois do vencimento', () => {
+    const futureDate = new Date('2030-12-21T12:00:00');
+    const exemptStatus = statusVencimentoOrganizacao(1, 'exempt', 0, futureDate);
+    expect(exemptStatus.kind).toBe('exempt');
+    expect(correspondeAoFiltroComercial(dataBase[2]!, 'overdue', futureDate)).toBe(false);
+  });
+
   it('nunca inclui contratos isentos no filtro de atraso financeiro', () => {
     const free = dataBase[2];
     expect(free).toBeDefined();
