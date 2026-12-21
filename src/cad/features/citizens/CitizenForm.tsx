@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, Plus, Save } from 'lucide-react';
+import { Check, Plus, Save, Search } from 'lucide-react';
 import { Button, Input, Label, Select, Textarea } from '@/cad/components/ui';
 import { citizenFormSchema, type CitizenFormInput } from '@/cad/lib/schemas';
 import { STREET_TYPES } from '@/cad/lib/constants';
@@ -22,6 +22,7 @@ import { useNeighborhoods } from '@/cad/features/hooks';
 import type { Citizen, CitizenAddress, CitizenFormValues } from '@/cad/lib/types';
 import { modoDemo } from '@/cad/lib/supabase';
 import { uppercaseCitizenText } from '@/cad/lib/citizen-text';
+import { consultarEnderecoViaCep } from '@/cad/lib/public-data';
 
 export function CitizenForm({
   citizen,
@@ -40,6 +41,9 @@ export function CitizenForm({
 }) {
   const { data: bairros = [] } = useNeighborhoods();
   const [bairroNovoConfirmado, setBairroNovoConfirmado] = useState<string | null>(null);
+  const [cepConsulta, setCepConsulta] = useState('');
+  const [consultandoCep, setConsultandoCep] = useState(false);
+  const [avisoCep, setAvisoCep] = useState('');
   const valoresIniciais = useMemo<CitizenFormInput>(() => ({
     full_name: '',
     cpf: '',
@@ -103,6 +107,46 @@ export function CitizenForm({
   const bairroDigitado = (watch('neighborhood') ?? '').trim().toLocaleUpperCase('pt-BR');
   const beneficiosSelecionados = watch('social_benefits') ?? [];
   const bairroJaCadastrado = bairros.some((bairro) => bairro.trim().toLocaleUpperCase('pt-BR') === bairroDigitado);
+
+  async function preencherEnderecoPorCep() {
+    const cep = cepConsulta.replace(/\D/g, '');
+    if (cep.length !== 8) {
+      setAvisoCep('Informe um CEP com 8 dígitos.');
+      return;
+    }
+
+    setConsultandoCep(true);
+    setAvisoCep('');
+    try {
+      const endereco = await consultarEnderecoViaCep(cep);
+      const camposPreenchidos: string[] = [];
+
+      if (endereco.logradouro && !(watch('street') ?? '').trim()) {
+        setValue('street', uppercaseCitizenText(endereco.logradouro), { shouldDirty: true, shouldValidate: true });
+        camposPreenchidos.push('logradouro');
+      }
+      if (endereco.bairro && !(watch('neighborhood') ?? '').trim()) {
+        setValue('neighborhood', uppercaseCitizenText(endereco.bairro), { shouldDirty: true, shouldValidate: true });
+        setBairroNovoConfirmado(null);
+        camposPreenchidos.push('bairro');
+      }
+
+      const localidade = [endereco.localidade, endereco.uf].filter(Boolean).join('/');
+      setAvisoCep(
+        camposPreenchidos.length
+          ? `ViaCEP: ${localidade}. Preenchido: ${camposPreenchidos.join(' e ')}. Campos que já tinham conteúdo foram preservados.`
+          : `ViaCEP: ${localidade}. Nenhum campo foi alterado; preencha ou revise o endereço manualmente.`,
+      );
+      if (camposPreenchidos.length) toast.success('Endereço preenchido pelo ViaCEP. Confira antes de salvar.');
+      else toast.info('Consulta concluída. Os campos existentes foram preservados.');
+    } catch (error) {
+      const mensagem = error instanceof Error ? error.message : 'Não foi possível consultar o CEP.';
+      setAvisoCep(mensagem);
+      toast.error(mensagem);
+    } finally {
+      setConsultandoCep(false);
+    }
+  }
 
   useEffect(() => {
     if (!citizen) return;
@@ -225,6 +269,32 @@ export function CitizenForm({
           <Label htmlFor="cid_phone">Telefone de recado / Parente / Vizinho</Label>
           <Input id="cid_phone" inputMode="tel" placeholder="(99) 99999-9999" {...register('phone')} onChange={(e) => setValue('phone', uppercaseCitizenText(mascaraTelefone(e.target.value)), { shouldDirty: true })} />
           <p className="text-xs text-muted-foreground">Importante para localização caso o celular principal esteja desligado.</p>
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="cid_cep">CEP para consulta de endereço</Label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              id="cid_cep"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              maxLength={9}
+              value={cepConsulta}
+              onChange={(event) => {
+                const numeros = event.target.value.replace(/\D/g, '').slice(0, 8);
+                setCepConsulta(numeros.length > 5 ? numeros.slice(0, 5) + '-' + numeros.slice(5) : numeros);
+                setAvisoCep('');
+              }}
+              placeholder="00000-000"
+              aria-describedby="cid_cep_help"
+            />
+            <Button type="button" variant="outline" onClick={() => void preencherEnderecoPorCep()} disabled={consultandoCep || !rascunho.ready && !citizen}>
+              <Search className="h-4 w-4" /> {consultandoCep ? 'Consultando…' : 'Consultar CEP'}
+            </Button>
+          </div>
+          <p id="cid_cep_help" className="text-xs text-muted-foreground">
+            Ao consultar, somente o CEP digitado é enviado ao ViaCEP. O CEP não é gravado; a consulta preenche apenas logradouro e bairro que estiverem vazios.
+          </p>
+          {avisoCep ? <p className="text-xs text-muted-foreground" role="status" aria-live="polite">{avisoCep}</p> : null}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="cid_bairro">Bairro / comunidade / ramal</Label>

@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@/lib/cad-navigation';
 import {
   AlertTriangle,
@@ -6,6 +7,7 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   FileText,
+  MapPin,
   Target,
   TrendingUp,
   Users,
@@ -33,6 +35,7 @@ import {
 import { calculateInterviewerProductivity } from '@/cad/lib/team-productivity';
 import { exportarExcel, exportarPdf } from '@/cad/lib/export';
 import type { Organization } from '@/cad/lib/types';
+import { consultarPopulacaoMunicipalIbge, resolverMunicipioIbge } from '@/cad/lib/public-data';
 import {
   calculateGoalProgress,
   calculateTacPercent,
@@ -128,6 +131,20 @@ export function GoalsPage() {
 
   const { data: organizacaoConsulta, isLoading: carregandoOrganizacao, isError: erroOrganizacao } = useOrganization();
   const organizacao: Organization | null = organizacaoConsulta ?? perfil?.organization ?? null;
+  const { data: municipioIbge, isLoading: carregandoMunicipioIbge, isError: erroMunicipioIbge } = useQuery({
+    queryKey: ['ibge-localidade-organizacao', organizacao?.city ?? '', organizacao?.state ?? ''],
+    queryFn: ({ signal }) => resolverMunicipioIbge(organizacao?.city ?? '', organizacao?.state ?? '', signal),
+    enabled: Boolean(organizacao?.city && organizacao?.state),
+    staleTime: 7 * 24 * 60 * 60 * 1000,
+    retry: 1,
+  });
+  const { data: populacaoIbge, isLoading: carregandoPopulacaoIbge, isError: erroPopulacaoIbge } = useQuery({
+    queryKey: ['ibge-populacao-municipal', municipioIbge?.id ?? ''],
+    queryFn: ({ signal }) => consultarPopulacaoMunicipalIbge(municipioIbge?.id ?? '', signal),
+    enabled: Boolean(municipioIbge?.id),
+    staleTime: 24 * 60 * 60 * 1000,
+    retry: 1,
+  });
   const { data: validade, isLoading: carregandoValidade, isError: erroValidade } = useCadUnicoValidityCounts();
   const { data: equipe = [], isLoading: carregandoEquipe, isError: erroEquipe } = useTeam();
   const { data: visitas = [], isLoading: carregandoVisitas, isError: erroVisitas } = useVisits({
@@ -282,6 +299,57 @@ export function GoalsPage() {
           </div>
         </CardContent>
       </Card>
+
+      <section aria-labelledby="igd-territorio-heading" className="mb-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <MapPin className="h-4 w-4" /> Contexto territorial — dados públicos do IBGE
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Identificação oficial do município e estimativa populacional para apoiar o planejamento territorial.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <p className="text-xs text-muted-foreground">Município identificado</p>
+                <p className="mt-1 font-semibold">
+                  {carregandoMunicipioIbge ? 'Consultando IBGE…' : municipioIbge ? `${municipioIbge.nome}/${municipioIbge.uf}` : [organizacao?.city, organizacao?.state].filter(Boolean).join(' / ') || 'Não informado'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Código oficial do município (IBGE)</p>
+                <p className="mt-1 font-semibold tabular-nums">
+                  {carregandoMunicipioIbge ? 'Consultando…' : municipioIbge?.id ?? (erroMunicipioIbge ? 'Indisponível' : 'Não identificado')}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">População residente estimada</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums">
+                  {carregandoMunicipioIbge || carregandoPopulacaoIbge
+                    ? '…'
+                    : populacaoIbge
+                      ? populacaoIbge.populacao.toLocaleString('pt-BR')
+                      : '—'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {populacaoIbge ? `Estimativa de ${populacaoIbge.ano}` : erroPopulacaoIbge ? 'Consulta temporariamente indisponível' : 'Aguardando identificação territorial'}
+                </p>
+              </div>
+            </div>
+            {(erroMunicipioIbge || erroPopulacaoIbge) ? (
+              <p className="text-xs text-muted-foreground" role="status">
+                Não foi possível consultar temporariamente uma das fontes do IBGE. Os demais indicadores do CADvisita continuam funcionando normalmente.
+              </p>
+            ) : null}
+            <p className="text-xs text-muted-foreground">
+              Fonte: API IBGE Localidades e IBGE/SIDRA, tabela 6579, variável 9324. A população residente é uma estimativa municipal e não representa o número de famílias ou pessoas registradas no CadÚnico.
+              {' '}<a className="font-medium underline underline-offset-2" href="https://sidra.ibge.gov.br/tabela/6579" target="_blank" rel="noreferrer">Consultar tabela oficial no SIDRA</a>.
+            </p>
+          </CardContent>
+        </Card>
+      </section>
 
       {temErro ? (
         <Card className="mb-4 border-destructive/40">
