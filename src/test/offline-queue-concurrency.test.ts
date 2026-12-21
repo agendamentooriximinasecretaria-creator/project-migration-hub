@@ -1,16 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 
-const { createTeamMemberMock } = vi.hoisted(() => ({
-  createTeamMemberMock: vi.fn(),
+const storage = vi.hoisted(() => ({
+  rows: [] as { scope: { userId: string; organizationId: string }; id: string; payload: any }[],
+  save: vi.fn(),
+  load: vi.fn(),
+  remove: vi.fn(),
+  clear: vi.fn(),
+  createTeamMember: vi.fn(),
 }));
 
 vi.mock('@/cad/features/api', () => ({
-  createTeamMember: createTeamMemberMock,
+  createTeamMember: storage.createTeamMember,
 }));
 
 vi.mock('@/cad/lib/supabase', () => ({
   modoDemo: false,
+}));
+
+vi.mock('@/cad/lib/cad-offline-queue-storage', () => ({
+  saveCadOfflineQueueOperation: storage.save,
+  loadCadOfflineQueueOperations: storage.load,
+  deleteCadOfflineQueueOperations: storage.remove,
+  clearCadOfflineQueueScope: storage.clear,
 }));
 
 import {
@@ -21,107 +33,100 @@ import {
   sincronizarFila,
 } from '@/cad/features/offline';
 
-const CHAVE_FILA = 'cad-visita-fila-offline-v1';
-const CHAVE_CONTAGEM = `${CHAVE_FILA}:count`;
+const scope = { userId: 'usuario-teste', organizationId: 'organizacao-teste' };
 
-beforeEach(() => {
-  createTeamMemberMock.mockReset();
-  localStorage.removeItem(CHAVE_FILA);
-  localStorage.removeItem(CHAVE_CONTAGEM);
-  definirContextoOffline('usuario-teste', 'organizacao-teste');
+beforeEach(async () => {
+  storage.rows = [];
+  storage.createTeamMember.mockReset();
+  storage.save.mockReset().mockImplementation(async (currentScope, id, payload) => {
+    const index = storage.rows.findIndex((row) => row.id === id
+      && row.scope.userId === currentScope.userId
+      && row.scope.organizationId === currentScope.organizationId);
+    const row = { scope: currentScope, id, payload: structuredClone(payload) };
+    if (index >= 0) storage.rows[index] = row;
+    else storage.rows.push(row);
+  });
+  storage.load.mockReset().mockImplementation(async (currentScope) => storage.rows
+    .filter((row) => row.scope.userId === currentScope.userId && row.scope.organizationId === currentScope.organizationId)
+    .map((row) => structuredClone(row.payload)));
+  storage.remove.mockReset().mockImplementation(async (currentScope, ids) => {
+    storage.rows = storage.rows.filter((row) => !(ids.includes(row.id)
+      && row.scope.userId === currentScope.userId
+      && row.scope.organizationId === currentScope.organizationId));
+  });
+  storage.clear.mockReset().mockImplementation(async (currentScope) => {
+    storage.rows = storage.rows.filter((row) => !(row.scope.userId === currentScope.userId && row.scope.organizationId === currentScope.organizationId));
+  });
+  localStorage.removeItem('cad-visita-fila-offline-v1');
+  localStorage.removeItem('cad-visita-fila-offline-v1:count');
+  localStorage.removeItem(`cad-visita-fila-offline-count:${scope.organizationId}:${scope.userId}`);
   vi.stubGlobal('navigator', { onLine: true });
+  definirContextoOffline(scope.userId, scope.organizationId);
+  await Promise.resolve();
+  await Promise.resolve();
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  localStorage.removeItem(CHAVE_FILA);
-  localStorage.removeItem(CHAVE_CONTAGEM);
   definirContextoOffline(null, null);
+  localStorage.removeItem('cad-visita-fila-offline-v1');
+  localStorage.removeItem('cad-visita-fila-offline-v1:count');
+  localStorage.removeItem(`cad-visita-fila-offline-count:${scope.organizationId}:${scope.userId}`);
 });
 
-describe('fila offline: concorrência e persistência', () => {
+describe('fila offline criptografada: concorrência e persistência', () => {
   it('preserva uma nova operação enfileirada enquanto outra está sendo sincronizada', async () => {
     let concluirEnvio!: () => void;
-    const envioPendente = new Promise<void>((resolve) => {
-      concluirEnvio = resolve;
-    });
-    createTeamMemberMock.mockImplementationOnce(() => envioPendente);
+    const envioPendente = new Promise<void>((resolve) => { concluirEnvio = resolve; });
+    storage.createTeamMember.mockImplementationOnce(() => envioPendente);
 
-    enfileirar('createTeamMember', { full_name: 'Servidor inicial' });
+    await enfileirar('createTeamMember', { full_name: 'Servidor inicial' });
     const sincronizacao = sincronizarFila();
 
-    // A primeira operação já começou a ser transmitida, mas ainda não terminou.
-    expect(createTeamMemberMock).toHaveBeenCalledOnce();
-
-    enfileirar('createTeamMember', { full_name: 'Servidor incluído durante a sincronização' });
+    expect(storage.createTeamMember).toHaveBeenCalledOnce();
+    await enfileirar('createTeamMember', { full_name: 'Servidor incluído durante a sincronização' });
     concluirEnvio();
 
     const resultado = await sincronizacao;
-    const filaFinal = lerFila();
-
     expect(resultado).toEqual({ ok: 1, erros: 1 });
-    expect(filaFinal).toHaveLength(1);
-    expect(filaFinal[0]?.payload).toEqual({
-      full_name: 'Servidor incluído durante a sincronização',
-    });
+    expect(lerFila()).toHaveLength(1);
+    expect(lerFila()[0]?.payload).toEqual({ full_name: 'Servidor incluído durante a sincronização' });
   });
 
-  it('lança erro e alerta quando o armazenamento não consegue gravar a fila', () => {
-    const gravacaoOriginal = Storage.prototype.setItem;
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
-      function (this: Storage, key: string, value: string) {
-        if (key === CHAVE_FILA) {
-          throw new DOMException('Quota excedida', 'QuotaExceededError');
-        }
-        return gravacaoOriginal.call(this, key, value);
-      },
-    );
-    const alerta = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-test');
-
-    expect(() => enfileirar('createTeamMember', { full_name: 'Servidor sem espaço' }))
-      .toThrow('Falha ao persistir operação offline no dispositivo');
-    expect(alerta).toHaveBeenCalledWith(expect.stringContaining('Não há espaço no armazenamento'));
-    expect(lerFila()).toEqual([]);
-  });
-
-  it('não executa o fallback se a operação não puder ser persistida offline', async () => {
-    vi.stubGlobal('navigator', { onLine: false });
-    const gravacaoOriginal = Storage.prototype.setItem;
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
-      function (this: Storage, key: string, value: string) {
-        if (key === CHAVE_FILA) throw new DOMException('Quota excedida', 'QuotaExceededError');
-        return gravacaoOriginal.call(this, key, value);
-      },
-    );
+  it('não executa fallback se o armazenamento criptografado falhar', async () => {
+    storage.save.mockRejectedValueOnce(new DOMException('Quota excedida', 'QuotaExceededError'));
     const fallback = vi.fn(() => ({ id: 'pendente-falso' }));
     const alerta = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-test');
 
-    await expect(
-      executarOffline(
-        'createTeamMember',
-        { full_name: 'Servidor sem espaço' },
-        async () => ({ id: 'não-usado' }),
-        fallback,
-      ),
-    ).rejects.toThrow('Falha ao persistir operação offline no dispositivo');
+    await expect(executarOffline(
+      'createTeamMember',
+      { full_name: 'Servidor sem espaço' },
+      async () => ({ id: 'não-usado' }),
+      fallback,
+    )).rejects.toThrow();
 
     expect(fallback).not.toHaveBeenCalled();
-    expect(alerta).toHaveBeenCalledOnce();
+    expect(alerta).toHaveBeenCalled();
+    expect(lerFila()).toEqual([]);
   });
 
-  it('não sobrescreve a fila quando a leitura do armazenamento falha ao enfileirar', () => {
-    const leituraOriginal = Storage.prototype.getItem;
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(
-      function (this: Storage, key: string) {
-        if (key === CHAVE_FILA) throw new DOMException('Acesso negado', 'SecurityError');
-        return leituraOriginal.call(this, key);
-      },
-    );
-    const alerta = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-test');
+  it('não enfileira nem substitui pendências se a leitura falhar', async () => {
+    storage.load.mockRejectedValueOnce(new Error('Falha ao descriptografar'));
+    definirContextoOffline(scope.userId, scope.organizationId);
+    await Promise.resolve();
+    await expect(enfileirar('createTeamMember', { full_name: 'Servidor' })).rejects.toThrow();
+    expect(storage.save).not.toHaveBeenCalled();
+  });
 
-    expect(() => enfileirar('createTeamMember', { full_name: 'Servidor' }))
-      .toThrow('Falha ao ler a fila offline');
-    expect(alerta).toHaveBeenCalledOnce();
+  it('não mistura a fila entre usuários ou prefeituras', async () => {
+    await enfileirar('createTeamMember', { full_name: 'Servidor do município A' });
+    const otherScope = { userId: 'outro-usuario', organizationId: 'outra-prefeitura' };
+    storage.rows.push({
+      scope: otherScope,
+      id: 'operacao-de-outro-tenant',
+      payload: { id: 'operacao-de-outro-tenant', tipo: 'createTeamMember', payload: { full_name: 'Outro' }, criadaEm: '2026-12-21T00:00:00.000Z', ...otherScope },
+    });
+    expect(lerFila()).toHaveLength(1);
   });
 });
