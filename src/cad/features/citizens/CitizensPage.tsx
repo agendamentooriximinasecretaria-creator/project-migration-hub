@@ -20,8 +20,9 @@ import { Badge } from '@/cad/components/ui';
 import { cadUnicoValidityStatus, cadUnicoDueWithinDays } from '@/cad/lib/cadunico-validity';
 import { CitizenForm } from './CitizenForm';
 import type { Citizen } from '@/cad/lib/types';
+import type { CadUnicoStatusFilter } from '@/cad/features/goals/goals-utils';
 
-export function CitizensPage() {
+export function CitizensPage({ initialCadunicoFilter = null }: { initialCadunicoFilter?: CadUnicoStatusFilter | null }) {
   const { canWrite, canManage } = useAuth();
   const navegar = useNavigate();
   const createdCitizenIdRef = useRef<string | null>(null);
@@ -34,6 +35,7 @@ export function CitizensPage() {
   const [motivoExclusao, setMotivoExclusao] = useState('');
   const [lixeira, setLixeira] = useState(false);
   const [vencendoEm60Dias, setVencendoEm60Dias] = useState(false);
+  const [cadunicoStatus, setCadunicoStatus] = useState<CadUnicoStatusFilter | null>(initialCadunicoFilter);
   const criar = useCreateCitizen();
   const atualizar = useUpdateCitizen();
   const excluir = useDeleteCitizen();
@@ -43,8 +45,15 @@ export function CitizensPage() {
     isLoading: carregandoEnderecoEdicao,
     isError: erroEnderecoEdicao,
   } = useCitizenCurrentAddress(cidadaoParaEditar?.id);
-  const { data, isLoading, isError, error } = useCitizens(buscaAplicada, pagina, 20, vencendoEm60Dias, lixeira);
+  const { data, isLoading, isError, error } = useCitizens(buscaAplicada, pagina, 20, vencendoEm60Dias, lixeira, cadunicoStatus ?? undefined);
   const totalPaginas = Math.max(1, Math.ceil((data?.total ?? 0) / 20));
+
+  useEffect(() => {
+    setCadunicoStatus(initialCadunicoFilter);
+    setVencendoEm60Dias(false);
+    setLixeira(false);
+    setPagina(1);
+  }, [initialCadunicoFilter]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -67,6 +76,17 @@ export function CitizensPage() {
           ) : null
         }
       />
+
+      {cadunicoStatus ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          <span>
+            Busca ativa: exibindo cadastros {cadunicoStatus === 'expired' ? 'vencidos (24 meses ou mais)' : 'em alerta de revisão (18 a 24 meses)'}.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => { setCadunicoStatus(null); setPagina(1); }}>
+            Limpar filtro
+          </Button>
+        </div>
+      ) : null}
 
       {canManage ? (
         <div className="mb-3 flex flex-wrap gap-2" aria-label="Filtro de cidadãos">
