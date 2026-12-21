@@ -72,9 +72,9 @@ function BarraProgresso({ valor, cor = 'bg-brand-600' }: { valor: number; cor?: 
       aria-valuenow={limitado}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-label={\`Progresso: \${valor}%\`}
+      aria-label={`Progresso: ${valor}%`}
     >
-      <div className={\`h-full rounded-full transition-[width] \${cor}\`} style={{ width: \`\${limitado}%\` }} />
+      <div className={`h-full rounded-full transition-[width] ${cor}`} style={{ width: `${limitado}%` }} />
     </div>
   );
 }
@@ -101,7 +101,7 @@ function CardIndicador({
   };
 
   return (
-    <Card className={\`border \${tons[tom]}\`}>
+    <Card className={`border ${tons[tom]}`}>
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -411,7 +411,7 @@ export function GoalsPage() {
                           min={0}
                           max={10000}
                           defaultValue={item.meta}
-                          aria-label={\`Meta mensal de \${item.membro.full_name}\`}
+                          aria-label={`Meta mensal de ${item.membro.full_name}`}
                           disabled={salvarMeta.isPending}
                           onBlur={(event) => {
                             const valor = Number(event.currentTarget.value);
