@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
+import { useAuth } from '@/cad/features/auth/AuthProvider';
 import {
   deleteCadFormDraft,
   loadCadFormDraft,
@@ -9,11 +10,16 @@ import {
   parseCadFormDraftPayload,
   type CadFormDraftType,
 } from '@/cad/lib/form-drafts';
+import {
+  deleteCadLocalFormDraft,
+  loadCadLocalFormDraft,
+  saveCadLocalFormDraft,
+} from '@/cad/lib/cad-form-draft-local';
 
 const DEBOUNCE_MS = 2_000;
 const MAX_WAIT_MS = 15_000;
 
-type DraftStatus = 'loading' | 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'conflict';
+type DraftStatus = 'loading' | 'idle' | 'pending' | 'saving' | 'saved' | 'offline-saved' | 'error' | 'conflict';
 
 type Options<TPayload> = {
   enabled: boolean;
@@ -24,6 +30,36 @@ type Options<TPayload> = {
   onRestore: (payload: TPayload) => Promise<TPayload | void> | TPayload | void;
 };
 
+type Identity = { organizationId: string; userId: string };
+
+function browserIsOnline(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine !== false;
+}
+
+function isNetworkFailure(error: unknown): boolean {
+  if (!browserIsOnline()) return true;
+  const name = error instanceof Error ? error.name.toLowerCase() : '';
+  const message = [
+    error instanceof Error ? error.message : '',
+    typeof error === 'object' && error !== null && 'message' in error
+      ? String((error as { message?: unknown }).message ?? '')
+      : '',
+    String(error ?? ''),
+  ].join(' ').toLowerCase();
+
+  return name === 'typeerror' || [
+    'failed to fetch',
+    'networkerror',
+    'network error',
+    'network request failed',
+    'err_network',
+    'fetch failed',
+    'load failed',
+    'timeout',
+    'offline',
+  ].some((part) => message.includes(part));
+}
+
 export function useCadFormDraft<TPayload>({
   enabled,
   formType,
@@ -32,6 +68,11 @@ export function useCadFormDraft<TPayload>({
   hasContent,
   onRestore,
 }: Options<TPayload>) {
+  const { sessao, perfil } = useAuth();
+  const userId = sessao?.user.id ?? null;
+  const organizationId = perfil?.organization_id ?? null;
+  const identity: Identity | null = userId && organizationId ? { userId, organizationId } : null;
+
   const loadDraft = useServerFn(loadCadFormDraft);
   const saveDraft = useServerFn(saveCadFormDraft);
   const removeDraft = useServerFn(deleteCadFormDraft);
@@ -40,6 +81,9 @@ export function useCadFormDraft<TPayload>({
     enabled, formType, draftKey, payload, hasContent, onRestore,
   });
   optionsRef.current = { enabled, formType, draftKey, payload, hasContent, onRestore };
+
+  const identityRef = useRef<Identity | null>(identity);
+  identityRef.current = identity;
 
   const latestPayloadRef = useRef(payload);
   latestPayloadRef.current = payload;
@@ -66,6 +110,7 @@ export function useCadFormDraft<TPayload>({
   const flushRef = useRef<() => Promise<void>>(async () => undefined);
   const scheduleRef = useRef<() => void>(() => undefined);
   const loadRef = useRef<() => Promise<void>>(async () => undefined);
+  const syncLocalRef = useRef<() => Promise<void>>(async () => undefined);
   const loadGenerationRef = useRef(0);
   const loadFailedRef = useRef(false);
 
@@ -81,6 +126,99 @@ export function useCadFormDraft<TPayload>({
     maxWaitTimerRef.current = null;
   }, []);
 
+  const saveLocal = useCallback(async (
+    currentOptions: Options<TPayload>,
+    value: TPayload,
+    pending: boolean,
+  ) => {
+    const currentIdentity = identityRef.current;
+    if (!currentIdentity) {
+      throw new Error('Não foi possível identificar usuário e organização para guardar o rascunho neste dispositivo.');
+    }
+
+    const sanitized = parseCadFormDraftPayload(currentOptions.formType, value);
+    if (!sanitized) throw new Error('O rascunho não passou pela validação de segurança.');
+
+    const updatedAt = new Date().toISOString();
+    await saveCadLocalFormDraft({
+      ...currentIdentity,
+      formType: currentOptions.formType,
+      draftKey: currentOptions.draftKey,
+      payload: sanitized,
+      updatedAt,
+      revision: revisionRef.current,
+      pending,
+    });
+    return { payload: sanitized, updatedAt };
+  }, []);
+
+  syncLocalRef.current = async () => {
+    if (!browserIsOnline() || suppressedRef.current || !identityRef.current) return;
+
+    const currentOptions = optionsRef.current;
+    const currentIdentity = identityRef.current;
+
+    try {
+      const local = await loadCadLocalFormDraft(
+        currentIdentity.organizationId,
+        currentIdentity.userId,
+        currentOptions.formType,
+        currentOptions.draftKey,
+      );
+      if (!local?.pending) return;
+
+      const remote = await loadDraft({
+        data: { formType: currentOptions.formType, draftKey: currentOptions.draftKey },
+      });
+
+      if (
+        (remote && local.revision !== remote.revision)
+        || (!remote && local.revision !== null)
+      ) {
+        updateStatus('conflict');
+        return;
+      }
+
+      const result = await saveDraft({
+        data: {
+          formType: currentOptions.formType,
+          draftKey: currentOptions.draftKey,
+          payload: local.payload,
+          expectedRevision: remote?.revision ?? null,
+        },
+      });
+
+      revisionRef.current = result.revision;
+      setRevision(result.revision);
+      savedSnapshotRef.current = JSON.stringify(local.payload);
+      setLastSavedAt(result.updatedAt);
+      updateStatus('saved');
+
+      await saveCadLocalFormDraft({
+        ...currentIdentity,
+        formType: currentOptions.formType,
+        draftKey: currentOptions.draftKey,
+        payload: local.payload,
+        updatedAt: result.updatedAt,
+        revision: result.revision,
+        pending: false,
+      }).catch(() => undefined);
+
+      if (
+        !suppressedRef.current
+        && currentOptions.hasContent(latestPayloadRef.current)
+        && JSON.stringify(latestPayloadRef.current) !== savedSnapshotRef.current
+      ) {
+        scheduleRef.current();
+      }
+    } catch (error) {
+      if (!isNetworkFailure(error)) {
+        const message = error instanceof Error ? error.message : String(error);
+        updateStatus(message.includes('RASCUNHO_CONFLICT') ? 'conflict' : 'error');
+      }
+    }
+  };
+
   flushRef.current = async () => {
     const currentOptions = optionsRef.current;
     if (
@@ -90,7 +228,13 @@ export function useCadFormDraft<TPayload>({
       || !currentOptions.hasContent(latestPayloadRef.current)
     ) return;
 
-    const snapshot = JSON.stringify(latestPayloadRef.current);
+    const sanitized = parseCadFormDraftPayload(currentOptions.formType, latestPayloadRef.current);
+    if (!sanitized) {
+      updateStatus('error');
+      return;
+    }
+
+    const snapshot = JSON.stringify(sanitized);
     if (snapshot === savedSnapshotRef.current) {
       clearTimers();
       return;
@@ -110,32 +254,62 @@ export function useCadFormDraft<TPayload>({
     updateStatus('saving');
 
     const request = (async () => {
-      let succeeded = false;
       try {
+        if (!browserIsOnline()) {
+          const local = await saveLocal(currentOptions, sanitized as TPayload, true);
+          savedSnapshotRef.current = JSON.stringify(local.payload);
+          setLastSavedAt(local.updatedAt);
+          updateStatus('offline-saved');
+          return;
+        }
+
         const result = await saveDraft({
           data: {
             formType: currentOptions.formType,
             draftKey: currentOptions.draftKey,
-            payload: latestPayloadRef.current,
+            payload: sanitized,
             expectedRevision: revisionRef.current,
           },
         });
+
         revisionRef.current = result.revision;
         setRevision(result.revision);
         savedSnapshotRef.current = snapshot;
         setLastSavedAt(result.updatedAt);
         updateStatus('saved');
-        succeeded = true;
+
+        const currentIdentity = identityRef.current;
+        if (currentIdentity) {
+          await saveCadLocalFormDraft({
+            ...currentIdentity,
+            formType: currentOptions.formType,
+            draftKey: currentOptions.draftKey,
+            payload: sanitized,
+            updatedAt: result.updatedAt,
+            revision: result.revision,
+            pending: false,
+          }).catch(() => undefined);
+        }
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        updateStatus(message.includes('RASCUNHO_CONFLICT') ? 'conflict' : 'error');
+        if (isNetworkFailure(error)) {
+          try {
+            const local = await saveLocal(currentOptions, sanitized as TPayload, true);
+            savedSnapshotRef.current = JSON.stringify(local.payload);
+            setLastSavedAt(local.updatedAt);
+            updateStatus('offline-saved');
+          } catch {
+            updateStatus('error');
+          }
+        } else {
+          const message = error instanceof Error ? error.message : String(error);
+          updateStatus(message.includes('RASCUNHO_CONFLICT') ? 'conflict' : 'error');
+        }
       } finally {
         inFlightRef.current = null;
         if (
-          succeeded
-          && !suppressedRef.current
-          && JSON.stringify(latestPayloadRef.current) !== savedSnapshotRef.current
+          !suppressedRef.current
           && currentOptions.hasContent(latestPayloadRef.current)
+          && JSON.stringify(latestPayloadRef.current) !== savedSnapshotRef.current
         ) {
           scheduleRef.current();
         }
@@ -165,6 +339,8 @@ export function useCadFormDraft<TPayload>({
   loadRef.current = async () => {
     const generation = ++loadGenerationRef.current;
     const currentOptions = optionsRef.current;
+    const currentIdentity = identityRef.current;
+
     if (!currentOptions.enabled) {
       setReady(true);
       updateStatus('idle');
@@ -180,36 +356,123 @@ export function useCadFormDraft<TPayload>({
     updateStatus('loading');
 
     try {
-      const draft = await loadDraft({
-        data: { formType: currentOptions.formType, draftKey: currentOptions.draftKey },
-      });
+      let remote: Awaited<ReturnType<typeof loadDraft>> = null;
+      let remoteAvailable = false;
+
+      if (browserIsOnline()) {
+        try {
+          remote = await loadDraft({
+            data: { formType: currentOptions.formType, draftKey: currentOptions.draftKey },
+          });
+          remoteAvailable = true;
+        } catch (error) {
+          if (!isNetworkFailure(error)) throw error;
+        }
+      }
+
       if (generation !== loadGenerationRef.current) return;
 
-      if (!draft) {
-        updateStatus('idle');
-        return;
-      }
+      const local = currentIdentity
+        ? await loadCadLocalFormDraft(
+          currentIdentity.organizationId,
+          currentIdentity.userId,
+          currentOptions.formType,
+          currentOptions.draftKey,
+        )
+        : null;
 
-      const parsed = parseCadFormDraftPayload(currentOptions.formType, draft.payload) as TPayload | null;
-      if (!parsed) {
-        updateStatus('idle');
-        return;
-      }
-
-      if (currentOptions.hasContent(latestPayloadRef.current)) {
-        updateStatus('conflict');
-        return;
-      }
-
-      const canonicalPayload = await restoreRef.current(parsed);
       if (generation !== loadGenerationRef.current) return;
 
-      revisionRef.current = draft.revision;
-      setRevision(draft.revision);
-      savedSnapshotRef.current = JSON.stringify(canonicalPayload ?? parsed);
-      setLastSavedAt(draft.updatedAt);
-      setRestored(true);
-      updateStatus('saved');
+      const localIsNewer = Boolean(local && (
+        !remoteAvailable
+        || (local.pending && (!remote || local.updatedAt >= remote.updatedAt))
+        || (remote && Date.parse(local.updatedAt) > Date.parse(remote.updatedAt))
+      ));
+
+      if (localIsNewer && local) {
+        if (currentOptions.hasContent(latestPayloadRef.current)) {
+          updateStatus('conflict');
+          return;
+        }
+
+        const parsed = parseCadFormDraftPayload(currentOptions.formType, local.payload) as TPayload | null;
+        if (!parsed) {
+          if (currentIdentity) {
+            await deleteCadLocalFormDraft(
+              currentIdentity.organizationId,
+              currentIdentity.userId,
+              currentOptions.formType,
+              currentOptions.draftKey,
+            );
+          }
+          updateStatus('idle');
+          return;
+        }
+
+        const canonicalPayload = await restoreRef.current(parsed);
+        if (generation !== loadGenerationRef.current) return;
+
+        revisionRef.current = local.revision;
+        setRevision(local.revision);
+        savedSnapshotRef.current = JSON.stringify(canonicalPayload ?? parsed);
+        setLastSavedAt(local.updatedAt);
+        setRestored(true);
+
+        const pendingConflict = local.pending && (
+          (remote && local.revision !== remote.revision)
+          || (!remote && local.revision !== null)
+        );
+        updateStatus(pendingConflict ? 'conflict' : local.pending || !remoteAvailable ? 'offline-saved' : 'saved');
+
+        if (local.pending && remoteAvailable && !pendingConflict) {
+          void syncLocalRef.current();
+        }
+        return;
+      }
+
+      if (remote) {
+        const parsed = parseCadFormDraftPayload(currentOptions.formType, remote.payload) as TPayload | null;
+        if (!parsed) {
+          updateStatus('idle');
+          return;
+        }
+        if (currentOptions.hasContent(latestPayloadRef.current)) {
+          updateStatus('conflict');
+          return;
+        }
+
+        const canonicalPayload = await restoreRef.current(parsed);
+        if (generation !== loadGenerationRef.current) return;
+
+        revisionRef.current = remote.revision;
+        setRevision(remote.revision);
+        savedSnapshotRef.current = JSON.stringify(canonicalPayload ?? parsed);
+        setLastSavedAt(remote.updatedAt);
+        setRestored(true);
+        updateStatus('saved');
+
+        if (currentIdentity) {
+          void saveCadLocalFormDraft({
+            ...currentIdentity,
+            formType: currentOptions.formType,
+            draftKey: currentOptions.draftKey,
+            payload: canonicalPayload ?? parsed,
+            updatedAt: remote.updatedAt,
+            revision: remote.revision,
+            pending: false,
+          }).catch(() => undefined);
+        }
+      } else {
+        if (local && currentIdentity) {
+          await deleteCadLocalFormDraft(
+            currentIdentity.organizationId,
+            currentIdentity.userId,
+            currentOptions.formType,
+            currentOptions.draftKey,
+          );
+        }
+        updateStatus('idle');
+      }
     } catch {
       if (generation === loadGenerationRef.current) {
         loadFailedRef.current = true;
@@ -231,7 +494,7 @@ export function useCadFormDraft<TPayload>({
     return () => {
       loadGenerationRef.current += 1;
     };
-  }, [enabled, formType, draftKey, loadDraft, updateStatus]);
+  }, [enabled, formType, draftKey, userId, organizationId, loadDraft, updateStatus]);
 
   useEffect(() => {
     if (!enabled || !ready || suppressedRef.current || statusRef.current === 'conflict' || !hasContentRef.current(payload)) return;
@@ -268,31 +531,46 @@ export function useCadFormDraft<TPayload>({
 
     if (inFlightRef.current) await inFlightRef.current;
 
-    if (!revisionRef.current) {
-      if (loadFailedRef.current) return false;
-      savedSnapshotRef.current = null;
-      setLastSavedAt(null);
-      setRestored(false);
-      updateStatus('idle');
-      return true;
+    const currentOptions = optionsRef.current;
+    const currentIdentity = identityRef.current;
+    let localDeleted = true;
+    let serverDeleted = true;
+
+    if (currentIdentity) {
+      try {
+        await deleteCadLocalFormDraft(
+          currentIdentity.organizationId,
+          currentIdentity.userId,
+          currentOptions.formType,
+          currentOptions.draftKey,
+        );
+      } catch {
+        localDeleted = false;
+      }
     }
 
-    const currentOptions = optionsRef.current;
-    const result = await removeDraft({
-      data: {
-        formType: currentOptions.formType,
-        draftKey: currentOptions.draftKey,
-        expectedRevision: revisionRef.current,
-      },
-    });
+    if (revisionRef.current) {
+      try {
+        const result = await removeDraft({
+          data: {
+            formType: currentOptions.formType,
+            draftKey: currentOptions.draftKey,
+            expectedRevision: revisionRef.current,
+          },
+        });
+        serverDeleted = result.deleted;
+      } catch {
+        serverDeleted = false;
+      }
+    }
 
     revisionRef.current = null;
     setRevision(null);
     savedSnapshotRef.current = null;
     setLastSavedAt(null);
     setRestored(false);
-    updateStatus(result.deleted ? 'idle' : 'conflict');
-    return result.deleted;
+    updateStatus(localDeleted && serverDeleted ? 'idle' : 'error');
+    return localDeleted && serverDeleted;
   }, [clearTimers, removeDraft, updateStatus]);
 
   const suspend = useCallback(() => {
@@ -321,14 +599,20 @@ export function useCadFormDraft<TPayload>({
   }, []);
 
   useEffect(() => {
-    const flushWhenOnline = () => scheduleRef.current();
-    window.addEventListener('online', flushWhenOnline);
+    const syncWhenOnline = () => {
+      void syncLocalRef.current();
+      scheduleRef.current();
+    };
+
+    window.addEventListener('online', syncWhenOnline);
+    window.addEventListener('focus', syncWhenOnline);
     window.addEventListener('pagehide', flushBeforeLeaving);
     window.addEventListener('beforeunload', warnBeforeUnload);
     document.addEventListener('visibilitychange', flushBeforeLeaving);
 
     return () => {
-      window.removeEventListener('online', flushWhenOnline);
+      window.removeEventListener('online', syncWhenOnline);
+      window.removeEventListener('focus', syncWhenOnline);
       window.removeEventListener('pagehide', flushBeforeLeaving);
       window.removeEventListener('beforeunload', warnBeforeUnload);
       document.removeEventListener('visibilitychange', flushBeforeLeaving);

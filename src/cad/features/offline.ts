@@ -13,6 +13,7 @@ import type {
 } from '@/cad/lib/types';
 import * as api from './api';
 import { idempotencyKeyFromOperationId } from '@/cad/lib/idempotency';
+import { deleteCadLocalFormDraft } from '@/cad/lib/cad-form-draft-local';
 
 /* ============================================================================
  * Modo offline seguro (simples e prático)
@@ -445,6 +446,14 @@ async function executarOperacao(op: Operacao): Promise<void> {
               payload.draftToClear.draftKey,
               payload.draftToClear.expectedRevision,
             );
+            if (op.organizationId && op.userId) {
+              await deleteCadLocalFormDraft(
+                op.organizationId,
+                op.userId,
+                payload.draftToClear.formType,
+                payload.draftToClear.draftKey,
+              );
+            }
           } catch (error) {
             console.warn('[CADvisita] Não foi possível remover o rascunho após sincronizar o atendimento.', error);
           }
@@ -479,6 +488,14 @@ async function executarOperacao(op: Operacao): Promise<void> {
               payload.draftToClear.draftKey,
               payload.draftToClear.expectedRevision,
             );
+            if (op.organizationId && op.userId) {
+              await deleteCadLocalFormDraft(
+                op.organizationId,
+                op.userId,
+                payload.draftToClear.formType,
+                payload.draftToClear.draftKey,
+              );
+            }
           } catch (error) {
             console.warn('[CADvisita] Não foi possível remover o rascunho após sincronizar o cidadão.', error);
           }
