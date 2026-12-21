@@ -28,7 +28,7 @@ vi.mock('@/lib/cad-navigation', () => ({
 }));
 
 vi.mock('@/cad/features/auth/AuthProvider', () => ({
-  useAuth: () => ({ canWrite: mocks.canWrite }),
+  useAuth: () => ({ canWrite: mocks.canWrite, canManage: mocks.canManage }),
 }));
 
 vi.mock('@/cad/features/hooks', () => ({
@@ -273,7 +273,7 @@ describe('Fluxo de usabilidade da Ficha 360°', () => {
 
   it('envia um cidadão à lixeira somente após informar o motivo', () => {
     render(<CitizensPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Excluir' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Excluir' })[0]!);
     expect(screen.getByRole('dialog', { name: 'Enviar cidadão para a lixeira' })).toBeInTheDocument();
 
     const confirm = screen.getByRole('button', { name: 'Confirmar exclusão' });

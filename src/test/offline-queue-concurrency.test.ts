@@ -112,7 +112,7 @@ describe('fila offline criptografada: concorrência e persistência', () => {
   });
 
   it('não enfileira nem substitui pendências se a leitura falhar', async () => {
-    storage.load.mockRejectedValueOnce(new Error('Falha ao descriptografar'));
+    storage.load.mockRejectedValue(new Error('Falha ao descriptografar'));
     definirContextoOffline(scope.userId, scope.organizationId);
     await Promise.resolve();
     await expect(enfileirar('createTeamMember', { full_name: 'Servidor' })).rejects.toThrow();
