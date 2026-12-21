@@ -9,7 +9,7 @@ export function destination(value: string) {
   return { to: pathname, search };
 }
 interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'target' | 'download' | 'ref'> { to: string; target?: AnchorHTMLAttributes<HTMLAnchorElement>['target']; children?: ReactNode; }
-export function Link({ to, ...props }: LinkProps) { return <RouterLink {...destination(to)} {...props} />; }
+export function Link({ to, target, ...props }: LinkProps) { return <RouterLink {...destination(to)} {...props} {...(target ? { target } : {})} />; }
 export function NavLink({ to, end, className, ...props }: Omit<LinkProps, 'className'> & { end?: boolean; className?: string | ((state: { isActive: boolean }) => string) }) {
   const pathname = useRouterState({ select: s => s.location.pathname });
   const active = end ? pathname === to : pathname === to || pathname.startsWith(to + '/');
