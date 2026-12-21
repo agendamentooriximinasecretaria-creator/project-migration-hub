@@ -340,6 +340,16 @@ describe('Fluxo de usabilidade da Ficha 360°', () => {
     expect(screen.getByTestId('citizen-edit-form')).toBeInTheDocument();
   });
 
+  it('mantém contraste adequado nos botões de ação do cabeçalho da Ficha 360°', () => {
+    render(<CitizenDetailPage />);
+
+    const linkAgendar = screen.getByRole('link', { name: /Agendar Visita \/ Atendimento/ });
+    expect(linkAgendar.parentElement).toHaveClass('text-white');
+
+    const exportar = screen.getByRole('button', { name: 'Exportar PDF' });
+    expect(exportar).toHaveClass('border-brand-300', 'text-brand-700');
+  });
+
   it('exibe modo somente leitura e oculta controles de edição sem permissão municipal', () => {
     mocks.canWrite = false;
     render(<CitizenDetailPage />);

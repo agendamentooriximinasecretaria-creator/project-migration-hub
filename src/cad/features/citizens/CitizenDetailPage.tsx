@@ -61,7 +61,7 @@ export function CitizenDetailPage() {
 
   const { citizen, addresses, cases, events, visits = [] } = data;
   const dependents: CitizenDependent[] = 'dependents' in data ? data.dependents : [];
-  const enderecoAtual = addresses.find((a) => a.is_current) ?? addresses[0] ?? null;
+  const enderecoAtual = addresses.find((a) => a.is_current) ?? null;
   const enderecosAnteriores = addresses.filter((a) => a.id !== enderecoAtual?.id);
   const validadeCad = cadUnicoValidityStatus(citizen.cadunico_last_updated_at);
   const dependentesOrdenados = [...dependents].sort((a, b) => a.full_name.localeCompare(b.full_name, 'pt-BR'));
@@ -110,17 +110,17 @@ export function CitizenDetailPage() {
               />
             ) : null}
             {canWrite ? (
-              <Button className="border border-border text-muted-foreground" asChild>
+              <Button className="border border-brand-700 text-white" asChild>
                 <Link to={`/casos/novo?cidadaoId=${encodeURIComponent(citizen.id)}&tipo=atualizacao`}>
                   <Plus className="h-4 w-4" /> Agendar Visita / Atendimento
                 </Link>
               </Button>
             ) : null}
-            <Button className="border border-border text-muted-foreground" onClick={exportarFicha}>
+            <Button variant="outline" className="border-brand-300 text-brand-700 hover:bg-brand-50 dark:border-brand-700 dark:text-brand-200 dark:hover:bg-slate-800" onClick={exportarFicha}>
               <Download className="h-4 w-4" /> Exportar PDF
             </Button>
             {canWrite ? (
-              <Button size="default" className="shadow-sm ring-2 ring-brand-500/20" onClick={() => setEditarAberto(true)}>
+              <Button size="default" className="text-white shadow-sm ring-2 ring-brand-500/20" onClick={() => setEditarAberto(true)}>
                 <Edit3 className="h-4 w-4" /> Editar
               </Button>
             ) : null}
