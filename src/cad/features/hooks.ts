@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { createCadUser } from '@/lib/cad-users.functions';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,6 +14,7 @@ import type {
   VisitStatus,
 } from '@/cad/lib/types';
 import * as api from './api';
+import { novoIdempotencyKey } from '@/cad/lib/idempotency';
 import { supabase } from '@/cad/lib/supabase';
 import {
   agendamentoPendente,
@@ -75,9 +76,24 @@ export function useCaseEvents(id: string | undefined) {
 
 export function useCreateCase(options: { silentSuccess?: boolean } = {}) {
   const invalidar = useInvalidar();
+  const envioEmAndamento = useRef<Promise<Awaited<ReturnType<typeof api.createCase>>> | null>(null);
   return useMutation({
-    mutationFn: (values: CaseFormValues) =>
-      executarOffline('createCase', values, () => api.createCase(values), () => casoPendente(values)),
+    mutationFn: async (values: CaseFormValues) => {
+      if (envioEmAndamento.current) return envioEmAndamento.current;
+      const requestId = novoIdempotencyKey();
+      const envio = executarOffline(
+        'createCase',
+        { values, requestId },
+        () => api.createCase(values, requestId),
+        () => casoPendente(values, requestId),
+      );
+      envioEmAndamento.current = envio;
+      try {
+        return await envio;
+      } finally {
+        if (envioEmAndamento.current === envio) envioEmAndamento.current = null;
+      }
+    },
     onSuccess: (caso) => {
       if (!options.silentSuccess) {
         if (caso.id.startsWith('pendente-')) {
@@ -324,9 +340,24 @@ export function useAssignCase() {
 
 export function useCreateAppointment() {
   const invalidar = useInvalidar();
+  const envioEmAndamento = useRef<Promise<Awaited<ReturnType<typeof api.createAppointment>>> | null>(null);
   return useMutation({
-    mutationFn: (dados: { case_id: string; scheduled_date: string; scheduled_time?: string | undefined; assigned_to?: string | undefined; notes?: string  | undefined}) =>
-      executarOffline('createAppointment', dados, () => api.createAppointment(dados), () => agendamentoPendente(dados)),
+    mutationFn: async (dados: { case_id: string; scheduled_date: string; scheduled_time?: string | undefined; assigned_to?: string | undefined; notes?: string | undefined }) => {
+      if (envioEmAndamento.current) return envioEmAndamento.current;
+      const requestId = novoIdempotencyKey();
+      const envio = executarOffline(
+        'createAppointment',
+        { dados, requestId },
+        () => api.createAppointment(dados, requestId),
+        () => agendamentoPendente(dados, requestId),
+      );
+      envioEmAndamento.current = envio;
+      try {
+        return await envio;
+      } finally {
+        if (envioEmAndamento.current === envio) envioEmAndamento.current = null;
+      }
+    },
     onSuccess: (appt) => {
       if (appt.id.startsWith('pendente-')) toast.info('Sem conexão: agendamento salvo na fila.');
       else toast.success('Agendamento criado.');

@@ -12,6 +12,7 @@ import type {
   VisitResult,
 } from '@/cad/lib/types';
 import * as api from './api';
+import { idempotencyKeyFromOperationId } from '@/cad/lib/idempotency';
 
 /* ============================================================================
  * Modo offline seguro (simples e prático)
@@ -362,9 +363,9 @@ export function cidadaoPendente(values: CitizenFormValues, idBase?: string): Cit
   };
 }
 
-export function agendamentoPendente(dados: { case_id: string; scheduled_date: string; scheduled_time?: string | undefined; assigned_to?: string | undefined; notes?: string  | undefined}): Appointment {
+export function agendamentoPendente(dados: { case_id: string; scheduled_date: string; scheduled_time?: string | undefined; assigned_to?: string | undefined; notes?: string  | undefined}, idBase?: string): Appointment {
   return {
-    id: `pendente-${uid()}`,
+    id: `pendente-${idBase ?? uid()}`,
     organization_id: 'offline',
     case_id: dados.case_id,
     scheduled_date: dados.scheduled_date,
@@ -424,9 +425,16 @@ export async function executarOffline<T>(
 
 async function executarOperacao(op: Operacao): Promise<void> {
   switch (op.tipo) {
-    case 'createCase':
-      await api.createCase(op.payload as CaseFormValues);
+    case 'createCase': {
+      const payload = op.payload as CaseFormValues | { values: CaseFormValues; requestId: string };
+      if ('values' in payload && 'requestId' in payload) {
+        await api.createCase(payload.values, payload.requestId);
+      } else {
+        // Compatibilidade com itens offline gravados antes da chave explícita.
+        await api.createCase(payload as CaseFormValues, idempotencyKeyFromOperationId(op.id));
+      }
       break;
+    }
     case 'updateCase': {
       const p = op.payload as { id: string; values: CaseFormValues };
       await api.updateCase(p.id, p.values);
@@ -448,9 +456,19 @@ async function executarOperacao(op: Operacao): Promise<void> {
       await api.updateCitizen(p.id, p.values);
       break;
     }
-    case 'createAppointment':
-      await api.createAppointment(op.payload as Parameters<typeof api.createAppointment>[0]);
+    case 'createAppointment': {
+      const payload = op.payload as Parameters<typeof api.createAppointment>[0] | {
+        dados: Parameters<typeof api.createAppointment>[0];
+        requestId: string;
+      };
+      if ('dados' in payload && 'requestId' in payload) {
+        await api.createAppointment(payload.dados, payload.requestId);
+      } else {
+        // Compatibilidade com itens de agendamento persistidos pela fila anterior.
+        await api.createAppointment(payload as Parameters<typeof api.createAppointment>[0], idempotencyKeyFromOperationId(op.id));
+      }
       break;
+    }
     case 'updateAppointment': {
       const p = op.payload as { id: string; dados: Parameters<typeof api.updateAppointment>[1] };
       await api.updateAppointment(p.id, p.dados);

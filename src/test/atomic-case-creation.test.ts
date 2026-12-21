@@ -1,0 +1,122 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CaseFormValues } from '@/cad/lib/types';
+
+const { rpcMock, fromMock } = vi.hoisted(() => ({ rpcMock: vi.fn(), fromMock: vi.fn() }));
+
+vi.mock('@/cad/lib/supabase', () => ({
+  exigirSupabase: () => ({ rpc: rpcMock, from: fromMock }),
+  modoDemo: false,
+}));
+vi.mock('@/cad/demo/localDb', () => ({
+  demoCreateCase: vi.fn(),
+  demoCreateAppointment: vi.fn(),
+}));
+
+import * as api from '@/cad/features/api';
+import { casoPendente, definirContextoOffline, executarOffline, lerFila, sincronizarFila } from '@/cad/features/offline';
+import { idempotencyKeyFromOperationId } from '@/cad/lib/idempotency';
+
+const CASE_ID = '8c4f04c0-6bb3-47c4-9c19-68a28a2b0041';
+const CITIZEN_ID = 'ac41a37f-5030-407e-9166-8191116d0034';
+const ORG_ID = '320ca0f9-4c88-49b7-9a69-450f58a0d702';
+const CASE: CaseFormValues = {
+  citizen_id: CITIZEN_ID, case_type: 'inclusao', reference_year_id: '0fdc4950-4480-4d4e-bac8-5e809ae80010',
+  full_name: 'Cidadão de teste', cpf: '', nis: '', birth_date: '', mobile: '', phone: '',
+  street_type: '', street: '', number: '', complement: '', neighborhood: '',
+  appointment_date: '2026-12-22', appointment_time: '08:00', situation: '',
+  visit_status: 'agendado', observation: '', result: '', result_detail: '', assigned_to: '', reception_id: '',
+};
+const CASE_RECORD = {
+  id: CASE_ID, organization_id: ORG_ID, protocol: 'INC-2026-000001', citizen_id: CITIZEN_ID,
+  case_type: 'inclusao', reference_year_id: CASE.reference_year_id, appointment_date: CASE.appointment_date,
+  appointment_time: CASE.appointment_time, situation: null, visit_status: 'agendado', observation: null,
+  result: null, result_detail: null, assigned_to: null, reception_id: null, origin: 'app', legacy_id: null,
+  created_at: '2026-12-21T10:00:00Z', updated_at: '2026-12-21T10:00:00Z',
+  deleted_at: null, deleted_by: null, deleted_reason: null,
+};
+
+function queryBuilder(table: string) {
+  const response = table === 'service_cases' ? { data: CASE_RECORD, error: null } : { data: [], error: null };
+  const builder: Record<string, unknown> = {};
+  for (const method of ['select', 'update', 'insert', 'eq', 'in', 'neq', 'order']) builder[method] = vi.fn(() => builder);
+  builder.single = vi.fn(async () => response);
+  builder.maybeSingle = vi.fn(async () => ({ data: null, error: null }));
+  builder.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+    Promise.resolve(response).then(resolve, reject);
+  return builder;
+}
+function sampleInput(): CaseFormValues { return { ...CASE }; }
+
+beforeEach(() => {
+  rpcMock.mockReset();
+  fromMock.mockReset();
+  fromMock.mockImplementation((table: string) => queryBuilder(table));
+  rpcMock.mockImplementation(async (name: string) => {
+    if (name === 'fn_current_org') return { data: ORG_ID, error: null };
+    if (name === 'fn_create_service_case_bundle') return { data: CASE_ID, error: null };
+    return { data: null, error: { message: `RPC inesperado: ${name}` } };
+  });
+  localStorage.clear();
+  definirContextoOffline('usuario-teste', ORG_ID);
+  vi.stubGlobal('navigator', { onLine: true });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  definirContextoOffline(null, null);
+});
+
+describe('criação transacional de atendimento', () => {
+  it('chama o bundle transacional e retorna o caso criado', async () => {
+    const created = await api.createCase(sampleInput(), CASE_ID);
+    expect(created.id).toBe(CASE_ID);
+    expect(rpcMock).toHaveBeenCalledWith('fn_create_service_case_bundle', expect.objectContaining({
+      p_request_id: CASE_ID, p_case_type: 'inclusao', p_citizen_id: CITIZEN_ID,
+      p_reference_year_id: CASE.reference_year_id, p_appointment_date: CASE.appointment_date,
+      p_appointment_time: CASE.appointment_time, p_visit_status: 'agendado',
+    }));
+    expect(fromMock).not.toHaveBeenCalledWith('appointments');
+    expect(fromMock).not.toHaveBeenCalledWith('visits');
+  });
+
+  it('propaga a rejeição do banco quando o cidadão pertence a outro município', async () => {
+    rpcMock.mockImplementation(async (name: string) => {
+      if (name === 'fn_current_org') return { data: ORG_ID, error: null };
+      if (name === 'fn_create_service_case_bundle') return { data: null, error: { message: 'Cidadão não encontrado na organização ativa.' } };
+      return { data: null, error: null };
+    });
+    await expect(api.createCase(sampleInput(), CASE_ID)).rejects.toThrow('Cidadão não encontrado na organização ativa.');
+  });
+
+  it('propaga a rejeição do banco quando a organização está suspensa', async () => {
+    rpcMock.mockImplementation(async (name: string) => {
+      if (name === 'fn_current_org') return { data: ORG_ID, error: null };
+      if (name === 'fn_create_service_case_bundle') return { data: null, error: { message: 'Acesso de escrita não autorizado ou organização suspensa.' } };
+      return { data: null, error: null };
+    });
+    await expect(api.createCase(sampleInput(), CASE_ID)).rejects.toThrow('organização suspensa');
+  });
+
+  it('preserva a chave na fila offline e a reutiliza ao sincronizar', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    const requestId = '7b2d4a73-10f4-4674-87f6-b346ccdd0053';
+    const pending = await executarOffline('createCase', { values: sampleInput(), requestId },
+      () => api.createCase(sampleInput(), requestId), () => casoPendente(sampleInput(), requestId));
+    expect(pending.id).toBe(`pendente-${requestId}`);
+    expect(lerFila()).toHaveLength(1);
+    expect(lerFila()[0]?.payload).toEqual({ values: sampleInput(), requestId });
+
+    vi.stubGlobal('navigator', { onLine: true });
+    const result = await sincronizarFila();
+    expect(result).toEqual({ ok: 1, erros: 0 });
+    expect(rpcMock).toHaveBeenCalledWith('fn_create_service_case_bundle', expect.objectContaining({ p_request_id: requestId }));
+    expect(lerFila()).toHaveLength(0);
+  });
+
+  it('deriva uma chave UUID determinística para itens antigos da fila', () => {
+    const first = idempotencyKeyFromOperationId('op-legacy-123');
+    expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    expect(idempotencyKeyFromOperationId('op-legacy-123')).toBe(first);
+  });
+});

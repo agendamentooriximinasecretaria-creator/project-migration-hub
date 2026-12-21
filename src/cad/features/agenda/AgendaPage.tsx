@@ -772,13 +772,13 @@ export function AgendaPage() {
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setNovoAberto(false)}>Cancelar</Button>
             {modoModalAgenda === 'selecionar' ? (
-              <Button carregando={criar.isPending} disabled={!form.case_id || !form.scheduled_date} onClick={() => void criarAgendamento()}>
+              <Button carregando={criar.isPending} disabled={!form.case_id || !form.scheduled_date || criar.isPending} onClick={() => void criarAgendamento()}>
                 <CalendarPlus className="h-4 w-4" /> Agendar
               </Button>
             ) : (
               <Button
                 carregando={criarCaso.isPending}
-                disabled={!dadosCidadaoNovo.full_name.trim() || !form.scheduled_date}
+                disabled={!dadosCidadaoNovo.full_name.trim() || !form.scheduled_date || criarCaso.isPending}
                 onClick={() => void criarNovoAtendimentoAgenda()}
               >
                 <CalendarPlus className="h-4 w-4" /> Salvar atendimento e agendar
@@ -811,7 +811,7 @@ export function AgendaPage() {
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setReagendar(null)}>Cancelar</Button>
-            <Button carregando={atualizar.isPending || criar.isPending} onClick={() => void confirmarReagendamento()}>
+            <Button carregando={atualizar.isPending || criar.isPending} disabled={!formReagendar.scheduled_date || atualizar.isPending || criar.isPending} onClick={() => void confirmarReagendamento()}>
               <Clock className="h-4 w-4" /> Confirmar reagendamento
             </Button>
           </div>
