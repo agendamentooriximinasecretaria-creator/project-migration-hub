@@ -15,7 +15,7 @@ import { useRouter } from '@tanstack/react-router';
 import type { Session } from '@supabase/supabase-js';
 import { modoDemo, supabase } from '@/cad/lib/supabase';
 import { USUARIO_DEMO } from '@/cad/demo/localDb';
-import { contarPendenciasLocaisRapida, definirContextoOffline, estaOnline } from '@/cad/features/offline';
+import { contarPendenciasLocaisParaLogout, contarPendenciasLocaisRapida, definirContextoOffline, estaOnline } from '@/cad/features/offline';
 import { pausarPersistenciaQueryEExcluir, retomarPersistenciaQuery } from '@/cad/lib/queryPersistence';
 import type { AppRole, Organization, UserWithRole } from '@/cad/lib/types';
 import { analisarEventoAuth } from '@/cad/features/auth/authTransition';
@@ -211,9 +211,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Em logout externo (outra aba), inicia a mesma saída sem desmontagem React.
         if (!logoutIniciadoRef.current) {
           logoutIniciadoRef.current = true;
-          setEncerrandoSessao(true);
           definirContextoOffline(null, null);
-          void pausarPersistenciaQueryEExcluir().catch(() => undefined);
+          // Bloqueia gravações sem desmontar o provider antes da navegação completa.
+          void pausarPersistenciaQueryEExcluir(false).catch(() => undefined);
           window.location.replace('/login');
         }
         return;
@@ -378,7 +378,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logoutIniciadoRef.current = true;
     try {
       const concluido = await executarLogoutComConfirmacao(
-        contarPendenciasLocaisRapida(),
+        contarPendenciasLocaisParaLogout(),
         (mensagem) => window.confirm(mensagem),
         async () => {
           // Mantém a tela montada e bloqueia novos cliques enquanto a sessão local
@@ -388,7 +388,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           definirContextoOffline(null, null);
           await encerrarSessaoComNavegacaoCompleta(
             supabase.auth,
-            pausarPersistenciaQueryEExcluir,
+            () => pausarPersistenciaQueryEExcluir(false),
             () => window.location.replace('/login'),
           );
         },
