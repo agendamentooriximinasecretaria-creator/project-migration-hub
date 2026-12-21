@@ -13,7 +13,7 @@ import {
 } from '@/cad/lib/organization-billing';
 import { toast } from 'sonner';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal, Select, Textarea } from '@/cad/components/ui';
-import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus, listCadOrganizationPlans, getCadMasterPixSettings, updateCadMasterPixSettings } from '@/lib/cad-organizations.functions';
+import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus, updateCadOrganizationModules, updateCadOrganizationOnboarding, listCadOrganizationPlans, getCadMasterPixSettings, updateCadMasterPixSettings } from '@/lib/cad-organizations.functions';
 import { MasterPlansPanel } from './MasterPlansPanel';
 import { MasterCommercialSimulator } from './MasterCommercialSimulator';
 import { useMasterOrganizationDraft, type OrganizationForm } from './MasterOrganizationDraftProvider';
@@ -25,6 +25,8 @@ type OrganizationEditForm = {
   due_day: number; max_users: number; contract_notes: string;
 };
 
+type OrganizationModulesForm={organization_id:string;organization_name:string;module_igd_pbf:boolean;module_field_gps:boolean;module_cecad_import:boolean};
+type OrganizationOnboardingForm={organization_id:string;organization_name:string;notes:string;onboarding:{steps:Array<{key:string;label:string;completed:boolean}>;completedCount:number;totalSteps:number;status:'implementation'|'operational';canComplete:boolean}};
 type OrganizationAdminForm = { organization_id: string; organization_name: string; admin_full_name: string; admin_email: string; admin_password: string };
 
 type ExemptionConfirmation = {
@@ -119,6 +121,8 @@ export function MasterPage() {
   const criarAdmin = useServerFn(createCadOrganizationAdmin);
   const atualizarSituacao = useServerFn(updateCadOrganizationStatus);
   const atualizarOrganizacao = useServerFn(updateCadOrganization);
+  const atualizarModulos=useServerFn(updateCadOrganizationModules);
+  const atualizarImplantacao=useServerFn(updateCadOrganizationOnboarding);
   const {
     form,
     setForm,
@@ -132,6 +136,8 @@ export function MasterPage() {
   const [confirmacaoIsencao, setConfirmacaoIsencao] = useState<ExemptionConfirmation | null>(null);
   const [edicao, setEdicao] = useState<OrganizationEditForm | null>(null);
   const [cadastroAdmin, setCadastroAdmin] = useState<OrganizationAdminForm | null>(null);
+  const [edicaoModulos,setEdicaoModulos]=useState<OrganizationModulesForm|null>(null);
+  const [implantacao,setImplantacao]=useState<OrganizationOnboardingForm|null>(null);
   const [filtroTipo, setFiltroTipo] = useState<'all' | OrganizationType>('all');
   const [filtroComercial, setFiltroComercial] = useState<MasterCommercialFilter>('all');
   const [buscaOrganizacao, setBuscaOrganizacao] = useState('');
@@ -225,6 +231,8 @@ export function MasterPage() {
     },
   });
 
+  const modulesMutation=useMutation({mutationFn:(v:OrganizationModulesForm)=>atualizarModulos({data:{organization_id:v.organization_id,module_igd_pbf:v.module_igd_pbf,module_field_gps:v.module_field_gps,module_cecad_import:v.module_cecad_import}}),onSuccess:async()=>{setEdicaoModulos(null);setNotice('Módulos da organização atualizados.');await queryClient.invalidateQueries({queryKey:['master','organizations']});}});
+  const onboardingMutation=useMutation({mutationFn:(v:{organization_id:string;notes:string;complete:boolean})=>atualizarImplantacao({data:v}),onSuccess:async(r)=>{setNotice(r.complete?'Implantação homologada e município marcado como Operacional.':'Observações da implantação salvas.');setImplantacao(null);await queryClient.invalidateQueries({queryKey:['master','organizations']});}});
   const todosRegistros = organizations.data ?? [];
   const itens = todosRegistros.filter((item) => !item.is_template);
   const publicas = itens.filter((item) => normalizarTipoOrganizacao(item.organization_type) === 'public').length;
@@ -538,6 +546,23 @@ export function MasterPage() {
         ) : null}
       </Modal>
 
+      <Modal open={edicaoModulos!==null} onOpenChange={(open)=>{if(!open&&!modulesMutation.isPending)setEdicaoModulos(null);}} title="Módulos contratados" description={edicaoModulos?`Configure os recursos licenciados para ${edicaoModulos.organization_name}.`:''}>
+        {edicaoModulos?<form className="space-y-4" onSubmit={(e)=>{e.preventDefault();modulesMutation.mutate(edicaoModulos);}}>
+          {([['module_igd_pbf','Painel IGD-PBF','Metas, indicadores e monitoramento do IGD-PBF.'],['module_field_gps','Roteirização e GPS em campo','Geolocalização e roteirização das equipes.'],['module_cecad_import','Importação CECAD/CadÚnico','Importação de planilhas oficiais e cargas cadastrais.']] as const).map(([key,label,desc])=><label key={key} className="flex cursor-pointer gap-3 rounded-lg border border-border p-3"><input type="checkbox" className="mt-1 h-4 w-4 accent-primary" checked={edicaoModulos[key]} onChange={e=>setEdicaoModulos(o=>o?{...o,[key]:e.target.checked}:o)}/><span><span className="block text-sm font-semibold">{label}</span><span className="mt-0.5 block text-xs text-muted-foreground">{desc}</span></span></label>)}
+          {modulesMutation.isError?<p role="alert" className="text-sm text-destructive">{modulesMutation.error instanceof Error?modulesMutation.error.message:'Não foi possível salvar os módulos.'}</p>:null}
+          <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={()=>setEdicaoModulos(null)}>Cancelar</Button><Button type="submit" disabled={modulesMutation.isPending}>{modulesMutation.isPending?'Salvando…':'Salvar módulos'}</Button></div>
+        </form>:null}
+      </Modal>
+      <Modal open={implantacao!==null} onOpenChange={(open)=>{if(!open&&!onboardingMutation.isPending)setImplantacao(null);}} title="Checklist de implantação" description={implantacao?`Acompanhamento assistido de ${implantacao.organization_name}.`:''}>
+        {implantacao?<div className="space-y-4">
+          <div className="flex items-center justify-between gap-2"><Badge className={implantacao.onboarding.status==='operational'?'bg-emerald-50 text-emerald-800 ring-emerald-200':'bg-amber-50 text-amber-800 ring-amber-200'}>{implantacao.onboarding.status==='operational'?'Operacional':'Em Implantação'}</Badge><span className="text-xs text-muted-foreground">{implantacao.onboarding.completedCount}/{implantacao.onboarding.totalSteps} etapas</span></div>
+          <ol className="space-y-2">{implantacao.onboarding.steps.map((step,index)=><li key={step.key} className="flex items-start gap-2 rounded-lg border border-border p-2.5 text-sm"><span className={step.completed?'text-emerald-600':'text-amber-600'} aria-hidden="true">{step.completed?'✓':'○'}</span><span><strong>Etapa {index+1}.</strong> {step.label}</span></li>)}</ol>
+          <div className="space-y-1"><Label htmlFor="onboarding-notes">Observações internas do Master</Label><Textarea id="onboarding-notes" value={implantacao.notes} onChange={e=>setImplantacao(o=>o?{...o,notes:e.target.value}:o)} rows={4} maxLength={4000}/><p className="text-xs text-muted-foreground">Campo privado do Master Global.</p></div>
+          {onboardingMutation.isError?<p role="alert" className="text-sm text-destructive">{onboardingMutation.error instanceof Error?onboardingMutation.error.message:'Não foi possível atualizar a implantação.'}</p>:null}
+          <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={onboardingMutation.isPending} onClick={()=>onboardingMutation.mutate({organization_id:implantacao.organization_id,notes:implantacao.notes,complete:false})}>Salvar observações</Button><Button type="button" disabled={!implantacao.onboarding.canComplete||onboardingMutation.isPending||implantacao.onboarding.status==='operational'} onClick={()=>onboardingMutation.mutate({organization_id:implantacao.organization_id,notes:implantacao.notes,complete:true})}>{onboardingMutation.isPending?'Concluindo…':'Concluir implantação'}</Button></div>
+          {!implantacao.onboarding.canComplete&&implantacao.onboarding.status!=='operational'?<p className="text-xs text-amber-700 dark:text-amber-300">Conclua as etapas 1 a 4 antes de homologar. O servidor repetirá as verificações.</p>:null}
+        </div>:null}
+      </Modal>
       <Modal
         open={cadastroAdmin !== null}
         onOpenChange={(open) => { if (!open) { setCadastroAdmin(null); adminMutation.reset(); } }}
@@ -815,6 +840,10 @@ export function MasterPage() {
                       <p className="text-xs text-muted-foreground">{item.acronym || 'Sem sigla'} · {item.city || 'Município não informado'}{item.state ? ` / ${item.state}` : ''} · {item.slug}</p>
                       <p className="text-xs text-muted-foreground">Criada em {new Date(item.created_at).toLocaleDateString('pt-BR')}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{resumoOrganizacao(item.id)}</p>
+                      {item.onboarding?<div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                        <Badge className={item.onboarding.status==='operational'?'bg-emerald-50 text-emerald-800 ring-emerald-200':'bg-amber-50 text-amber-800 ring-amber-200'}>{item.onboarding.status==='operational'?'Operacional':'Em Implantação'}</Badge>
+                        <span className="text-muted-foreground">{item.onboarding.completedCount}/{item.onboarding.totalSteps} etapas concluídas</span>
+                      </div>:null}
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <Badge className={item.organization_type === 'private' ? 'bg-violet-50 text-violet-800 ring-violet-200' : 'bg-sky-50 text-sky-800 ring-sky-200'}>
                           {item.organization_type === 'private' ? 'Empresa privada' : 'Órgão público'}
@@ -900,6 +929,8 @@ export function MasterPage() {
                       >
                         <UserPlus className="mr-1 h-4 w-4" /> Administrador
                       </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={()=>setEdicaoModulos({organization_id:item.id,organization_name:item.name,module_igd_pbf:item.module_igd_pbf===true,module_field_gps:item.module_field_gps===true,module_cecad_import:item.module_cecad_import===true})}>Módulos</Button>
+                      <Button type="button" size="sm" variant="outline" onClick={()=>setImplantacao({organization_id:item.id,organization_name:item.name,notes:item.onboarding_notes??'',onboarding:item.onboarding})}>Implantação</Button>
                       <Button
                         type="button"
                         size="sm"
