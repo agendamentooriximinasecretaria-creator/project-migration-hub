@@ -233,9 +233,18 @@ export function contarPendenciasLocais(): number {
 }
 
 /**
- * Caminho rápido para o logout. A maioria das sessões lê somente um número
- * pequeno previamente mantido ao gravar a fila, sem desserializar todo o JSON.
- * Filas antigas, sem metadado, são contadas de forma assíncrona e em blocos.
+ * Contagem estritamente não bloqueante para o clique em Sair.
+ * Lê somente o pequeno metadado lateral. Quando ele não existe (fila antiga),
+ * retorna null em vez de ler/serializar a fila completa durante o logout.
+ * A fila original nunca é removida por esta função.
+ */
+export function contarPendenciasLocaisParaLogout(): number | null {
+  return lerContagemRapida();
+}
+
+/**
+ * Migração da contagem de filas antigas. Executada em segundo plano no boot,
+ * nunca aguardada no clique de logout.
  */
 let contagemEmAndamento: Promise<number> | null = null;
 
