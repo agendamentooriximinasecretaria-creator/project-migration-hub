@@ -618,6 +618,12 @@ export type Database = {
           },
         ]
       }
+      organization_license_audits: {
+        Row:{id:string;organization_id:string;actor_id:string|null;changed_at:string;changed_fields:string[];old_values:Json|null;new_values:Json|null}
+        Insert:{id?:string;organization_id:string;actor_id?:string|null;changed_at?:string;changed_fields:string[];old_values?:Json|null;new_values?:Json|null}
+        Update:{id?:string;organization_id?:string;actor_id?:string|null;changed_at?:string;changed_fields?:string[];old_values?:Json|null;new_values?:Json|null}
+        Relationships:[{foreignKeyName:"organization_license_audits_organization_id_fkey";columns:["organization_id"];isOneToOne:false;referencedRelation:"organizations";referencedColumns:["id"]}]
+      }
       organization_plans: {
         Row: {
           billing_cycle: string
@@ -676,6 +682,13 @@ export type Database = {
           logo_url: string | null
           max_users: number
           monthly_fee: number
+          module_igd_pbf: boolean
+          module_field_gps: boolean
+          module_cecad_import: boolean
+          modules_configured_at: string | null
+          onboarding_notes: string | null
+          onboarding_completed_at: string | null
+          onboarding_completed_by: string | null
           name: string
           organization_type: string
           plan_id: string | null
@@ -702,6 +715,13 @@ export type Database = {
           logo_url?: string | null
           max_users?: number
           monthly_fee?: number
+          module_igd_pbf?: boolean
+          module_field_gps?: boolean
+          module_cecad_import?: boolean
+          modules_configured_at?: string | null
+          onboarding_notes?: string | null
+          onboarding_completed_at?: string | null
+          onboarding_completed_by?: string | null
           name: string
           organization_type?: string
           plan_id?: string | null
@@ -727,6 +747,13 @@ export type Database = {
           logo_url?: string | null
           max_users?: number
           monthly_fee?: number
+          module_igd_pbf?: boolean
+          module_field_gps?: boolean
+          module_cecad_import?: boolean
+          modules_configured_at?: string | null
+          onboarding_notes?: string | null
+          onboarding_completed_at?: string | null
+          onboarding_completed_by?: string | null
           name?: string
           organization_type?: string
           plan_id?: string | null
@@ -1346,7 +1373,9 @@ export type Database = {
       fn_master_update_organization_status: {
         Args: { p_id: string; p_status: string }
         Returns: string
-      }
+      },
+      fn_master_update_organization_modules: { Args: { p_id:string; p_module_igd_pbf:boolean; p_module_field_gps:boolean; p_module_cecad_import:boolean }; Returns: string }
+      fn_master_update_organization_onboarding: { Args: { p_id:string; p_notes:string|null; p_complete?:boolean }; Returns: string }
       fn_provision_cad_user: {
         Args: {
           p_email: string

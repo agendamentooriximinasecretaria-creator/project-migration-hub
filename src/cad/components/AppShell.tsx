@@ -28,6 +28,7 @@ import {
 import { cn, formatarDataHora } from '@/cad/lib/utils';
 import { ROLE_LABEL } from '@/cad/lib/constants';
 import { modoDemo } from '@/cad/lib/supabase';
+import { isOrganizationModuleEnabled, type OrganizationModuleKey } from '@/cad/lib/module-access';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { useMarkNotificationRead, useNotifications } from '@/cad/features/hooks';
 import { useOfflineStatus } from '@/cad/features/offline';
@@ -59,7 +60,9 @@ const ITENS_PRINCIPAIS = [
 const ITENS_GESTAO = [
   { para: '/equipe', rotulo: 'Equipe e servidores', icone: Users },
   { para: '/relatorios', rotulo: 'Relatórios e indicadores', icone: BarChart3 },
-  { para: '/importacao', rotulo: 'Importação de dados', icone: Upload, gestao: true },
+  { para: '/metas', rotulo: 'Painel IGD-PBF', icone: BarChart3, modulo: 'module_igd_pbf' },
+  { para: '/roteirizacao', rotulo: 'Roteirização GPS', icone: UsersRound, modulo: 'module_field_gps' },
+  { para: '/importacao', rotulo: 'Importação CECAD', icone: Upload, gestao: true, modulo: 'module_cecad_import' },
   { para: '/usuarios', rotulo: 'Gestão de usuários', icone: UserCog, gestao: true },
   { para: '/configuracoes', rotulo: 'Configurações', icone: Settings, gestao: true },
 ] as const;
@@ -115,12 +118,12 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
         </NavLink>
       ))}
       <p className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Gestão</p>
-      {ITENS_GESTAO.filter((item) => !('gestao' in item && item.gestao) || canManage).map((item) => (
-        <NavLink key={item.para} to={item.para} className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
-          <item.icone className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-          <span className="min-w-0 break-words leading-snug">{item.rotulo}</span>
-        </NavLink>
-      ))}
+      {ITENS_GESTAO.filter((item) => !('gestao' in item && item.gestao) || canManage).map((item) => {
+        const moduleKey = 'modulo' in item ? item.modulo as OrganizationModuleKey : null;
+        const enabled = !moduleKey || isOrganizationModuleEnabled(perfil?.organization, moduleKey);
+        if (!enabled) return <div key={item.para} aria-disabled="true" title="Não contratado nesta licença" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground/70"><item.icone className="h-[18px] w-[18px] shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 break-words leading-snug">{item.rotulo}</span><span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">Não contratado</span></div>;
+        return <NavLink key={item.para} to={item.para} className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}><item.icone className="h-[18px] w-[18px] shrink-0" aria-hidden="true" /><span className="min-w-0 break-words leading-snug">{item.rotulo}</span></NavLink>;
+      })}
     </nav>
   );
   const navegacao = ehMaster ? (
@@ -354,7 +357,7 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
 
         {organizacaoSuspensa ? (
           <div className="border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200" role="status">
-            <strong>Modo somente leitura.</strong> A instituição está suspensa. Você pode consultar os dados, mas gravações, cadastros e alterações estão bloqueados. Regularize a situação com a administração do CADvisita.
+            <strong>Modo somente leitura.</strong> Esta organização foi suspensa administrativamente pelo Master Global. O acesso permanece em modo de consulta; novos cadastros, gravações e alterações estão bloqueados. Entre em contato com a administração da plataforma para regularizar a situação.
           </div>
         ) : null}
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
