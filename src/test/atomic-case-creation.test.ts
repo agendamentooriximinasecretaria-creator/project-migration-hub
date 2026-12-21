@@ -40,9 +40,9 @@ function queryBuilder(table: string) {
   const response = table === 'service_cases' ? { data: CASE_RECORD, error: null } : table === 'appointments' ? { data: { id: APPOINTMENT_ID, organization_id: ORG_ID, case_id: CASE_ID, scheduled_date: CASE.appointment_date, scheduled_time: CASE.appointment_time, assigned_to: null, status: 'agendado', notes: null, created_by: null, created_at: '2026-12-21T10:00:00Z', updated_at: '2026-12-21T10:00:00Z' }, error: null } : { data: [], error: null };
   const builder: Record<string, unknown> = {};
   for (const method of ['select', 'update', 'insert', 'eq', 'in', 'neq', 'order']) builder[method] = vi.fn(() => builder);
-  builder.single = vi.fn(async () => response);
-  builder.maybeSingle = vi.fn(async () => ({ data: null, error: null }));
-  builder.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+  builder['single'] = vi.fn(async () => response);
+  builder['maybeSingle'] = vi.fn(async () => ({ data: null, error: null }));
+  builder['then'] = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
     Promise.resolve(response).then(resolve, reject);
   return builder;
 }
