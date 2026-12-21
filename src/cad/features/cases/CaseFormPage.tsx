@@ -585,6 +585,11 @@ export function CaseFormPage() {
                   {idade(cidadaoVinculado.birth_date) ? ` · ${idade(cidadaoVinculado.birth_date)} anos` : ''}
                 </span>
                 <Badge className="bg-emerald-100 text-emerald-800">Usando cadastro existente</Badge>
+                <Button type="button" variant="outline" size="sm" asChild>
+                  <Link to={`/cidadaos/${cidadaoVinculado.id}`} target="_blank" rel="noreferrer">
+                    <UserRound className="h-3.5 w-3.5" /> Abrir Ficha 360°
+                  </Link>
+                </Button>
                 {!editando ? (
                   <Button type="button" variant="ghost" size="sm" onClick={iniciarNovoCidadao}>
                     Não é esta pessoa
