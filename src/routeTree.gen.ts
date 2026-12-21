@@ -24,6 +24,8 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedEquipeRouteImport } from './routes/_authenticated.equipe'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated.historico'
 import { Route as AuthenticatedImportacaoRouteImport } from './routes/_authenticated.importacao'
+import { Route as AuthenticatedMetasRouteImport } from './routes/_authenticated.metas'
+import { Route as AuthenticatedRoteirizacaoRouteImport } from './routes/_authenticated.roteirizacao'
 import { Route as AuthenticatedInclusoesRouteImport } from './routes/_authenticated.inclusoes'
 import { Route as AuthenticatedPendenciasRouteImport } from './routes/_authenticated.pendencias'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated.relatorios'
@@ -111,6 +113,8 @@ const AuthenticatedImportacaoRoute = AuthenticatedImportacaoRouteImport.update({
   path: '/importacao',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedMetasRoute = AuthenticatedMetasRouteImport.update({ id: '/metas', path: '/metas', getParentRoute: () => AuthenticatedRoute } as any)
+const AuthenticatedRoteirizacaoRoute = AuthenticatedRoteirizacaoRouteImport.update({ id: '/roteirizacao', path: '/roteirizacao', getParentRoute: () => AuthenticatedRoute } as any)
 const AuthenticatedInclusoesRoute = AuthenticatedInclusoesRouteImport.update({
   id: '/inclusoes',
   path: '/inclusoes',
@@ -178,6 +182,8 @@ export interface FileRoutesByFullPath {
   '/equipe': typeof AuthenticatedEquipeRoute
   '/historico': typeof AuthenticatedHistoricoRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
+  '/metas': typeof AuthenticatedMetasRoute
+  '/roteirizacao': typeof AuthenticatedRoteirizacaoRoute
   '/inclusoes': typeof AuthenticatedInclusoesRoute
   '/pendencias': typeof AuthenticatedPendenciasRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
@@ -232,6 +238,8 @@ export interface FileRoutesById {
   '/_authenticated/equipe': typeof AuthenticatedEquipeRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
   '/_authenticated/importacao': typeof AuthenticatedImportacaoRoute
+  '/_authenticated/metas': typeof AuthenticatedMetasRoute
+  '/_authenticated/roteirizacao': typeof AuthenticatedRoteirizacaoRoute
   '/_authenticated/inclusoes': typeof AuthenticatedInclusoesRoute
   '/_authenticated/pendencias': typeof AuthenticatedPendenciasRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
@@ -260,6 +268,8 @@ export interface FileRouteTypes {
     | '/equipe'
     | '/historico'
     | '/importacao'
+    | '/metas'
+    | '/roteirizacao'
     | '/inclusoes'
     | '/pendencias'
     | '/relatorios'
@@ -313,6 +323,8 @@ export interface FileRouteTypes {
     | '/_authenticated/equipe'
     | '/_authenticated/historico'
     | '/_authenticated/importacao'
+    | '/_authenticated/metas'
+    | '/_authenticated/roteirizacao'
     | '/_authenticated/inclusoes'
     | '/_authenticated/pendencias'
     | '/_authenticated/relatorios'
@@ -440,6 +452,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedImportacaoRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+      preLoaderRoute: typeof AuthenticatedImportacaoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/metas': { id: '/_authenticated/metas'; path: '/metas'; fullPath: '/metas'; preLoaderRoute: typeof AuthenticatedMetasRouteImport; parentRoute: typeof AuthenticatedRoute }
+    '/_authenticated/roteirizacao': { id: '/_authenticated/roteirizacao'; path: '/roteirizacao'; fullPath: '/roteirizacao'; preLoaderRoute: typeof AuthenticatedRoteirizacaoRouteImport; parentRoute: typeof AuthenticatedRoute }
     '/_authenticated/inclusoes': {
       id: '/_authenticated/inclusoes'
       path: '/inclusoes'
@@ -525,6 +542,8 @@ interface AuthenticatedRouteChildren {
   AuthenticatedEquipeRoute: typeof AuthenticatedEquipeRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
   AuthenticatedImportacaoRoute: typeof AuthenticatedImportacaoRoute
+  AuthenticatedMetasRoute: typeof AuthenticatedMetasRoute
+  AuthenticatedRoteirizacaoRoute: typeof AuthenticatedRoteirizacaoRoute
   AuthenticatedInclusoesRoute: typeof AuthenticatedInclusoesRoute
   AuthenticatedPendenciasRoute: typeof AuthenticatedPendenciasRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
@@ -547,6 +566,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedEquipeRoute: AuthenticatedEquipeRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
   AuthenticatedImportacaoRoute: AuthenticatedImportacaoRoute,
+  AuthenticatedMetasRoute: AuthenticatedMetasRoute,
+  AuthenticatedRoteirizacaoRoute: AuthenticatedRoteirizacaoRoute,
   AuthenticatedInclusoesRoute: AuthenticatedInclusoesRoute,
   AuthenticatedPendenciasRoute: AuthenticatedPendenciasRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
