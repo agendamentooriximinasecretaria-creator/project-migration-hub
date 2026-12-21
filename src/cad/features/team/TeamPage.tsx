@@ -102,7 +102,12 @@ export function TeamPage() {
                         onCheckedChange={(v) => atualizar.mutate({ id: m.id, dados: { active: v } })}
                       />
                     ) : (
-                      <Badge>{m.active ? 'Ativo' : 'Inativo'}</Badge>
+                      <Badge className={m.active
+                        ? 'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:ring-emerald-900'
+                        : 'bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-200 dark:ring-slate-700'}
+                      >
+                        {m.active ? 'Ativo' : 'Inativo'}
+                      </Badge>
                     )}
                   </li>
                 ))}
