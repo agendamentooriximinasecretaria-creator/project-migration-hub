@@ -5,6 +5,8 @@ import { useLookups } from '@/cad/features/hooks';
 import {
   ROLE_LABEL,
   ROLE_TONE,
+  APPOINTMENT_STATUS_LABEL,
+  APPOINTMENT_STATUS_TONE,
   SITUATION_LABEL,
   SITUATION_TONE,
   VISIT_STATUS_LABEL,
@@ -22,6 +24,20 @@ export function VisitStatusBadge({ status, className }: { status: VisitStatus; c
       )}
     >
       {VISIT_STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+export function AppointmentStatusBadge({ status, className }: { status: AppointmentStatus; className?: string | undefined }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        APPOINTMENT_STATUS_TONE[status],
+        className,
+      )}
+    >
+      {APPOINTMENT_STATUS_LABEL[status]}
     </span>
   );
 }
