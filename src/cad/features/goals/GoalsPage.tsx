@@ -315,7 +315,7 @@ export function GoalsPage() {
               <div>
                 <p className="text-xs text-muted-foreground">Município identificado</p>
                 <p className="mt-1 font-semibold">
-                  {carregandoMunicipioIbge ? 'Consultando IBGE…' : municipioIbge ? `${municipioIbge.nome}/${municipioIbge.uf}` : [organizacao?.city, organizacao?.state].filter(Boolean).join('/ ') || 'Não informado'}
+                  {carregandoMunicipioIbge ? 'Consultando IBGE…' : municipioIbge ? `${municipioIbge.nome}/${municipioIbge.uf}` : [organizacao?.city, organizacao?.state].filter(Boolean).join(' / ') || 'Não informado'}
                 </p>
               </div>
               <div>
