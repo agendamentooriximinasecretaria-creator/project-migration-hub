@@ -48,7 +48,9 @@ function obterMesAtual(): string {
 }
 
 function periodoDoMes(mes: string): { inicio: string; fim: string; rotulo: string } {
-  const [ano, numeroMes] = mes.split('-').map(Number);
+  const [anoTexto = '', numeroMesTexto = ''] = mes.split('-');
+  const ano = Number(anoTexto);
+  const numeroMes = Number(numeroMesTexto);
   const valido = Number.isInteger(ano) && ano >= 2000 && Number.isInteger(numeroMes) && numeroMes >= 1 && numeroMes <= 12;
   const anoSeguro = valido ? ano : new Date().getFullYear();
   const mesSeguro = valido ? numeroMes : new Date().getMonth() + 1;
