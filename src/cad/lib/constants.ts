@@ -127,6 +127,22 @@ export function getSituationSelectPresentation(value: string): StatusSelectPrese
   return tone && indicatorClassName ? { tone, indicatorClassName } : {};
 }
 
+export const APPOINTMENT_STATUS_TONE: Record<AppointmentStatus, string> = {
+  agendado: VISIT_STATUS_TONE.agendado,
+  realizado: VISIT_STATUS_TONE.realizado,
+  reagendado: VISIT_STATUS_TONE.reagendado,
+  cancelado: VISIT_STATUS_TONE.cancelado,
+};
+
+export const VISIT_STATUS_CHART_COLOR: Record<VisitStatus, string> = {
+  agendado: '#0ea5e9',
+  pendente: '#f59e0b',
+  realizado: '#10b981',
+  reagendado: '#8b5cf6',
+  nao_realizado: '#f43f5e',
+  cancelado: '#64748b',
+};
+
 export const APPOINTMENT_STATUS_LABEL: Record<AppointmentStatus, string> = {
   agendado: 'Agendado',
   realizado: 'Realizado',
