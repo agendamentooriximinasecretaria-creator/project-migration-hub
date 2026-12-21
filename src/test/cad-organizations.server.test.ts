@@ -228,7 +228,7 @@ describe('escritas administrativas de organizações', () => {
   it('cancela a reserva e remove o Auth user quando o bundle SQL falha', async () => {
     const caller = makeCaller(true);
     configureMasterReservation();
-    caller.rpc.mockImplementation(async (name: string) => {
+    caller.rpc.mockImplementation(async (name: string): Promise<any> => {
       if (name === 'fn_is_super_admin') return { data: true, error: null };
       if (name === 'fn_create_organization_bundle') return { data: null, error: new Error('slug duplicado') };
       if (name === 'fn_cancel_master_organization_request') {

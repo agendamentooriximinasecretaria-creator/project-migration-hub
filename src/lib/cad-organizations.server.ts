@@ -233,10 +233,11 @@ export async function createAuthorizedCadOrganization(
     if (resolutionError || !resolution || typeof resolution !== 'object') {
       throw new Error(explicarFalhaCadastro(error) + ' O resultado ainda não pôde ser confirmado; repita usando a mesma chave para recuperar a solicitação sem duplicar a prefeitura.');
     }
-    if (resolution.status === 'completed' && typeof resolution.organization_id === 'string') {
-      return loadOrganization(resolution.organization_id, authUserId);
+    const resolutionRecord = resolution as unknown as { status?: string; organization_id?: string };
+    if (resolutionRecord.status === 'completed' && typeof resolutionRecord.organization_id === 'string') {
+      return loadOrganization(resolutionRecord.organization_id, authUserId);
     }
-    if (resolution.status !== 'cancelled') {
+    if (resolutionRecord.status !== 'cancelled') {
       throw new Error(explicarFalhaCadastro(error) + ' A reserva não foi confirmada como cancelada. Não tente outra chave antes de revisar o cadastro.');
     }
     try {

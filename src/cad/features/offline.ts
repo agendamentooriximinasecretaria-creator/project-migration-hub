@@ -68,11 +68,6 @@ interface ContextoOffline {
 
 let contextoOffline: ContextoOffline | null = null;
 
-/** Define o contexto confiável a partir do perfil carregado no servidor. */
-export function definirContextoOffline(userId: string | null, organizationId: string | null): void {
-  contextoOffline = userId && organizationId ? { userId, organizationId } : null;
-}
-
 const CHAVE_FILA_LEGADA = 'cad-visita-fila-offline-v1';
 const CHAVE_CONTAGEM = 'cad-visita-fila-offline-count';
 const EVENTO_FILA = 'cad-fila-alterada';
