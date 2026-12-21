@@ -25,6 +25,7 @@ const CHAVE_FILA = 'cad-visita-fila-offline-v1';
 const CHAVE_CONTAGEM = `${CHAVE_FILA}:count`;
 
 beforeEach(() => {
+  createTeamMemberMock.mockReset();
   localStorage.removeItem(CHAVE_FILA);
   localStorage.removeItem(CHAVE_CONTAGEM);
   definirContextoOffline('usuario-teste', 'organizacao-teste');
@@ -74,7 +75,7 @@ describe('fila offline: concorrência e persistência', () => {
       }
       return gravacaoOriginal.call(this, key, value);
     });
-    const alerta = vi.spyOn(toast, 'error').mockImplementation(() => undefined);
+    const alerta = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-test');
 
     expect(() => enfileirar('createTeamMember', { full_name: 'Servidor sem espaço' }))
       .toThrow('Falha ao persistir operação offline no dispositivo');
@@ -90,7 +91,7 @@ describe('fila offline: concorrência e persistência', () => {
       return gravacaoOriginal.call(this, key, value);
     });
     const fallback = vi.fn(() => ({ id: 'pendente-falso' }));
-    const alerta = vi.spyOn(toast, 'error').mockImplementation(() => undefined);
+    const alerta = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-test');
 
     await expect(
       executarOffline(
@@ -111,7 +112,7 @@ describe('fila offline: concorrência e persistência', () => {
       if (key === CHAVE_FILA) throw new DOMException('Acesso negado', 'SecurityError');
       return leituraOriginal.call(this, key);
     });
-    const alerta = vi.spyOn(toast, 'error').mockImplementation(() => undefined);
+    const alerta = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-test');
 
     expect(() => enfileirar('createTeamMember', { full_name: 'Servidor' }))
       .toThrow('Falha ao ler a fila offline');
