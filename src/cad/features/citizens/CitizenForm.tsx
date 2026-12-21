@@ -20,6 +20,7 @@ import { toast } from 'sonner';
 import type { DraftCleanup } from '@/cad/features/offline';
 import { useNeighborhoods } from '@/cad/features/hooks';
 import type { Citizen, CitizenAddress, CitizenFormValues } from '@/cad/lib/types';
+import { modoDemo } from '@/cad/lib/supabase';
 
 export function CitizenForm({
   citizen,
@@ -82,7 +83,7 @@ export function CitizenForm({
     return { values };
   }, [reset, valoresIniciais]);
   const rascunho = useCadFormDraft({
-    enabled: !citizen,
+    enabled: !citizen && !modoDemo,
     formType: 'citizen-create',
     draftKey: 'citizen-create',
     payload: payloadRascunho,
@@ -156,7 +157,7 @@ export function CitizenForm({
       {!citizen ? (
         <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs" role="status" aria-live="polite">
           {rascunho.status === 'loading' ? 'Verificando rascunho salvo…' : null}
-          {rascunho.status === 'idle' ? 'O preenchimento será salvo automaticamente como rascunho.' : null}
+          {rascunho.status === 'idle' ? (modoDemo ? 'Modo demonstração: rascunhos não são sincronizados.' : 'O preenchimento será salvo automaticamente como rascunho.') : null}
           {rascunho.restored ? 'Rascunho recuperado. Você pode continuar de onde parou.' : null}
           {rascunho.status === 'pending' || rascunho.status === 'saving' ? 'Salvando rascunho…' : null}
           {rascunho.status === 'saved' && !rascunho.restored ? 'Rascunho salvo automaticamente.' : null}

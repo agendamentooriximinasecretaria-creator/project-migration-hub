@@ -27,6 +27,7 @@ import {
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
 import * as api from '@/cad/features/api';
+import { modoDemo } from '@/cad/lib/supabase';
 import {
   useCase,
   useCitizens,
@@ -248,7 +249,7 @@ export function CaseFormPage() {
     return { values, linkedCitizenId: payload.linkedCitizenId };
   }, [reset, valoresIniciais]);
   const rascunho = useCadFormDraft({
-    enabled: !editando,
+    enabled: !editando && !modoDemo,
     formType: 'case-create',
     draftKey: chaveRascunho,
     payload: payloadRascunho,
@@ -469,7 +470,7 @@ export function CaseFormPage() {
       {!editando ? (
         <div className="mb-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs" role="status" aria-live="polite">
           {rascunho.status === 'loading' ? 'Verificando rascunho salvo…' : null}
-          {rascunho.status === 'idle' ? 'O preenchimento será salvo automaticamente como rascunho.' : null}
+          {rascunho.status === 'idle' ? (modoDemo ? 'Modo demonstração: rascunhos não são sincronizados.' : 'O preenchimento será salvo automaticamente como rascunho.') : null}
           {rascunho.restored ? 'Rascunho recuperado. Você pode continuar de onde parou.' : null}
           {rascunho.status === 'pending' || rascunho.status === 'saving' ? 'Salvando rascunho…' : null}
           {rascunho.status === 'saved' && !rascunho.restored ? 'Rascunho salvo automaticamente.' : null}
