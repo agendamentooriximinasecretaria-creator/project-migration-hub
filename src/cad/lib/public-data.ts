@@ -154,8 +154,7 @@ export async function resolverMunicipioIbge(
 
 /**
  * Tabela SIDRA 6579, variável 9324: população residente estimada.
- * A consulta retorna a série histórica do município e seleciona o período
- * mais recente efetivamente disponibilizado pela API.
+ * O período -1 solicita diretamente o dado mais recente disponibilizado pela API.
  */
 export async function consultarPopulacaoMunicipalIbge(
   codigoMunicipio: string,
@@ -164,7 +163,7 @@ export async function consultarPopulacaoMunicipalIbge(
   const codigo = codigoMunicipio.replace(/\D/g, '');
   if (!/^\d{7}$/.test(codigo)) throw new Error('Código IBGE municipal inválido.');
 
-  const url = `${IBGE_AGREGADOS_BASE_URL}/6579/periodos/all/variaveis/9324?localidades=N6%5B${codigo}%5D`;
+  const url = `${IBGE_AGREGADOS_BASE_URL}/6579/periodos/-1/variaveis/9324?localidades=N6%5B${codigo}%5D`;
   const resposta = await requisitarJson<VariavelSidra[]>(url, signal);
   const series = resposta
     .flatMap((variavel) => variavel.resultados ?? [])
