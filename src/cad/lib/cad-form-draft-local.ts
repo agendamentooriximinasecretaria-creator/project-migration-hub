@@ -5,7 +5,8 @@ import {
 
 const DB_NAME = 'cad-visita-form-drafts';
 const DB_VERSION = 1;
-const STORE_NAME = 'drafts';
+const DRAFT_STORE = 'drafts';
+const KEY_STORE = 'keys';
 const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 
 export type CadLocalFormDraft = {
@@ -20,7 +21,11 @@ export type CadLocalFormDraft = {
   pending: boolean;
 };
 
-type PersistedCadLocalFormDraft = CadLocalFormDraft & { version: 1 };
+type PersistedCadLocalFormDraft = Omit<CadLocalFormDraft, 'payload'> & {
+  version: 1;
+  iv: Uint8Array;
+  encryptedPayload: ArrayBuffer;
+};
 
 export function cadLocalFormDraftStorageKey(
   organizationId: string,
@@ -34,14 +39,17 @@ export function cadLocalFormDraftStorageKey(
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
-      reject(new Error('O armazenamento local seguro não está disponível neste navegador.'));
+      reject(new Error('O armazenamento local não está disponível neste navegador.'));
       return;
     }
 
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE_NAME)) {
-        request.result.createObjectStore(STORE_NAME);
+      if (!request.result.objectStoreNames.contains(DRAFT_STORE)) {
+        request.result.createObjectStore(DRAFT_STORE);
+      }
+      if (!request.result.objectStoreNames.contains(KEY_STORE)) {
+        request.result.createObjectStore(KEY_STORE);
       }
     };
     request.onsuccess = () => {
@@ -55,13 +63,14 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 async function execute<T>(
+  storeName: string,
   mode: IDBTransactionMode,
   action: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
   const database = await openDatabase();
   return new Promise<T>((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, mode);
-    const request = action(transaction.objectStore(STORE_NAME));
+    const transaction = database.transaction(storeName, mode);
+    const request = action(transaction.objectStore(storeName));
     let result: T;
     let requestCompleted = false;
     let settled = false;
@@ -83,7 +92,7 @@ async function execute<T>(
     transaction.oncomplete = () => {
       close();
       if (requestCompleted) resolve(result!);
-      else reject(new Error('A gravação local terminou sem confirmação.'));
+      else reject(new Error('A transação local terminou sem confirmação.'));
     };
     transaction.onerror = () => {
       close();
@@ -96,6 +105,40 @@ async function execute<T>(
   });
 }
 
+function keyName(organizationId: string, userId: string): string {
+  return `cad_draft_key_${organizationId}_${userId}`;
+}
+
+async function obterChaveExistente(organizationId: string, userId: string): Promise<CryptoKey | null> {
+  const key = await execute<unknown>(KEY_STORE, 'readonly', (store) => store.get(keyName(organizationId, userId)));
+  return typeof CryptoKey !== 'undefined' && key instanceof CryptoKey ? key : null;
+}
+
+async function obterOuCriarChave(organizationId: string, userId: string): Promise<CryptoKey> {
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    throw new Error('Este navegador não oferece criptografia local segura para rascunhos.');
+  }
+
+  const existing = await obterChaveExistente(organizationId, userId);
+  if (existing) return existing;
+
+  const generated = await crypto.subtle.generateKey(
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+
+  try {
+    await execute(KEY_STORE, 'readwrite', (store) => store.add(generated, keyName(organizationId, userId)));
+    return generated;
+  } catch {
+    // Outra aba pode ter criado a mesma chave simultaneamente.
+    const createdByOtherTab = await obterChaveExistente(organizationId, userId);
+    if (createdByOtherTab) return createdByOtherTab;
+    throw new Error('Não foi possível proteger o rascunho com criptografia local.');
+  }
+}
+
 export async function loadCadLocalFormDraft(
   organizationId: string,
   userId: string,
@@ -103,7 +146,7 @@ export async function loadCadLocalFormDraft(
   draftKey: string,
 ): Promise<CadLocalFormDraft | null> {
   const storageKey = cadLocalFormDraftStorageKey(organizationId, userId, formType, draftKey);
-  const stored = await execute<unknown>('readonly', (store) => store.get(storageKey));
+  const stored = await execute<unknown>(DRAFT_STORE, 'readonly', (store) => store.get(storageKey));
   if (!stored || typeof stored !== 'object') return null;
 
   const candidate = stored as Partial<PersistedCadLocalFormDraft>;
@@ -112,35 +155,64 @@ export async function loadCadLocalFormDraft(
     && candidate.userId === userId
     && candidate.formType === formType
     && candidate.draftKey === draftKey;
-
   const expiresAt = typeof candidate.expiresAt === 'string' ? Date.parse(candidate.expiresAt) : Number.NaN;
   const updatedAt = typeof candidate.updatedAt === 'string' ? Date.parse(candidate.updatedAt) : Number.NaN;
-  const payload = parseCadFormDraftPayload(formType, candidate.payload);
+  const iv = candidate.iv;
+  const encryptedPayload = candidate.encryptedPayload;
 
   if (
     !identityMatches
     || !Number.isFinite(expiresAt)
     || expiresAt <= Date.now()
     || !Number.isFinite(updatedAt)
-    || !payload
     || typeof candidate.pending !== 'boolean'
     || !(candidate.revision === null || typeof candidate.revision === 'string')
+    || !(iv instanceof Uint8Array)
+    || !(encryptedPayload instanceof ArrayBuffer)
   ) {
-    await execute('readwrite', (store) => store.delete(storageKey));
+    await execute(DRAFT_STORE, 'readwrite', (store) => store.delete(storageKey));
     return null;
   }
 
-  return {
-    organizationId,
-    userId,
-    formType,
-    draftKey,
-    payload,
-    updatedAt: candidate.updatedAt!,
-    expiresAt: candidate.expiresAt!,
-    revision: candidate.revision!,
-    pending: candidate.pending!,
-  };
+  try {
+    const key = await obterChaveExistente(organizationId, userId);
+    if (!key || typeof crypto === 'undefined' || !crypto.subtle) {
+      await execute(DRAFT_STORE, 'readwrite', (store) => store.delete(storageKey));
+      return null;
+    }
+
+    const plaintext = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv,
+        additionalData: new TextEncoder().encode(storageKey),
+      },
+      key,
+      encryptedPayload,
+    );
+    const rawPayload: unknown = JSON.parse(new TextDecoder().decode(plaintext));
+    const payload = parseCadFormDraftPayload(formType, rawPayload);
+    if (!payload) {
+      await execute(DRAFT_STORE, 'readwrite', (store) => store.delete(storageKey));
+      return null;
+    }
+
+    return {
+      organizationId,
+      userId,
+      formType,
+      draftKey,
+      payload,
+      updatedAt: candidate.updatedAt!,
+      expiresAt: candidate.expiresAt!,
+      revision: candidate.revision!,
+      pending: candidate.pending!,
+    };
+  } catch {
+    // Dados corrompidos ou chave inválida não são devolvidos ao formulário.
+    await execute(DRAFT_STORE, 'readwrite', (store) => store.delete(storageKey));
+    return null;
+  }
 }
 
 export async function saveCadLocalFormDraft(
@@ -151,6 +223,7 @@ export async function saveCadLocalFormDraft(
   const payload = parseCadFormDraftPayload(input.formType, input.payload);
   if (!payload) throw new Error('O rascunho local não passou pela validação de segurança.');
 
+  const key = await obterOuCriarChave(input.organizationId, input.userId);
   const updatedAt = input.updatedAt ?? new Date().toISOString();
   const storageKey = cadLocalFormDraftStorageKey(
     input.organizationId,
@@ -158,20 +231,32 @@ export async function saveCadLocalFormDraft(
     input.formType,
     input.draftKey,
   );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encryptedPayload = await crypto.subtle.encrypt(
+    {
+      name: 'AES-GCM',
+      iv,
+      additionalData: new TextEncoder().encode(storageKey),
+    },
+    key,
+    new TextEncoder().encode(JSON.stringify(payload)),
+  );
+
   const record: PersistedCadLocalFormDraft = {
     version: 1,
     organizationId: input.organizationId,
     userId: input.userId,
     formType: input.formType,
     draftKey: input.draftKey,
-    payload,
     updatedAt,
     expiresAt: new Date(Date.now() + RETENTION_MS).toISOString(),
     revision: input.revision,
     pending: input.pending,
+    iv,
+    encryptedPayload,
   };
 
-  await execute('readwrite', (store) => store.put(record, storageKey));
+  await execute(DRAFT_STORE, 'readwrite', (store) => store.put(record, storageKey));
 }
 
 export async function deleteCadLocalFormDraft(
@@ -181,5 +266,5 @@ export async function deleteCadLocalFormDraft(
   draftKey: string,
 ): Promise<void> {
   const storageKey = cadLocalFormDraftStorageKey(organizationId, userId, formType, draftKey);
-  await execute('readwrite', (store) => store.delete(storageKey));
+  await execute(DRAFT_STORE, 'readwrite', (store) => store.delete(storageKey));
 }

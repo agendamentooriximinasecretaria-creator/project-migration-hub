@@ -150,6 +150,29 @@ describe('useCadFormDraft', () => {
     expect(result.current.status).toBe('offline-saved');
   });
 
+  it('usa o cache local quando a gravação no servidor falha por erro de rede', async () => {
+    const { result, rerender } = renderHook(
+      ({ payload }: { payload: Payload }) => useTestDraft(payload),
+      { initialProps: { payload: { values: { full_name: '' } } } },
+    );
+
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    draftFns.save.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    vi.useFakeTimers();
+    rerender({ payload: { values: { full_name: 'Maria após falha de rede' } } });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+
+    expect(localFns.save).toHaveBeenCalledOnce();
+    expect(localFns.save.mock.calls[0]?.[0]).toMatchObject({
+      pending: true,
+      payload: { values: { full_name: 'Maria após falha de rede' } },
+    });
+    expect(result.current.status).toBe('offline-saved');
+  });
+
   it('restaura do cache local quando o dispositivo está offline', async () => {
     definirOnline(false);
     localFns.load.mockResolvedValue({

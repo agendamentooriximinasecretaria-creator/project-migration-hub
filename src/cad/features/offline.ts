@@ -454,14 +454,6 @@ async function executarOperacao(op: Operacao): Promise<void> {
                 payload.draftToClear.draftKey,
               );
             }
-            if (op.organizationId && op.userId) {
-              await deleteCadLocalFormDraft(
-                op.organizationId,
-                op.userId,
-                payload.draftToClear.formType,
-                payload.draftToClear.draftKey,
-              );
-            }
           } catch (error) {
             console.warn('[CADvisita] Não foi possível remover o rascunho após sincronizar o atendimento.', error);
           }
@@ -496,6 +488,14 @@ async function executarOperacao(op: Operacao): Promise<void> {
               payload.draftToClear.draftKey,
               payload.draftToClear.expectedRevision,
             );
+            if (op.organizationId && op.userId) {
+              await deleteCadLocalFormDraft(
+                op.organizationId,
+                op.userId,
+                payload.draftToClear.formType,
+                payload.draftToClear.draftKey,
+              );
+            }
           } catch (error) {
             console.warn('[CADvisita] Não foi possível remover o rascunho após sincronizar o cidadão.', error);
           }
