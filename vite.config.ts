@@ -18,7 +18,7 @@ export default defineConfig({
         // the actual public output, not the unused dist/client directory.
         outDir: ".output/public",
         injectRegister: null,
-        registerType: "autoUpdate",
+        registerType: "prompt",
         devOptions: { enabled: false },
         manifest: false,
         workbox: {
