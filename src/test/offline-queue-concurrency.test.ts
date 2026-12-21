@@ -69,12 +69,14 @@ describe('fila offline: concorrência e persistência', () => {
 
   it('lança erro e alerta quando o armazenamento não consegue gravar a fila', () => {
     const gravacaoOriginal = Storage.prototype.setItem;
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
-      if (key === CHAVE_FILA) {
-        throw new DOMException('Quota excedida', 'QuotaExceededError');
-      }
-      return gravacaoOriginal.call(this, key, value);
-    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+      function (this: Storage, key: string, value: string) {
+        if (key === CHAVE_FILA) {
+          throw new DOMException('Quota excedida', 'QuotaExceededError');
+        }
+        return gravacaoOriginal.call(this, key, value);
+      },
+    );
     const alerta = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-test');
 
     expect(() => enfileirar('createTeamMember', { full_name: 'Servidor sem espaço' }))
@@ -86,10 +88,12 @@ describe('fila offline: concorrência e persistência', () => {
   it('não executa o fallback se a operação não puder ser persistida offline', async () => {
     vi.stubGlobal('navigator', { onLine: false });
     const gravacaoOriginal = Storage.prototype.setItem;
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
-      if (key === CHAVE_FILA) throw new DOMException('Quota excedida', 'QuotaExceededError');
-      return gravacaoOriginal.call(this, key, value);
-    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+      function (this: Storage, key: string, value: string) {
+        if (key === CHAVE_FILA) throw new DOMException('Quota excedida', 'QuotaExceededError');
+        return gravacaoOriginal.call(this, key, value);
+      },
+    );
     const fallback = vi.fn(() => ({ id: 'pendente-falso' }));
     const alerta = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-test');
 
@@ -108,10 +112,12 @@ describe('fila offline: concorrência e persistência', () => {
 
   it('não sobrescreve a fila quando a leitura do armazenamento falha ao enfileirar', () => {
     const leituraOriginal = Storage.prototype.getItem;
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
-      if (key === CHAVE_FILA) throw new DOMException('Acesso negado', 'SecurityError');
-      return leituraOriginal.call(this, key);
-    });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(
+      function (this: Storage, key: string) {
+        if (key === CHAVE_FILA) throw new DOMException('Acesso negado', 'SecurityError');
+        return leituraOriginal.call(this, key);
+      },
+    );
     const alerta = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-test');
 
     expect(() => enfileirar('createTeamMember', { full_name: 'Servidor' }))
