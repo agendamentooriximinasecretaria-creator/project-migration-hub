@@ -78,7 +78,15 @@ export function CitizenForm({
     const values: CitizenFormInput = {
       ...valoresIniciais,
       ...payload.values,
-      full_name: payload.values.full_name ?? valoresIniciais.full_name,
+      full_name: uppercaseCitizenText(payload.values.full_name ?? valoresIniciais.full_name),
+      phone: uppercaseCitizenText(payload.values.phone),
+      mobile: uppercaseCitizenText(payload.values.mobile),
+      notes: uppercaseCitizenText(payload.values.notes),
+      street_type: uppercaseCitizenText(payload.values.street_type),
+      street: uppercaseCitizenText(payload.values.street),
+      number: uppercaseCitizenText(payload.values.number),
+      complement: uppercaseCitizenText(payload.values.complement),
+      neighborhood: uppercaseCitizenText(payload.values.neighborhood),
     };
     reset(values);
     return { values };
@@ -222,6 +230,7 @@ export function CitizenForm({
           <Label htmlFor="cid_bairro">Bairro / comunidade / ramal</Label>
           <Input
             id="cid_bairro"
+            className="uppercase"
             list="lista-bairros"
             {...register('neighborhood')}
             onChange={(e) => {
@@ -259,6 +268,7 @@ export function CitizenForm({
             name="street_type"
             render={({ field }) => (
               <Select
+                className="uppercase"
                 value={field.value ?? ''}
                 onValueChange={(value) => field.onChange(uppercaseCitizenText(value))}
                 options={STREET_TYPES.map((s) => ({ value: s, label: s }))}
