@@ -31,6 +31,7 @@ import type {
 } from '@/cad/lib/types';
 import { somenteDigitos } from '@/cad/lib/utils';
 import { novoIdempotencyKey } from '@/cad/lib/idempotency';
+import { cadFormDraftClient, type CadFormDraftType } from '@/cad/lib/form-drafts';
 
 const JOIN_CASE =
   '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, cadunico_last_updated_at, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
@@ -497,6 +498,21 @@ export async function getCitizen360(id: string) {
     dependents: (dependentRes.data ?? []) as import('@/cad/lib/types').CitizenDependent[],
     events: (eventRes.data ?? []) as CaseEvent[],
   };
+}
+
+export async function deleteFormDraftAfterOfflineSync(
+  formType: CadFormDraftType,
+  draftKey: string,
+  expectedRevision: string | null,
+): Promise<void> {
+  if (modoDemo || !expectedRevision) return;
+  const { error } = await cadFormDraftClient(exigirSupabase())
+    .from('form_drafts')
+    .delete()
+    .eq('form_type', formType)
+    .eq('draft_key', draftKey)
+    .eq('revision', expectedRevision);
+  if (error) throw new Error('Não foi possível remover o rascunho após sincronizar a operação offline.');
 }
 
 export async function createCitizen(values: CitizenFormValues): Promise<Citizen> {

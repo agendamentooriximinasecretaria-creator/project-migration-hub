@@ -153,9 +153,12 @@ export function CitizensPage() {
         <CitizenForm
           carregando={criar.isPending}
           onCancel={() => setNovoAberto(false)}
-          onSubmit={async (values) => {
-            await criar.mutateAsync(values);
-            setNovoAberto(false);
+          onSaved={() => setNovoAberto(false)}
+          onSubmit={async (values, draftToClear) => {
+            const created = await criar.mutateAsync(
+              draftToClear ? { values, draftToClear } : values,
+            );
+            return !created.id.startsWith('pendente-');
           }}
         />
       </Modal>

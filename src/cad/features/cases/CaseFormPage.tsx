@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate, useParams, useSearchParams } from '@/lib/cad-navigation';
 import {
@@ -27,6 +27,7 @@ import {
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
 import * as api from '@/cad/features/api';
+import { modoDemo } from '@/cad/lib/supabase';
 import {
   useCase,
   useCitizens,
@@ -39,6 +40,8 @@ import {
   useUpdateCase,
 } from '@/cad/features/hooks';
 import { caseFormSchema, type CaseFormInput } from '@/cad/lib/schemas';
+import { caseCreateDraftKey, hasMeaningfulCaseDraft, type CaseFormDraftPayload } from '@/cad/lib/form-drafts';
+import { useCadFormDraft } from '@/cad/features/useCadFormDraft';
 import {
   CASE_TYPES,
   CASE_TYPE_LABEL,
@@ -168,11 +171,37 @@ export function CaseFormPage() {
   const [buscaCidadaoAplicada, setBuscaCidadaoAplicada] = useState('');
   const { data: cidadasEncontrados } = useCitizens(buscaCidadaoAplicada, 1, 8);
   const [cidadaoVinculado, setCidadaoVinculado] = useState<Citizen | null>(null);
+  const dataPadraoRascunho = useRef(hojeISO()).current;
 
   useEffect(() => {
     const t = window.setTimeout(() => setBuscaCidadaoAplicada(buscaCidadao), 300);
     return () => window.clearTimeout(t);
   }, [buscaCidadao]);
+
+  const valoresIniciais = useMemo<CaseFormInput>(() => ({
+    case_type: tipoQuery,
+    reference_year_id: '',
+    full_name: '',
+    cpf: '',
+    nis: '',
+    birth_date: '',
+    mobile: '',
+    phone: '',
+    street_type: '',
+    street: '',
+    number: '',
+    complement: '',
+    neighborhood: '',
+    appointment_date: dataPadraoRascunho,
+    appointment_time: '',
+    situation: '',
+    visit_status: 'agendado',
+    observation: '',
+    result: '',
+    result_detail: '',
+    assigned_to: '',
+    reception_id: '',
+  }), [dataPadraoRascunho, tipoQuery]);
 
   const {
     register,
@@ -184,30 +213,48 @@ export function CaseFormPage() {
     formState: { errors, isSubmitting },
   } = useForm<CaseFormInput>({
     resolver: zodResolver(caseFormSchema),
-    defaultValues: {
-      case_type: tipoQuery,
-      reference_year_id: '',
-      full_name: '',
-      cpf: '',
-      nis: '',
-      birth_date: '',
-      mobile: '',
-      phone: '',
-      street_type: '',
-      street: '',
-      number: '',
-      complement: '',
-      neighborhood: '',
-      appointment_date: hojeISO(),
-      appointment_time: '',
-      situation: '',
-      visit_status: 'agendado',
-      observation: '',
-      result: '',
-      result_detail: '',
-      assigned_to: '',
-      reception_id: '',
-    },
+    defaultValues: valoresIniciais,
+  });
+
+  const tipoRascunho = tipoQuery === 'atualizacao' ? 'atualizacao' : 'inclusao';
+  const chaveRascunho = useMemo(
+    () => caseCreateDraftKey(tipoRascunho, cidadaoIdQuery),
+    [tipoRascunho, cidadaoIdQuery],
+  );
+  const valoresParaRascunho = useWatch({ control });
+  const payloadRascunho = useMemo<CaseFormDraftPayload>(
+    () => ({
+      values: valoresParaRascunho,
+      linkedCitizenId: cidadaoVinculado?.id ?? null,
+    }),
+    [valoresParaRascunho, cidadaoVinculado?.id],
+  );
+  const restaurarRascunho = useCallback(async (payload: CaseFormDraftPayload): Promise<CaseFormDraftPayload> => {
+    let cidadao: Citizen | null = null;
+    if (payload.linkedCitizenId) {
+      cidadao = await api.getCitizen(payload.linkedCitizenId);
+    }
+    const values: CaseFormInput = {
+      ...valoresIniciais,
+      ...payload.values,
+      case_type: payload.values.case_type ?? valoresIniciais.case_type,
+      full_name: payload.values.full_name ?? valoresIniciais.full_name,
+      visit_status: payload.values.visit_status ?? valoresIniciais.visit_status,
+    };
+    reset(values);
+    setCidadaoVinculado(cidadao);
+    setEnderecoCarregado(Boolean(cidadao));
+    setDuplicatas([]);
+    setAnalisou(false);
+    return { values, linkedCitizenId: payload.linkedCitizenId };
+  }, [reset, valoresIniciais]);
+  const rascunho = useCadFormDraft({
+    enabled: !editando && !modoDemo,
+    formType: 'case-create',
+    draftKey: chaveRascunho,
+    payload: payloadRascunho,
+    hasContent: (payload) => hasMeaningfulCaseDraft(payload.values, dataPadraoRascunho, tipoRascunho) || Boolean(payload.linkedCitizenId),
+    onRestore: restaurarRascunho,
   });
 
   const bairroDigitado = (watch('neighborhood') ?? '').trim().toLocaleUpperCase('pt-BR');
@@ -273,7 +320,7 @@ export function CaseFormPage() {
   }
 
   useEffect(() => {
-    if (!cidadaoIdQuery || editando) return;
+    if (!cidadaoIdQuery || editando || !rascunho.ready || rascunho.restored) return;
     let ativo = true;
     api.getCitizen(cidadaoIdQuery)
       .then((cidadao) => {
@@ -285,7 +332,7 @@ export function CaseFormPage() {
     return () => {
       ativo = false;
     };
-  }, [cidadaoIdQuery, editando]);
+  }, [cidadaoIdQuery, editando, rascunho.ready, rascunho.restored]);
 
   function iniciarNovoCidadao() {
     vinculacaoAtual.current += 1;
@@ -319,11 +366,23 @@ export function CaseFormPage() {
   async function aoEnviar(input: CaseFormInput, continuarNaFila = false) {
     const values = { ...paraValues(input), ...(cidadaoVinculado ? { citizen_id: cidadaoVinculado.id } : {}) };
     try {
-      const salvo = editando && id ? await atualizar.mutateAsync({ id, values }) : await criar.mutateAsync(values);
+      const salvo = editando && id
+        ? await atualizar.mutateAsync({ id, values })
+        : await criar.mutateAsync({
+          values,
+          draftToClear: {
+            formType: 'case-create',
+            draftKey: chaveRascunho,
+            expectedRevision: rascunho.revision,
+          },
+        });
 
       if (salvo.id.startsWith('pendente-')) {
         toast.info('Sem conexão: atendimento salvo na fila e será sincronizado quando a internet voltar.');
-        if (!continuarNaFila) navegar(tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes');
+        if (!continuarNaFila) {
+          rascunho.suspend();
+          navegar(tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes');
+        }
         return;
       }
 
@@ -331,9 +390,16 @@ export function CaseFormPage() {
         toast.success(continuarNaFila
           ? `Atendimento registrado com sucesso! Protocolo: ${salvo.protocol}`
           : `Caso ${salvo.protocol} criado com sucesso.`);
+        try {
+          const removed = await rascunho.clear();
+          if (!removed) toast.warning('O rascunho foi atualizado em outra aba e foi mantido por segurança.');
+        } catch {
+          toast.warning('O atendimento foi salvo, mas não foi possível remover o rascunho antigo.');
+        }
       }
 
       if (continuarNaFila && !editando) {
+        rascunho.resume();
         reset({
           case_type: input.case_type,
           reference_year_id: input.reference_year_id || '',
@@ -373,6 +439,7 @@ export function CaseFormPage() {
       navegar(`/casos/${salvo.id}`);
     } catch {
       // A mensagem de erro é exibida pela mutation.
+      if (!editando) void rascunho.flush();
     }
   }
 
@@ -400,7 +467,24 @@ export function CaseFormPage() {
         }
       />
 
+      {!editando ? (
+        <div className="mb-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs" role="status" aria-live="polite">
+          {rascunho.status === 'loading' ? 'Verificando rascunho salvo…' : null}
+          {rascunho.status === 'idle' ? (modoDemo ? 'Modo demonstração: rascunhos não são sincronizados.' : 'O preenchimento será salvo automaticamente como rascunho.') : null}
+          {rascunho.restored ? 'Rascunho recuperado. Você pode continuar de onde parou.' : null}
+          {rascunho.status === 'pending' || rascunho.status === 'saving' ? 'Salvando rascunho…' : null}
+          {rascunho.status === 'saved' && !rascunho.restored ? 'Rascunho salvo automaticamente.' : null}
+          {rascunho.status === 'error' ? (
+            <span className="flex flex-wrap items-center gap-2 text-rose-700">
+              Não foi possível confirmar o salvamento automático.
+              <button type="button" className="font-semibold underline" onClick={rascunho.retry}>Tentar novamente</button>
+            </span>
+          ) : null}
+          {rascunho.status === 'conflict' ? 'Este rascunho foi alterado em outra aba. Seus dados nesta tela não serão sobrescritos; recarregue somente depois de decidir qual versão usar.' : null}
+        </div>
+      ) : null}
       <form onSubmit={handleSubmit((input) => aoEnviar(input, false))} className="space-y-4" noValidate>
+        <fieldset disabled={!editando && !rascunho.ready} className="m-0 min-w-0 space-y-4 border-0 p-0">
         {/* ETAPA 0 — tipo */}
         <Card className="border-brand-200 dark:border-slate-700">
           <CardContent className="flex flex-wrap items-end gap-4 p-4">
@@ -784,17 +868,18 @@ export function CaseFormPage() {
                 type="button"
                 variant="outline"
                 carregando={preparando}
-                disabled={preparando}
+                disabled={preparando || (!editando && !rascunho.ready)}
                 onClick={() => void handleSubmit((input) => aoEnviar(input, true))()}
               >
                 <ClipboardList className="h-4 w-4" /> Salvar e Agendar Próximo
               </Button>
             ) : null}
-            <Button type="submit" carregando={preparando} disabled={preparando}>
+            <Button type="submit" carregando={preparando} disabled={preparando || (!editando && !rascunho.ready)}>
               <RefreshCw className="h-4 w-4" /> {editando ? 'Salvar alterações' : 'Salvar atendimento'}
             </Button>
           </div>
         </div>
+        </fieldset>
       </form>
     </>
   );
