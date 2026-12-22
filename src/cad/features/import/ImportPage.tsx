@@ -191,7 +191,7 @@ function mapearLinhas(workbook: XLSX.WorkBook, nomeArquivo = ''): ImportPreviewR
         alertas.push(`Resultado da planilha preservado para conferência, sem concluir a visita: ${res.detail || res.result}`);
       }
       const observacaoOriginal = String(valor(linha, idx.observacao) ?? '').trim();
-      const observacao = [observacaoOriginal, ...alertas].filter(Boolean).join('\\n');
+      const observacao = [observacaoOriginal, ...alertas].filter(Boolean).join('\n');
       saida.push({
         row: numeroLinha,
         case_type: tipo,
