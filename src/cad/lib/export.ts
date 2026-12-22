@@ -4,6 +4,7 @@ import autoTable from 'jspdf-autotable';
 import { baixarArquivo, formatarCpf, formatarData, formatarTelefone } from './utils';
 import { RESULT_LABEL, VISIT_STATUS_LABEL } from './constants';
 import type { Organization, Visit } from './types';
+import { isSafeOrganizationLogoUrl } from '@/cad/lib/organization-logo';
 
 type ContextoExportacaoVisitas = {
   organizacao?: Organization | null;
@@ -76,28 +77,45 @@ export function exportarExcel(nome: string, linhas: Record<string, string | numb
   XLSX.writeFile(livro, nome.endsWith('.xlsx') ? nome : nome + '.xlsx');
 }
 
-async function carregarLogoParaPdf(url: string): Promise<string | null> {
-  if (typeof window === 'undefined' || typeof Image === 'undefined') return null;
+export async function carregarLogoParaPdf(url: string): Promise<string | null> {
+  if (typeof window === 'undefined' || typeof Image === 'undefined' || !isSafeOrganizationLogoUrl(url)) return null;
   return new Promise((resolve) => {
-    const imagem = new Image();
-    imagem.crossOrigin = 'anonymous';
-    imagem.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        const largura = Math.min(Math.max(imagem.naturalWidth, 1), 600);
-        const altura = Math.min(Math.max(imagem.naturalHeight, 1), 600);
-        canvas.width = largura;
-        canvas.height = altura;
-        const contexto = canvas.getContext('2d');
-        if (!contexto) { resolve(null); return; }
-        contexto.drawImage(imagem, 0, 0, largura, altura);
-        resolve(canvas.toDataURL('image/png'));
-      } catch {
-        resolve(null);
-      }
+    let concluido = false;
+    const finalizar = (valor: string | null) => {
+      if (concluido) return;
+      concluido = true;
+      window.clearTimeout(timeout);
+      resolve(valor);
     };
-    imagem.onerror = () => resolve(null);
-    imagem.src = url;
+    const timeout = window.setTimeout(() => finalizar(null), 8_000);
+    try {
+      const imagem = new Image();
+      if (/^https:\/\//i.test(url)) imagem.crossOrigin = 'anonymous';
+      imagem.onload = () => {
+        try {
+          const naturalWidth = imagem.naturalWidth || imagem.width;
+          const naturalHeight = imagem.naturalHeight || imagem.height;
+          if (!naturalWidth || !naturalHeight) { finalizar(null); return; }
+          const escala = Math.min(1, 600 / naturalWidth, 600 / naturalHeight);
+          const largura = Math.max(1, Math.round(naturalWidth * escala));
+          const altura = Math.max(1, Math.round(naturalHeight * escala));
+          const canvas = document.createElement('canvas');
+          canvas.width = largura;
+          canvas.height = altura;
+          const contexto = canvas.getContext('2d');
+          if (!contexto) { finalizar(null); return; }
+          contexto.drawImage(imagem, 0, 0, largura, altura);
+          const resultado = canvas.toDataURL('image/png');
+          finalizar(resultado.startsWith('data:image/png;base64,') ? resultado : null);
+        } catch {
+          finalizar(null);
+        }
+      };
+      imagem.onerror = () => finalizar(null);
+      imagem.src = url;
+    } catch {
+      finalizar(null);
+    }
   });
 }
 
@@ -113,7 +131,7 @@ export async function exportarPdf(
   const doc = new jsPDF({ orientation: orientacao, unit: 'mm', format: 'a4' });
   let inicioTexto = 14;
   let inicioTabela = 28;
-  if (logoUrl && /^https:\/\//i.test(logoUrl)) {
+  if (logoUrl && isSafeOrganizationLogoUrl(logoUrl)) {
     const logo = await carregarLogoParaPdf(logoUrl);
     if (logo) {
       try {
@@ -154,7 +172,7 @@ export async function exportarRoteiroVisitasPdf(
   const emissao = new Date().toLocaleString('pt-BR');
   const resumo = resumoFiltros(contexto, visitas.length);
   let logo: string | null = null;
-  if (organizacao?.logo_url && /^https:\/\//i.test(organizacao.logo_url)) logo = await carregarLogoParaPdf(organizacao.logo_url);
+  if (organizacao?.logo_url && isSafeOrganizationLogoUrl(organizacao.logo_url)) logo = await carregarLogoParaPdf(organizacao.logo_url);
 
   const desenharCabecalho = () => {
     if (logo) {
@@ -328,7 +346,7 @@ export async function exportarOrdemVisitaPdf(
   const organizacao = contexto.organizacao;
   const prefeitura = organizacao?.name || 'Prefeitura Municipal';
   let logo: string | null = null;
-  if (organizacao?.logo_url && /^https:\/\//i.test(organizacao.logo_url)) logo = await carregarLogoParaPdf(organizacao.logo_url);
+  if (organizacao?.logo_url && isSafeOrganizationLogoUrl(organizacao.logo_url)) logo = await carregarLogoParaPdf(organizacao.logo_url);
   if (logo) {
     try { doc.addImage(logo, 'PNG', 12, 8, 19, 19); } catch { /* sem brasão */ }
   }
