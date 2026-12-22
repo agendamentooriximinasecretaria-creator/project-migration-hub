@@ -4,7 +4,7 @@ import { executarEtapasComRollback, type EtapaAtualizacao } from '@/cad/features
 type Estado = {
   caseDate: string;
   appointments: { id: string; date: string; status: 'agendado' | 'reagendado' | 'cancelado' }[];
-  visits: { id: string; appointmentId: string; date: string; status: 'agendado' | 'cancelado' }[];
+  visits: { id: string; appointmentId: string; date: string; status: 'agendado' | 'reagendado' | 'cancelado' }[];
 };
 
 function criarEtapas(estado: Estado, falharAoCriarVisita = false): EtapaAtualizacao[] {
@@ -30,7 +30,26 @@ function criarEtapas(estado: Estado, falharAoCriarVisita = false): EtapaAtualiza
         });
       },
       reverter: async () => {
-        estado.appointments = estadoAnterior.appointments.map((item) => ({ ...item }));
+        for (const anterior of estadoAnterior.appointments) {
+          const atual = estado.appointments.find((item) => item.id === anterior.id);
+          if (atual) Object.assign(atual, anterior);
+          else estado.appointments.push({ ...anterior });
+        }
+      },
+    },
+    {
+      nome: 'visitas anteriores',
+      executar: async () => {
+        estado.visits.forEach((item) => {
+          if (item.status === 'agendado') item.status = 'reagendado';
+        });
+      },
+      reverter: async () => {
+        for (const anterior of estadoAnterior.visits) {
+          const atual = estado.visits.find((item) => item.id === anterior.id);
+          if (atual) Object.assign(atual, anterior);
+          else estado.visits.push({ ...anterior });
+        }
       },
     },
     {
@@ -80,6 +99,7 @@ describe('integridade da edição de atendimento com reagendamento', () => {
 
     expect(estado.caseDate).toBe('2026-12-23');
     expect(estado.appointments.find((item) => item.id === 'appointment-old')?.status).toBe('reagendado');
+    expect(estado.visits.find((item) => item.id === 'visit-old')?.status).toBe('reagendado');
     expect(estado.appointments.find((item) => item.id === 'appointment-new')).toMatchObject({
       date: '2026-12-23',
       status: 'agendado',
