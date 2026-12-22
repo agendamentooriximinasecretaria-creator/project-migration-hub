@@ -640,6 +640,7 @@ async function executarOperacao(op: Operacao): Promise<void> {
 async function processarFilaInterna(): Promise<{ ok: number; erros: number }> {
   if (sincronizando) return { ok: 0, erros: 0 };
 
+  sincronizando = true;
   try {
     const contexto = await garantirFilaCarregada();
     const resultado = await processarFilaComQuarentena(
