@@ -348,7 +348,7 @@ export function VisitsPage() {
           className="h-auto flex-col items-start gap-0.5 py-3"
           onClick={() => setStatus('todos')}
         >
-          <span className="text-xs font-medium opacity-80">Todas</span>
+          <span className="text-xs font-medium opacity-80">Total</span>
           <span className="text-xl font-bold tabular-nums">{totalEncontrado}</span>
         </Button>
         <Button
@@ -356,7 +356,7 @@ export function VisitsPage() {
           className="h-auto flex-col items-start gap-0.5 py-3"
           onClick={() => setStatus('todos')}
         >
-          <span className="text-xs font-medium opacity-80">Abertas</span>
+          <span className="text-xs font-medium opacity-80">Pendentes</span>
           <span className="text-xl font-bold tabular-nums text-amber-700 dark:text-amber-300">{abertas}</span>
         </Button>
         <Button
@@ -368,13 +368,13 @@ export function VisitsPage() {
           <span className="text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{contagens?.realizado ?? 0}</span>
         </Button>
         <Button
-          variant={status === 'nao_realizado' || status === 'cancelado' ? 'default' : 'outline'}
+          variant={status === 'cancelado' ? 'default' : 'outline'}
           className="h-auto flex-col items-start gap-0.5 py-3"
-          onClick={() => setStatus('nao_realizado')}
+          onClick={() => setStatus('cancelado')}
         >
-          <span className="text-xs font-medium opacity-80">Não realizadas</span>
+          <span className="text-xs font-medium opacity-80">Canceladas</span>
           <span className="text-xl font-bold tabular-nums text-rose-700 dark:text-rose-300">
-            {(contagens?.nao_realizado ?? 0) + (contagens?.cancelado ?? 0)}
+            {contagens?.cancelado ?? 0}
           </span>
         </Button>
       </div>
