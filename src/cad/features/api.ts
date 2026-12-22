@@ -660,36 +660,67 @@ export async function updateCase(
     );
 
     if (values.result) {
+      let resultadoAnteriorDaNovaVisita: VisitResult | null = null;
+      let resultadoNovoId: string | null = null;
       etapas.push({
         nome: 'resultado da nova visita',
         executar: async () => {
           const { data: existente, error: erroBusca } = await sb.from('visit_results')
-            .select('id, visit:visits!inner(organization_id)')
+            .select('*, visit:visits!inner(organization_id)')
             .eq('visit_id', visitId)
             .eq('visit.organization_id', org)
             .order('created_at', { ascending: false })
             .limit(1)
             .maybeSingle();
           if (erroBusca) throw erroBusca;
-          const { error } = existente
-            ? await sb.from('visit_results').update({
+          if (existente) {
+            resultadoAnteriorDaNovaVisita = existente as unknown as VisitResult;
+            const { data, error } = await sb.from('visit_results')
+              .update({
                 result: values.result,
                 notes: values.result_detail || null,
-              }).eq('id', existente.id).eq('visit_id', visitId)
-            : await sb.from('visit_results').insert({
-                id: resultId,
-                visit_id: visitId,
-                result: values.result,
-                notes: values.result_detail || null,
-              });
-          if (error) throw error;
+              })
+              .eq('id', existente.id)
+              .eq('visit_id', visitId)
+              .select('id')
+              .maybeSingle();
+            if (error) throw error;
+            if (!data) throw new Error('O resultado da nova visita deixou de estar disponível para atualização.');
+          } else {
+            resultadoNovoId = resultId;
+            const { error } = await sb.from('visit_results').insert({
+              id: resultId,
+              visit_id: visitId,
+              result: values.result,
+              notes: values.result_detail || null,
+            });
+            if (error) throw error;
+          }
         },
         reverter: async () => {
-          const { error } = await sb.from('visit_results')
-            .delete()
-            .eq('id', resultId)
-            .eq('visit_id', visitId);
-          if (error) throw error;
+          if (resultadoAnteriorDaNovaVisita) {
+            const { error } = await sb.from('visit_results')
+              .update({
+                result: resultadoAnteriorDaNovaVisita.result,
+                notes: resultadoAnteriorDaNovaVisita.notes,
+                latitude: resultadoAnteriorDaNovaVisita.latitude ?? null,
+                longitude: resultadoAnteriorDaNovaVisita.longitude ?? null,
+                accuracy: resultadoAnteriorDaNovaVisita.accuracy ?? null,
+                captured_at: resultadoAnteriorDaNovaVisita.captured_at ?? null,
+                signature_base64: resultadoAnteriorDaNovaVisita.signature_base64 ?? null,
+                signed_by_name: resultadoAnteriorDaNovaVisita.signed_by_name ?? null,
+                signed_by_cpf: resultadoAnteriorDaNovaVisita.signed_by_cpf ?? null,
+              })
+              .eq('id', resultadoAnteriorDaNovaVisita.id)
+              .eq('visit_id', visitId);
+            if (error) throw error;
+          } else if (resultadoNovoId) {
+            const { error } = await sb.from('visit_results')
+              .delete()
+              .eq('id', resultadoNovoId)
+              .eq('visit_id', visitId);
+            if (error) throw error;
+          }
         },
       });
     }
