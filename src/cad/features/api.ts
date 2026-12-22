@@ -229,7 +229,12 @@ async function salvarCidadaoEpidEndereco(
   const cpfFinal = cpf.length === 11 ? cpf : null;
   let citizenId: string | null = existingId ?? ('citizen_id' in values ? values.citizen_id ?? null : null);
   if (cpfFinal && !citizenId) {
-    const { data } = await sb.from('citizens').select('id, deleted_at').eq('organization_id', org).eq('cpf', cpfFinal).maybeSingle();
+    const { data, error } = await sb.from('citizens')
+      .select('id, deleted_at')
+      .eq('organization_id', org)
+      .eq('cpf', cpfFinal)
+      .maybeSingle();
+    if (error) throw new Error(`Não foi possível verificar o CPF na organização ativa: ${error.message}`);
     if (data?.deleted_at) throw new Error('Já existe um cidadão com este CPF na lixeira. Restaure o cadastro antes de registrar um novo atendimento.');
     citizenId = (data?.id as string) ?? null;
   }
@@ -807,15 +812,13 @@ export async function updateCase(
             if (error) throw error;
             if (!data) throw new Error('O resultado anterior deixou de estar disponível para edição.');
           } else {
-            const { data, error } = await sb.from('visit_results')
+            const { error } = await sb.from('visit_results')
               .insert({
                 id: resultId,
                 visit_id: visitaAtual.id,
                 result: values.result,
                 notes: values.result_detail || null,
-              })
-              .select('id')
-              .single();
+              });
             if (error) throw error;
           }
         },
