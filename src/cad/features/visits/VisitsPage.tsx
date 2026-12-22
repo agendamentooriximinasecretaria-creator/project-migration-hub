@@ -41,6 +41,9 @@ import {
   useTeam,
   useUpdateVisit,
   useVisits,
+  usePaginatedVisits,
+  useVisitsExport,
+  useVisitsByIds,
 } from '@/cad/features/hooks';
 import { RESULTS, RESULT_LABEL, VISIT_STATUS_LABEL, VISIT_STATUSES } from '@/cad/lib/constants';
 import { exportarComprovanteVisitaPdf, exportarOrdemVisitaPdf, exportarRoteiroVisitasExcel, exportarRoteiroVisitasPdf } from '@/cad/lib/export';
@@ -89,13 +92,20 @@ export function VisitsPage() {
   const [visitasSelecionadas, setVisitasSelecionadas] = useState<Set<string>>(() => new Set());
   const POR_PAGINA = 30;
 
-  const { data: visitas, isLoading, isError, error } = useVisits({
+  const filtrosVisitas = useMemo(() => ({
     status,
     interviewer_id: entrevistador,
-    search: busca,
+    neighborhood: bairro === 'todos' ? undefined : bairro,
+    search: busca.trim() || undefined,
     date_from: dataInicio || undefined,
     date_to: dataFim || undefined,
+  }), [status, entrevistador, bairro, busca, dataInicio, dataFim]);
+  const { data: visitasPaginadas, isLoading, isError, error } = usePaginatedVisits({
+    ...filtrosVisitas,
+    page: pagina,
+    pageSize: POR_PAGINA,
   });
+  const { refetch: carregarVisitasExportacao, isFetching: exportando } = useVisitsExport(filtrosVisitas);
   const atualizar = useUpdateVisit();
   const registrar = useRegisterVisitResult();
   const atribuir = useAssignCase();
@@ -137,21 +147,24 @@ export function VisitsPage() {
   }, [resultadoAberto?.id]);
 
   const hoje = hojeISO();
-  const todas = visitas ?? [];
+  const todas = visitasPaginadas?.items ?? [];
+  const totalEncontrado = visitasPaginadas?.total ?? 0;
+  const contagens = visitasPaginadas?.counts;
   const meuEntrevistador = useMemo(
     () => (equipe ?? []).find((m) => m.profile_id === sessao?.user.id) ?? null,
     [equipe, sessao?.user.id],
   );
+  const minhasVisitasDeHojeAtivas = Boolean(meuEntrevistador && dataInicio === hoje && dataFim === hoje);
+  const { data: visitasRota = [] } = useVisits({
+    interviewer_id: meuEntrevistador?.id ?? 'todos',
+    date: hoje,
+  }, minhasVisitasDeHojeAtivas);
+  const { data: dadosVisitasSelecionadas = [] } = useVisitsByIds(Array.from(visitasSelecionadas));
   const bairros = bairrosCadastrados;
-  const visitasFiltradas = useMemo(
-    () => bairro === 'todos'
-      ? todas
-      : todas.filter((v) => (v.case_item?.address?.neighborhood ?? '').trim().toLocaleLowerCase('pt-BR') === bairro.toLocaleLowerCase('pt-BR')),
-    [todas, bairro],
-  );
+  const visitasFiltradas = todas;
   const rotasGoogleMaps = useMemo(() => {
     if (!meuEntrevistador || dataInicio !== hoje || dataFim !== hoje) return [];
-    const visitasDeHoje = todas.filter((v) => v.interviewer_id === meuEntrevistador.id && v.scheduled_date === hoje && v.status !== 'cancelado');
+    const visitasDeHoje = visitasRota.filter((v) => v.status !== 'cancelado');
     const comEndereco = visitasDeHoje.flatMap((visita) => {
       const endereco = visita.case_item?.address;
       return endereco?.street && endereco.neighborhood ? [{ visita, endereco }] : [];
@@ -176,8 +189,8 @@ export function VisitsPage() {
       });
     }).filter((item): item is { label: string; url: string } => item !== null);
     return lotes;
-  }, [todas, meuEntrevistador, dataInicio, dataFim, hoje]);
-  const selecionadasDoFiltro = useMemo(() => todas.filter((visita) => visitasSelecionadas.has(visita.id)), [todas, visitasSelecionadas]);
+  }, [visitasRota, meuEntrevistador, dataInicio, dataFim, hoje]);
+  const selecionadasDoFiltro = useMemo(() => dadosVisitasSelecionadas.filter((visita) => visitasSelecionadas.has(visita.id)), [dadosVisitasSelecionadas, visitasSelecionadas]);
   const rotasManuais = useMemo(() => {
     const enderecos = selecionadasDoFiltro
       .filter((visita) => visita.status !== 'cancelado')
@@ -199,16 +212,9 @@ export function VisitsPage() {
     }
     return { rotas, totalEnderecadas: enderecos.length };
   }, [selecionadasDoFiltro]);
-  const totalPaginas = Math.max(1, Math.ceil(visitasFiltradas.length / POR_PAGINA));
-  const visiveis = visitasFiltradas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
-
-  const contagens = useMemo(() => {
-    const mapa = new Map<string, number>();
-    visitasFiltradas.forEach((v) => mapa.set(v.status, (mapa.get(v.status) ?? 0) + 1));
-    return mapa;
-  }, [visitasFiltradas]);
-
-  const abertas = visitasFiltradas.filter((v) => v.status !== 'realizado' && v.status !== 'cancelado').length;
+  const totalPaginas = Math.max(1, Math.ceil(totalEncontrado / POR_PAGINA));
+  const visiveis = visitasFiltradas;
+  const abertas = (contagens?.agendado ?? 0) + (contagens?.pendente ?? 0) + (contagens?.reagendado ?? 0);
   const resumoResponsaveis = useMemo(() => {
     const mapa = new Map<string, number>();
     visitasFiltradas.forEach((v) => {
@@ -281,21 +287,31 @@ export function VisitsPage() {
             <Button
               size="sm"
               variant="outline"
-              disabled={visitasFiltradas.length === 0}
-              onClick={() => void exportarRoteiroVisitasPdf(
-                `roteiro-visitas-${hoje}.pdf`,
-                visitasFiltradas,
-                contextoExportacao,
-              ).catch(() => toast.error('Não foi possível gerar o PDF do roteiro.'))}
+              disabled={totalEncontrado === 0 || exportando}
+              onClick={async () => {
+                try {
+                  const resultado = await carregarVisitasExportacao();
+                  if (resultado.error) throw resultado.error;
+                  const visitasCompletas = resultado.data;
+                  if (!visitasCompletas) throw new Error('Não foi possível carregar todas as visitas do filtro.');
+                  await exportarRoteiroVisitasPdf(`roteiro-visitas-${hoje}.pdf`, visitasCompletas, contextoExportacao);
+                } catch {
+                  toast.error('Não foi possível gerar o PDF do roteiro.');
+                }
+              }}
             >
               <Printer className="h-4 w-4" /> PDF - Roteiro de Campo (Horizontal)
             </Button>
             <Button
               size="sm"
-              disabled={visitasFiltradas.length === 0}
-              onClick={() => {
+              disabled={totalEncontrado === 0}
+              onClick={async () => {
                 try {
-                  exportarRoteiroVisitasExcel(`roteiro-visitas-${hoje}.xlsx`, visitasFiltradas, contextoExportacao);
+                  const resultado = await carregarVisitasExportacao();
+                  if (resultado.error) throw resultado.error;
+                  const visitasCompletas = resultado.data;
+                  if (!visitasCompletas) throw new Error('Não foi possível carregar todas as visitas do filtro.');
+                  exportarRoteiroVisitasExcel(`roteiro-visitas-${hoje}.xlsx`, visitasCompletas, contextoExportacao);
                   toast.success('Planilha de visitas gerada.');
                 } catch {
                   toast.error('Não foi possível gerar a planilha Excel.');
@@ -331,7 +347,7 @@ export function VisitsPage() {
           onClick={() => setStatus('todos')}
         >
           <span className="text-xs font-medium opacity-80">Todas</span>
-          <span className="text-xl font-bold tabular-nums">{visitasFiltradas.length}</span>
+          <span className="text-xl font-bold tabular-nums">{totalEncontrado}</span>
         </Button>
         <Button
           variant={status === 'agendado' || status === 'pendente' || status === 'reagendado' ? 'default' : 'outline'}
@@ -347,7 +363,7 @@ export function VisitsPage() {
           onClick={() => setStatus('realizado')}
         >
           <span className="text-xs font-medium opacity-80">Realizadas</span>
-          <span className="text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{contagens.get('realizado') ?? 0}</span>
+          <span className="text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{contagens?.realizado ?? 0}</span>
         </Button>
         <Button
           variant={status === 'nao_realizado' || status === 'cancelado' ? 'default' : 'outline'}
@@ -356,7 +372,7 @@ export function VisitsPage() {
         >
           <span className="text-xs font-medium opacity-80">Não realizadas</span>
           <span className="text-xl font-bold tabular-nums text-rose-700 dark:text-rose-300">
-            {(contagens.get('nao_realizado') ?? 0) + (contagens.get('cancelado') ?? 0)}
+            {(contagens?.nao_realizado ?? 0) + (contagens?.cancelado ?? 0)}
           </span>
         </Button>
       </div>
@@ -413,7 +429,7 @@ export function VisitsPage() {
 
       <Card className="mb-4">
         <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm font-semibold">{visitasFiltradas.length} visita(s) no filtro atual</p>
+          <p className="text-sm font-semibold">{totalEncontrado} visita(s) no filtro atual</p>
           <div className="flex flex-wrap gap-2">
             {resumoResponsaveis.length
               ? resumoResponsaveis.map(([nome, total]) => <Badge key={nome} className="text-xs">{nome}: {total}</Badge>)
@@ -581,7 +597,19 @@ export function VisitsPage() {
                 );
               })}
             </div>
-            <Paginacao pagina={pagina} totalPaginas={totalPaginas} total={visitasFiltradas.length} aoMudar={setPagina} />
+            <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-muted-foreground">
+                Página <strong>{pagina}</strong> de <strong>{totalPaginas}</strong> ({totalEncontrado} visitas encontradas)
+              </p>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={pagina <= 1 || isLoading} onClick={() => setPagina((atual) => Math.max(1, atual - 1))}>
+                  Página anterior
+                </Button>
+                <Button variant="outline" size="sm" disabled={pagina >= totalPaginas || isLoading} onClick={() => setPagina((atual) => Math.min(totalPaginas, atual + 1))}>
+                  Próxima página
+                </Button>
+              </div>
+            </div>
           </>
         )}
       </Card>
