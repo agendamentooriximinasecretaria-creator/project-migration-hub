@@ -1370,10 +1370,10 @@ export async function updateAppointment(id: string, dados: Partial<Pick<Appointm
   if (error) throw new Error(error.message);
   const appt = data as Appointment;
   const atualizacaoCaso: Record<string, unknown> = {};
-  if (dados.scheduled_date) atualizacaoCaso.appointment_date = dados.scheduled_date;
-  if (Object.prototype.hasOwnProperty.call(dados, 'assigned_to')) atualizacaoCaso.assigned_to = dados.assigned_to ?? null;
+  if (dados.scheduled_date) atualizacaoCaso['appointment_date'] = dados.scheduled_date;
+  if (Object.prototype.hasOwnProperty.call(dados, 'assigned_to')) atualizacaoCaso['assigned_to'] = dados.assigned_to ?? null;
   if (dados.status === 'realizado' || dados.status === 'cancelado' || dados.status === 'reagendado') {
-    atualizacaoCaso.visit_status = dados.status;
+    atualizacaoCaso['visit_status'] = dados.status;
   }
   if (Object.keys(atualizacaoCaso).length > 0) {
     const { error: erroCaso } = await sb.from('service_cases').update(atualizacaoCaso)
