@@ -201,6 +201,10 @@ describe('cache persistente com AES-GCM', () => {
   });
 
   it('não grava texto puro quando Web Crypto não está disponível', async () => {
+    // Inicializa o IndexedDB com o Web Crypto antes de simular um ambiente limitado.
+    await idbStorage.setItem(CACHE_KEY, 'cache inicial cifrado');
+    indexedDBMemoria.store(DB_NAME, 'kv').delete(CACHE_KEY);
+
     vi.stubGlobal('crypto', { subtle: undefined });
     await idbStorage.setItem(CACHE_KEY, JSON.stringify({ cpf: '12345678901' }));
 
