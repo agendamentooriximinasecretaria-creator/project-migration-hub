@@ -794,7 +794,6 @@ export async function updateCase(
 
     if (values.result) {
       const resultadoAnterior = resultadosAnteriores[0] ?? null;
-      let resultadoIdSalvo: string | null = resultadoAnterior?.id ?? null;
       etapas.push({
         nome: 'resultado da visita',
         executar: async () => {
@@ -807,7 +806,6 @@ export async function updateCase(
               .maybeSingle();
             if (error) throw error;
             if (!data) throw new Error('O resultado anterior deixou de estar disponível para edição.');
-            resultadoIdSalvo = resultadoAnterior.id;
           } else {
             const { data, error } = await sb.from('visit_results')
               .insert({
@@ -819,7 +817,6 @@ export async function updateCase(
               .select('id')
               .single();
             if (error) throw error;
-            resultadoIdSalvo = data.id;
           }
         },
         reverter: async () => {
