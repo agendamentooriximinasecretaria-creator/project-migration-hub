@@ -65,24 +65,24 @@ function makeAdminQuery(table: string) {
   state.queries.push({ table, filters });
 
   const query: Record<string, unknown> = {};
-  query.select = vi.fn(() => query);
-  query.eq = vi.fn((column: string, value: unknown) => {
+  query['select'] = vi.fn(() => query);
+  query['eq'] = vi.fn((column: string, value: unknown) => {
     filters[column] = value;
     return query;
   });
-  query.in = vi.fn((column: string, value: unknown[]) => {
+  query['in'] = vi.fn((column: string, value: unknown[]) => {
     filters[column] = value;
     return query;
   });
-  query.order = vi.fn(() => query);
-  query.update = vi.fn((values: Record<string, unknown>) => {
+  query['order'] = vi.fn(() => query);
+  query['update'] = vi.fn((values: Record<string, unknown>) => {
     updateValues = values;
     return query;
   });
-  query.maybeSingle = vi.fn(async () => {
+  query['maybeSingle'] = vi.fn(async () => {
     if (table === 'profiles' && updateValues) {
       const profile = state.profiles.find((row) =>
-        row.id === filters.id && row.organization_id === filters.organization_id,
+        row.id === filters['id'] && row.organization_id === filters['organization_id'],
       );
       if (!profile) return { data: null, error: null };
       Object.assign(profile, updateValues);
@@ -92,30 +92,30 @@ function makeAdminQuery(table: string) {
 
     if (table === 'profiles') {
       const profile = state.profiles.find((row) =>
-        row.id === filters.id && row.organization_id === filters.organization_id,
+        row.id === filters['id'] && row.organization_id === filters['organization_id'],
       );
       return { data: profile ?? null, error: null };
     }
 
     if (table === 'user_roles') {
       const role = state.roles.find((row) =>
-        row.user_id === filters.user_id && row.role === filters.role,
+        row.user_id === filters['user_id'] && row.role === filters['role'],
       );
       return { data: role ? { id: role.id } : null, error: null };
     }
 
     return { data: null, error: null };
   });
-  query.then = (resolve: (value: unknown) => unknown, reject: (reason?: unknown) => unknown) => {
+  query['then'] = (resolve: (value: unknown) => unknown, reject: (reason?: unknown) => unknown) => {
     let data: unknown[] = [];
     if (table === 'user_roles') {
       data = state.roles
-        .filter((row) => filters.role === undefined || row.role === filters.role)
+        .filter((row) => filters['role'] === undefined || row.role === filters['role'])
         .map((row) => ({ user_id: row.user_id }));
     } else if (table === 'profiles') {
-      const ids = Array.isArray(filters.id) ? filters.id : [];
+      const ids = Array.isArray(filters['id']) ? filters['id'] : [];
       data = state.profiles.filter((row) =>
-        row.organization_id === filters.organization_id && ids.includes(row.id),
+        row.organization_id === filters['organization_id'] && ids.includes(row.id),
       );
     }
     return Promise.resolve({ data, error: null }).then(resolve, reject);
