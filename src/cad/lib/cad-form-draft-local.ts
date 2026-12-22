@@ -4,9 +4,10 @@ import {
 } from '@/cad/lib/form-drafts';
 
 const DB_NAME = 'cad-visita-form-drafts';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const DRAFT_STORE = 'drafts';
 const KEY_STORE = 'keys';
+const QUARANTINE_STORE = 'cad_offline_quarantine';
 const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 
 export type CadLocalFormDraft = {
@@ -53,6 +54,9 @@ function openDatabase(): Promise<IDBDatabase> {
       }
       if (!request.result.objectStoreNames.contains('outbox')) {
         request.result.createObjectStore('outbox');
+      }
+      if (!request.result.objectStoreNames.contains(QUARANTINE_STORE)) {
+        request.result.createObjectStore(QUARANTINE_STORE);
       }
     };
     request.onsuccess = () => {

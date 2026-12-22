@@ -19,7 +19,9 @@ import {
   deleteCadOfflineQueueOperations,
   loadCadOfflineQueueOperations,
   saveCadOfflineQueueOperation,
+  saveCadOfflineQuarantineOperation,
 } from '@/cad/lib/cad-offline-queue-storage';
+import { falhaDefinitivaDeNegocio, processarFilaComQuarentena } from './offline-quarantine';
 
 /* ============================================================================
  * Modo offline seguro (simples e prático)
@@ -41,6 +43,7 @@ export type TipoOperacao =
   | 'updateAppointment'
   | 'updateVisit'
   | 'registerVisitResult'
+  | 'completeVisitWithResult'
   | 'assignCase'
   | 'createTeamMember'
   | 'updateTeamMember';
@@ -464,8 +467,18 @@ async function executarOperacao(op: Operacao): Promise<void> {
       break;
     }
     case 'updateCase': {
-      const p = op.payload as { id: string; values: CaseFormValues };
-      await api.updateCase(p.id, p.values);
+      const p = op.payload as {
+        id: string;
+        values: CaseFormValues;
+        ids?: Parameters<typeof api.updateCase>[2];
+      };
+      const idBase = idempotencyKeyFromOperationId(op.id);
+      const ids = p.ids ?? {
+        appointmentId: idempotencyKeyFromOperationId(`${idBase}:appointment`),
+        visitId: idempotencyKeyFromOperationId(`${idBase}:visit`),
+        resultId: idempotencyKeyFromOperationId(`${idBase}:result`),
+      };
+      await api.updateCase(p.id, p.values, ids);
       break;
     }
     case 'deleteCase': {
@@ -533,8 +546,22 @@ async function executarOperacao(op: Operacao): Promise<void> {
       break;
     }
     case 'registerVisitResult': {
-      const p = op.payload as { visitId: string; result: string; notes: string | null; capture?: Parameters<typeof api.registerVisitResult>[3] };
-      await api.registerVisitResult(p.visitId, p.result, p.notes, p.capture);
+      const p = op.payload as { visitId: string; result: string; notes: string | null; capture?: Parameters<typeof api.registerVisitResult>[3]; requestId?: string };
+      const requestId = p.requestId ?? idempotencyKeyFromOperationId(op.id);
+      await api.registerVisitResult(p.visitId, p.result, p.notes, p.capture, requestId);
+      break;
+    }
+    case 'completeVisitWithResult': {
+      const p = op.payload as {
+        visitId: string;
+        status: Visit['status'];
+        result: string;
+        notes: string | null;
+        capture?: Parameters<typeof api.completeVisitWithResult>[4];
+        requestId?: string;
+      };
+      const requestId = p.requestId ?? idempotencyKeyFromOperationId(op.id);
+      await api.completeVisitWithResult(p.visitId, p.status, p.result, p.notes, p.capture, requestId);
       break;
     }
     case 'assignCase': {
@@ -561,34 +588,43 @@ export async function sincronizarFila(): Promise<{ ok: number; erros: number }> 
   }
 
   sincronizando = true;
-  let ok = 0;
-  const concluidas: string[] = [];
   try {
     const contexto = await garantirFilaCarregada();
-    const executaveis = [...filaEmMemoria];
-    for (const operation of executaveis) {
-      try {
-        await executarOperacao(operation);
-        concluidas.push(operation.id);
-        ok += 1;
-      } catch {
-        // Erro de rede ou negócio: mantém esta e as próximas operações cifradas.
-        break;
-      }
-    }
+    const resultado = await processarFilaComQuarentena(
+      [...filaEmMemoria],
+      executarOperacao,
+      (error) => estaOnline() && !falhaDeRede(error) && falhaDefinitivaDeNegocio(error),
+      async (operation, error) => {
+        const detalhe = error instanceof Error
+          ? { name: error.name, message: error.message.slice(0, 500) }
+          : { name: 'Erro', message: String(error).slice(0, 500) };
+        await saveCadOfflineQuarantineOperation(contexto, operation.id, {
+          version: 1,
+          operation,
+          quarantinedAt: agora(),
+          error: detalhe,
+        });
+      },
+    );
 
-    if (concluidas.length > 0) {
-      // Apaga somente IDs concluídos; novas operações enfileiradas durante o envio permanecem.
-      await deleteCadOfflineQueueOperations(contexto, concluidas);
-      const concluidasSet = new Set(concluidas);
+    if (resultado.concluidas.length > 0) {
+      // Remove da outbox apenas após sincronização ou persistência confirmada na quarentena AES-GCM.
+      await deleteCadOfflineQueueOperations(contexto, resultado.concluidas);
+      const concluidasSet = new Set(resultado.concluidas);
       filaEmMemoria = filaEmMemoria.filter((operation) => !concluidasSet.has(operation.id));
       salvarContagem(contexto, filaEmMemoria.length);
       notificarFilaAlterada();
     }
-    return { ok, erros: filaEmMemoria.length };
+
+    if (resultado.quarentena > 0) {
+      toast.error(
+        `${resultado.quarentena} operação(ões) offline rejeitada(s) por regra de negócio foram movidas para a quarentena criptografada para análise. As próximas operações válidas continuaram sendo processadas.`,
+      );
+    }
+    return { ok: resultado.sincronizadas, erros: filaEmMemoria.length };
   } catch (error) {
     toast.error(error instanceof Error ? error.message : 'A fila offline não pôde ser lida com segurança. As pendências foram preservadas.');
-    return { ok, erros: Math.max(1, filaEmMemoria.length) };
+    return { ok: 0, erros: Math.max(1, filaEmMemoria.length) };
   } finally {
     sincronizando = false;
   }

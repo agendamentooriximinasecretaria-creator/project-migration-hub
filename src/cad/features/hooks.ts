@@ -116,8 +116,19 @@ export function useCreateCase(options: { silentSuccess?: boolean } = {}) {
 export function useUpdateCase() {
   const invalidar = useInvalidar();
   return useMutation({
-    mutationFn: ({ id, values }: { id: string; values: CaseFormValues }) =>
-      executarOffline('updateCase', { id, values }, () => api.updateCase(id, values), () => casoPendente(values, id)),
+    mutationFn: ({ id, values }: { id: string; values: CaseFormValues }) => {
+      const ids = {
+        appointmentId: novoIdempotencyKey(),
+        visitId: novoIdempotencyKey(),
+        resultId: novoIdempotencyKey(),
+      };
+      return executarOffline(
+        'updateCase',
+        { id, values, ids },
+        () => api.updateCase(id, values, ids),
+        () => casoPendente(values, id),
+      );
+    },
     onSuccess: (caso) => {
       if (caso.id.startsWith('pendente-')) {
         toast.info('Sem conexão: alteração salva na fila e será sincronizada ao voltar a internet.');
@@ -484,16 +495,18 @@ export function useUpdateVisit() {
 export function useRegisterVisitResult() {
   const invalidar = useInvalidar();
   return useMutation({
-    mutationFn: ({ visitId, result, notes, capture }: { visitId: string; result: string; notes: string | null; capture?: Parameters<typeof api.registerVisitResult>[3] }) =>
-      executarOffline(
-        'registerVisitResult',
-        { visitId, result, notes, capture },
-        () => api.registerVisitResult(visitId, result, notes, capture),
+    mutationFn: ({ visitId, result, notes, capture }: { visitId: string; result: string; notes: string | null; capture?: Parameters<typeof api.completeVisitWithResult>[4] }) => {
+      const requestId = novoIdempotencyKey();
+      return executarOffline(
+        'completeVisitWithResult',
+        { visitId, status: 'realizado', result, notes, capture, requestId },
+        () => api.completeVisitWithResult(visitId, 'realizado', result, notes, capture, requestId),
         () => resultadoPendente(),
-      ),
+      );
+    },
     onSuccess: (resultado) => {
-      if (resultado.id.startsWith('pendente-')) toast.info('Sem conexão: resultado da visita salvo na fila.');
-      else toast.success('Resultado da visita registrado.');
+      if (resultado.id.startsWith('pendente-')) toast.info('Sem conexão: desfecho, GPS e assinatura da visita salvos juntos na fila criptografada.');
+      else toast.success('Desfecho da visita registrado.');
       invalidar();
     },
     onError: erroToast,

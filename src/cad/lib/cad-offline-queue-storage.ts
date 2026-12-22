@@ -1,8 +1,9 @@
 import { getOrCreateCadLocalEncryptionKey } from '@/cad/lib/cad-form-draft-local';
 
 const DB_NAME = 'cad-visita-form-drafts';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const OUTBOX_STORE = 'outbox';
+const QUARANTINE_STORE = 'cad_offline_quarantine';
 
 export type CadOfflineQueueScope = {
   userId: string;
@@ -20,8 +21,23 @@ export type CadOfflineQueueRecord = {
   encryptedPayload: ArrayBuffer;
 };
 
+export type CadOfflineQuarantineRecord = {
+  storageKey: string;
+  userId: string;
+  organizationId: string;
+  operationId: string;
+  failedAt: string;
+  version: 1;
+  iv: ArrayBuffer;
+  encryptedPayload: ArrayBuffer;
+};
+
 function storageKey(scope: CadOfflineQueueScope, operationId: string): string {
   return `cad_outbox_${scope.organizationId}_${scope.userId}_${operationId}`;
+}
+
+function quarantineStorageKey(scope: CadOfflineQueueScope, operationId: string): string {
+  return `cad_offline_quarantine_${scope.organizationId}_${scope.userId}_${operationId}`;
 }
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -35,6 +51,7 @@ function openDatabase(): Promise<IDBDatabase> {
       if (!request.result.objectStoreNames.contains('drafts')) request.result.createObjectStore('drafts');
       if (!request.result.objectStoreNames.contains('keys')) request.result.createObjectStore('keys');
       if (!request.result.objectStoreNames.contains(OUTBOX_STORE)) request.result.createObjectStore(OUTBOX_STORE);
+      if (!request.result.objectStoreNames.contains(QUARANTINE_STORE)) request.result.createObjectStore(QUARANTINE_STORE);
     };
     request.onsuccess = () => {
       const database = request.result;
@@ -49,11 +66,12 @@ function openDatabase(): Promise<IDBDatabase> {
 async function execute<T>(
   mode: IDBTransactionMode,
   action: (store: IDBObjectStore) => IDBRequest<T>,
+  storeName: string = OUTBOX_STORE,
 ): Promise<T> {
   const database = await openDatabase();
   return new Promise<T>((resolve, reject) => {
-    const transaction = database.transaction(OUTBOX_STORE, mode);
-    const request = action(transaction.objectStore(OUTBOX_STORE));
+    const transaction = database.transaction(storeName, mode);
+    const request = action(transaction.objectStore(storeName));
     let result: T;
     let requestCompleted = false;
     let settled = false;
@@ -209,4 +227,65 @@ export async function clearCadOfflineQueueScope(scope: CadOfflineQueueScope): Pr
     transaction.onerror = () => { database.close(); reject(transaction.error ?? new Error('Não foi possível limpar a fila offline desta conta.')); };
     transaction.onabort = () => { database.close(); reject(transaction.error ?? new Error('A limpeza da fila offline foi cancelada.')); };
   });
+}
+
+export async function saveCadOfflineQuarantineOperation(
+  scope: CadOfflineQueueScope,
+  operationId: string,
+  payload: unknown,
+): Promise<void> {
+  if (!operationId.trim()) throw new Error('A operação em quarentena precisa de um identificador.');
+  const key = await getOrCreateCadLocalEncryptionKey(scope.organizationId, scope.userId);
+  const aad = quarantineStorageKey(scope, operationId);
+  const encrypted = await encryptCadOfflineQueuePayloadWithKey(key, aad, payload);
+  const record: CadOfflineQuarantineRecord = {
+    storageKey: aad,
+    userId: scope.userId,
+    organizationId: scope.organizationId,
+    operationId,
+    failedAt: new Date().toISOString(),
+    version: 1,
+    ...encrypted,
+  };
+  await execute('readwrite', (store) => store.put(record, record.storageKey), QUARANTINE_STORE);
+}
+
+export async function loadCadOfflineQuarantineOperations(scope: CadOfflineQueueScope): Promise<unknown[]> {
+  const records = await execute<unknown[]>('readonly', (store) => store.getAll(), QUARANTINE_STORE);
+  if (!Array.isArray(records)) throw new Error('A quarentena offline criptografada está em formato inválido.');
+  const scoped = records.filter((record): record is CadOfflineQuarantineRecord => (
+    Boolean(record)
+    && typeof record === 'object'
+    && (record as CadOfflineQuarantineRecord).organizationId === scope.organizationId
+    && (record as CadOfflineQuarantineRecord).userId === scope.userId
+    && (record as CadOfflineQuarantineRecord).version === 1
+    && (record as CadOfflineQuarantineRecord).storageKey === quarantineStorageKey(
+      scope,
+      (record as CadOfflineQuarantineRecord).operationId,
+    )
+  ));
+
+  const key = await getOrCreateCadLocalEncryptionKey(scope.organizationId, scope.userId);
+  const operations: unknown[] = [];
+  for (const record of scoped) {
+    const plaintext = await decryptCadOfflineQueuePayloadWithKey(
+      key,
+      record.storageKey,
+      record.iv,
+      record.encryptedPayload,
+    );
+    operations.push(plaintext);
+  }
+  return operations;
+}
+
+export async function deleteCadOfflineQuarantineOperations(
+  scope: CadOfflineQueueScope,
+  operationIds: string[],
+): Promise<void> {
+  if (operationIds.length === 0) return;
+  await execute('readwrite', (store) => {
+    operationIds.forEach((operationId) => store.delete(quarantineStorageKey(scope, operationId)));
+    return store.getAll();
+  }, QUARANTINE_STORE);
 }
