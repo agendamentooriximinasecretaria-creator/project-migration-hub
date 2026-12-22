@@ -16,7 +16,7 @@ describe('quarentena da fila offline', () => {
     const enviar = vi.fn(async (operacao: Operacao) => {
       if (operacao.id === 'op-2') throw new TypeError('Failed to fetch');
     });
-    const quarentena = vi.fn(async () => undefined);
+    const quarentena = vi.fn<(operacao: Operacao, error: unknown) => Promise<void>>(async () => undefined);
 
     const resultado = await processarFilaComQuarentena(
       operacoes,
