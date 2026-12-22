@@ -149,9 +149,9 @@ describe('cache persistente com AES-GCM', () => {
       encryptedPayload: ArrayBuffer;
     };
     expect(registro.version).toBe(1);
-    expect(registro.iv).toBeInstanceOf(ArrayBuffer);
+    expect(Object.prototype.toString.call(registro.iv)).toBe('[object ArrayBuffer]');
     expect(registro.iv.byteLength).toBe(12);
-    expect(registro.encryptedPayload).toBeInstanceOf(ArrayBuffer);
+    expect(Object.prototype.toString.call(registro.encryptedPayload)).toBe('[object ArrayBuffer]');
     expect(JSON.stringify(registro)).not.toContain('12345678901');
     expect(JSON.stringify(registro)).not.toContain('98765432100');
     expect(indexedDBMemoria.store(DB_NAME, 'keys').get(CRYPTO_KEY_NAME)).toBeDefined();
