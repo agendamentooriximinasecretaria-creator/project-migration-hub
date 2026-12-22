@@ -545,7 +545,8 @@ export async function updateAuthorizedCadOrganizationOnboarding(
 ){
  await exigirSuperAdmin(caller);
  const{data,error}=await cadUsersClient(caller).rpc('fn_master_update_organization_onboarding',{
-  p_id:input.organization_id,p_notes:input.notes.trim()||null,p_complete:input.complete,
+  // PostgreSQL text aceita NULL; o tipo gerado do RPC não representa essa possibilidade.
+  p_id:input.organization_id,p_notes:(input.notes.trim()||null) as unknown as string,p_complete:input.complete,
  });
  if(error||data!==input.organization_id)throw new Error(error?.message??'Não foi possível atualizar o checklist de implantação.');
  return{id:data,complete:input.complete};

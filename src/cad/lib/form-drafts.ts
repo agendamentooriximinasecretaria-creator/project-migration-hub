@@ -11,7 +11,7 @@ export type CadFormDraftRow = {
   user_id: string;
   form_type: CadFormDraftType;
   draft_key: string;
-  payload: Json;
+  payload: NonNullable<Json>;
   revision: string;
   created_at: string;
   updated_at: string;
@@ -29,7 +29,7 @@ export type CadFormDraftDatabase = Omit<Database, 'public'> & {
           user_id: string;
           form_type: CadFormDraftType;
           draft_key: string;
-          payload: Json;
+          payload: NonNullable<Json>;
           revision?: string;
           created_at?: string;
           updated_at?: string;

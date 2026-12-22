@@ -101,7 +101,7 @@ export const saveCadFormDraft = createServerFn({ method: 'POST' })
           user_id: context.userId,
           form_type: data.formType,
           draft_key: data.draftKey,
-          payload: payload as import('@/integrations/supabase/types').Json,
+          payload: payload as NonNullable<import('@/integrations/supabase/types').Json>,
           updated_at: updatedAt,
           expires_at: expiresAt,
         })
@@ -119,7 +119,7 @@ export const saveCadFormDraft = createServerFn({ method: 'POST' })
     const { data: updated, error } = await drafts
       .from('form_drafts')
       .update({
-        payload: payload as import('@/integrations/supabase/types').Json,
+        payload: payload as NonNullable<import('@/integrations/supabase/types').Json>,
         updated_at: updatedAt,
         expires_at: expiresAt,
         revision: nextRevision,

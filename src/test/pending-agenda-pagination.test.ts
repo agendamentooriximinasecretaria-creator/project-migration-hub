@@ -30,19 +30,19 @@ function criarClienteFake(dados: { cases?: unknown[]; appointments?: unknown[] }
         chamadas.push({ tabela, metodo, argumentos });
         return query;
       };
-      query.select = encadear('select');
-      query.eq = encadear('eq');
-      query.is = encadear('is');
-      query.in = encadear('in');
-      query.or = encadear('or');
-      query.order = encadear('order');
-      query.range = (...argumentos: unknown[]) => {
+      query['select'] = encadear('select');
+      query['eq'] = encadear('eq');
+      query['is'] = encadear('is');
+      query['in'] = encadear('in');
+      query['or'] = encadear('or');
+      query['order'] = encadear('order');
+      query['range'] = (...argumentos: unknown[]) => {
         chamadas.push({ tabela, metodo: 'range', argumentos });
         inicio = Number(argumentos[0] ?? 0);
         fim = Number(argumentos[1] ?? 499);
         return query;
       };
-      query.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => {
+      query['then'] = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => {
         const fonte = tabela === 'service_cases'
           ? dados.cases ?? []
           : tabela === 'appointments'
