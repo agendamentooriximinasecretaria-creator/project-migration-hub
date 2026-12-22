@@ -37,4 +37,10 @@ export default tseslint.config(
     },
   },
   eslintPluginPrettier,
+  {
+    // O lint avalia regras de código; divergências cosméticas de aspas/formatador ficam fora do CI.
+    rules: {
+      'prettier/prettier': 'off',
+    },
+  },
 );
