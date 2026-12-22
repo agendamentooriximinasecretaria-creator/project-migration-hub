@@ -18,11 +18,12 @@ import { MasterPlansPanel } from './MasterPlansPanel';
 import { MasterCommercialSimulator } from './MasterCommercialSimulator';
 import { useMasterOrganizationDraft, type OrganizationForm } from './MasterOrganizationDraftProvider';
 import { novoIdempotencyKey } from '@/cad/lib/idempotency';
+import { OrganizationLogoField } from '@/cad/components/OrganizationLogoField';
 
 type OrganizationEditForm = {
   id: string; name: string; acronym: string; city: string; state: string;
   organization_type: OrganizationType; plan_id: string | null; plan_name: string; monthly_fee: number; billing_cycle: BillingCycle;
-  due_day: number; max_users: number; contract_notes: string;
+  due_day: number; max_users: number; contract_notes: string; logo_url: string;
 };
 
 type OrganizationModulesForm={organization_id:string;organization_name:string;module_igd_pbf:boolean;module_field_gps:boolean;module_cecad_import:boolean};
@@ -163,7 +164,7 @@ export function MasterPage() {
   const createMutation = useMutation({
     mutationFn: (values: OrganizationForm) => {
       // Reutiliza a chave apenas para retry do mesmo formulário; alterações geram nova tentativa.
-      const payload = { ...values, slug: gerarSlug(values.name) };
+      const payload = { ...values, logo_url: values.logo_url.trim() || null, slug: gerarSlug(values.name) };
       const fingerprint = JSON.stringify(payload);
       if (!createRequestRef.current || createRequestRef.current.fingerprint !== fingerprint) {
         createRequestRef.current = { fingerprint, key: novoIdempotencyKey() };
@@ -218,6 +219,7 @@ export function MasterPage() {
         city: values.city.trim() || null,
         state: values.state.trim().toUpperCase() || null,
         contract_notes: values.contract_notes.trim() || null,
+        logo_url: values.logo_url.trim() || null,
       },
     }),
     onSuccess: async (result) => {
@@ -302,6 +304,7 @@ export function MasterPage() {
       acronym: item.acronym ?? '',
       city: item.city ?? '',
       state: item.state ?? '',
+      logo_url: item.logo_url ?? '',
     };
 
     if (action === 'grant') {
@@ -466,6 +469,10 @@ export function MasterPage() {
             <div className="space-y-1">
               <Label htmlFor="edit-org-city">Município</Label>
               <Input id="edit-org-city" value={edicao.city} onChange={(event) => setEdicao((old) => old ? { ...old, city: event.target.value } : old)} maxLength={120} />
+            </div>
+            <div className="space-y-2 border-t border-border pt-3">
+              <Label>Brasão oficial</Label>
+              <OrganizationLogoField idPrefix="edit-org-logo" value={edicao.logo_url} onChange={(logo_url) => setEdicao((old) => old ? { ...old, logo_url } : old)} />
             </div>
             <div className="border-t border-border pt-3">
               <p className="mb-2 text-sm font-semibold">Classificação da organização</p>
@@ -949,6 +956,7 @@ export function MasterPage() {
                           due_day: Number(item.due_day ?? 10),
                           max_users: Number(item.max_users ?? 20),
                           contract_notes: item.contract_notes ?? '',
+                          logo_url: item.logo_url ?? '',
                         })}
                         aria-label={`Editar ${item.name}`}
                       >
@@ -1026,6 +1034,10 @@ export function MasterPage() {
                 <div className="space-y-1"><Label htmlFor="org-state">UF</Label><Input id="org-state" value={form.state} onChange={(e) => atualizar('state', e.target.value.toUpperCase())} maxLength={2} minLength={2} required /></div>
               </div>
               <div className="space-y-1"><Label htmlFor="org-city">Município</Label><Input id="org-city" value={form.city} onChange={(e) => atualizar('city', e.target.value)} maxLength={120} /></div>
+              <div className="space-y-2 border-t border-border pt-3">
+                <Label>Brasão oficial</Label>
+                <OrganizationLogoField idPrefix="org-logo" value={form.logo_url} onChange={(logo_url) => atualizar('logo_url', logo_url)} />
+              </div>
                 <label className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm">
                   <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-600" checked={form.seed_default_neighborhoods} onChange={(event) => atualizar('seed_default_neighborhoods', event.target.checked)} />
                   <span><strong>Inserir bairros iniciais sugeridos</strong><span className="mt-0.5 block text-xs text-muted-foreground">Centro, Zona Rural, Cidade Nova, Aeroporto, São José, Santa Terezinha e Nova Esperança. São sugestões editáveis, não uma lista oficial do município.</span></span>
