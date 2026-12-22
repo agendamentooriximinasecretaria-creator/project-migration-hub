@@ -71,6 +71,14 @@ export function falhaDefinitivaDeNegocio(error: unknown): boolean {
     'nao encontrado',
     'não pertence à organização',
     'nao pertence a organizacao',
+    'cancelada',
+    'cancelado',
+    'inacessível',
+    'inacessivel',
+    'não pode receber resultado',
+    'nao pode receber resultado',
+    'não está acessível',
+    'nao esta acessivel',
   ].some((fragmento) => message.includes(fragmento));
 }
 
