@@ -1291,6 +1291,7 @@ export async function completeVisitWithResult(
   const { data: resultadoBruto, error: erroResultado } = await sb.from('visit_results')
     .select('*, tenant:visits!inner(organization_id)')
     .eq('id', stableResultId)
+    .eq('visit_id', visitId)
     .eq('tenant.organization_id', org)
     .maybeSingle();
   if (erroResultado) throw erroResultado;
