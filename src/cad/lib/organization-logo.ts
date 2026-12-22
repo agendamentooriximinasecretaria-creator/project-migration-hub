@@ -12,8 +12,8 @@ export function isSafeOrganizationLogoUrl(value: string | null | undefined): boo
     if (!match) return false;
     const hostname = match[1];
     const port = match[2];
-    return Boolean(hostname)
-      && !hostname.startsWith('.')
+    if (typeof hostname !== 'string' || hostname.length === 0) return false;
+    return !hostname.startsWith('.')
       && !hostname.endsWith('.')
       && !hostname.includes('..')
       && (!port || Number(port) <= 65535);
