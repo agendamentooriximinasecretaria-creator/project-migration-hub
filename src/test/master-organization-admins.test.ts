@@ -64,7 +64,7 @@ function makeAdminQuery(table: string) {
   let updateValues: Record<string, unknown> | null = null;
   state.queries.push({ table, filters });
 
-  const query: Record<string, any> = {};
+  const query: Record<string, unknown> = {};
   query.select = vi.fn(() => query);
   query.eq = vi.fn((column: string, value: unknown) => {
     filters[column] = value;
