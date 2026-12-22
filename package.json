@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
-    "lint": "eslint src/cad/features/api.ts src/cad/features/hooks.ts src/cad/features/visits/VisitsPage.tsx src/test/visits-pagination.test.ts",
+    "lint": "eslint src/cad/features/api.ts src/cad/features/hooks.ts src/cad/features/visits/VisitsPage.tsx src/test/visits-pagination.test.ts src/cad/lib/organization-logo.ts src/test/organization-logo-branding.test.ts",
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
