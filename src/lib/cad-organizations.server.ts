@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import type { CadMasterPixSettingsInput, CadOrganizationAdminInput, CadOrganizationInput, CadOrganizationUpdateInput } from './cad-organization-schema';
+import type { CadMasterPixSettingsInput, CadOrganizationAdminInput, CadOrganizationAdminUpdateInput, CadOrganizationInput, CadOrganizationUpdateInput } from './cad-organization-schema';
 import { cadUsersClient } from './cad-users-database';
 import { calcularChecklistImplantacao } from '@/cad/lib/organization-onboarding';
 
@@ -372,6 +372,93 @@ export async function createAuthorizedCadOrganizationAdmin(
     organization: { id: organization.id, name: organization.name },
     admin: { id: created.user.id, email: created.user.email ?? input.admin_email, role: 'admin' as const },
   };
+}
+
+
+/** Lista somente os perfis com papel admin vinculados à organização solicitada. */
+export async function listAuthorizedCadOrganizationAdmins(
+  organizationId: string,
+  caller: SupabaseClient<Database>,
+) {
+  await exigirSuperAdmin(caller);
+  const { cadAdmin } = await obterAdminRuntime();
+
+  const { data: adminRoles, error: rolesError } = await cadAdmin
+    .from('user_roles')
+    .select('user_id')
+    .eq('role', 'admin');
+
+  if (rolesError) throw new Error('Não foi possível verificar os papéis de administrador.');
+  const adminUserIds = [...new Set((adminRoles ?? []).map((role) => role.user_id))];
+  if (!adminUserIds.length) return [];
+
+  const { data: profiles, error: profilesError } = await cadAdmin
+    .from('profiles')
+    .select('id, full_name, email, phone, active, created_at')
+    .eq('organization_id', organizationId)
+    .in('id', adminUserIds)
+    .order('created_at', { ascending: false });
+
+  if (profilesError) throw new Error('Não foi possível carregar os administradores desta organização.');
+  return profiles ?? [];
+}
+
+/** Atualiza exclusivamente um administrador que pertence à organização informada. */
+export async function updateAuthorizedCadOrganizationAdmin(
+  input: CadOrganizationAdminUpdateInput,
+  caller: SupabaseClient<Database>,
+) {
+  await exigirSuperAdmin(caller);
+  const { supabaseAdmin, cadAdmin } = await obterAdminRuntime();
+
+  const { data: profile, error: profileError } = await cadAdmin
+    .from('profiles')
+    .select('id, organization_id, email, full_name')
+    .eq('id', input.admin_id)
+    .eq('organization_id', input.organization_id)
+    .maybeSingle();
+
+  if (profileError || !profile) {
+    throw new Error('Administrador não encontrado nesta organização.');
+  }
+
+  const { data: adminRole, error: roleError } = await cadAdmin
+    .from('user_roles')
+    .select('id')
+    .eq('user_id', input.admin_id)
+    .eq('role', 'admin')
+    .maybeSingle();
+
+  if (roleError || !adminRole) {
+    throw new Error('O usuário informado não possui o papel de administrador municipal.');
+  }
+
+  if (typeof input.active === 'boolean') {
+    const { data: updatedProfile, error: updateError } = await cadAdmin
+      .from('profiles')
+      .update({ active: input.active })
+      .eq('id', input.admin_id)
+      .eq('organization_id', input.organization_id)
+      .select('id')
+      .maybeSingle();
+
+    if (updateError || !updatedProfile) {
+      throw new Error('Não foi possível alterar o status do administrador.');
+    }
+  }
+
+  if (input.new_password !== undefined) {
+    const password = input.new_password.trim();
+    if (password.length < 12 || password.length > 128) {
+      throw new Error('A nova senha deve ter entre 12 e 128 caracteres.');
+    }
+    const { error: passwordError } = await supabaseAdmin.auth.admin.updateUserById(input.admin_id, {
+      password,
+    });
+    if (passwordError) throw new Error('Não foi possível redefinir a senha do administrador.');
+  }
+
+  return { success: true, id: input.admin_id };
 }
 
 export async function updateAuthorizedCadOrganizationStatus(
