@@ -467,8 +467,12 @@ async function executarOperacao(op: Operacao): Promise<void> {
       break;
     }
     case 'updateCase': {
-      const p = op.payload as { id: string; values: CaseFormValues };
-      await api.updateCase(p.id, p.values);
+      const p = op.payload as {
+        id: string;
+        values: CaseFormValues;
+        ids?: Parameters<typeof api.updateCase>[2];
+      };
+      await api.updateCase(p.id, p.values, p.ids);
       break;
     }
     case 'deleteCase': {
