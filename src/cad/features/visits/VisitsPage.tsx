@@ -153,12 +153,15 @@ export function VisitsPage() {
     () => (equipe ?? []).find((m) => m.profile_id === sessao?.user.id) ?? null,
     [equipe, sessao?.user.id],
   );
-  const minhasVisitasDeHojeAtivas = Boolean(meuEntrevistador && dataInicio === hoje && dataFim === hoje);
+  const minhasVisitasDeHojeAtivas = Boolean(meuEntrevistador && dataInicio === hoje && dataFim === hoje && (entrevistador === 'todos' || entrevistador === meuEntrevistador.id));
   const { data: visitasRota = [] } = useVisits({
+    status,
     interviewer_id: meuEntrevistador?.id ?? 'todos',
     date: hoje,
+    neighborhood: bairro === 'todos' ? undefined : bairro,
+    search: busca.trim() || undefined,
   }, minhasVisitasDeHojeAtivas);
-  const { data: dadosVisitasSelecionadas = [] } = useVisitsByIds(Array.from(visitasSelecionadas));
+  const { data: dadosVisitasSelecionadas = [] } = useVisitsByIds(Array.from(visitasSelecionadas), filtrosVisitas);
   const bairros = bairrosCadastrados;
   const visitasFiltradas = todas;
   const rotasGoogleMaps = useMemo(() => {
