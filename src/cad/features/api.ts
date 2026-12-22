@@ -435,7 +435,9 @@ export async function updateCase(
   const mudouAgenda =
     casoAnterior.appointment_date !== (values.appointment_date || null) ||
     (casoAnterior.appointment_time ?? null) !== (values.appointment_time || null) ||
-    (casoAnterior.assigned_to ?? null) !== (values.assigned_to || null);
+    (casoAnterior.assigned_to ?? null) !== (values.assigned_to || null) ||
+    agendamentosAnteriores.some((agendamento) => agendamento.id === appointmentId) ||
+    visitasAnteriores.some((visita) => visita.id === visitId);
 
   const alteracaoCaso = {
     case_type: values.case_type,
@@ -616,6 +618,23 @@ export async function updateCase(
           if (error) throw error;
         },
         reverter: async () => {
+          const existenteAnterior = agendamentosAnteriores.find((agendamento) => agendamento.id === appointmentId);
+          if (existenteAnterior) {
+            const { error } = await sb.from('appointments')
+              .update({
+                scheduled_date: existenteAnterior.scheduled_date,
+                scheduled_time: existenteAnterior.scheduled_time,
+                assigned_to: existenteAnterior.assigned_to,
+                status: existenteAnterior.status,
+                notes: existenteAnterior.notes,
+                updated_at: existenteAnterior.updated_at,
+              })
+              .eq('id', appointmentId)
+              .eq('organization_id', org)
+              .eq('case_id', id);
+            if (error) throw error;
+            return;
+          }
           const { error } = await sb.from('appointments')
             .update({ status: 'cancelado', updated_at: new Date().toISOString() })
             .eq('id', appointmentId)
@@ -649,6 +668,25 @@ export async function updateCase(
           if (error) throw error;
         },
         reverter: async () => {
+          const existenteAnterior = visitasAnteriores.find((visita) => visita.id === visitId);
+          if (existenteAnterior) {
+            const { error } = await sb.from('visits')
+              .update({
+                appointment_id: existenteAnterior.appointment_id,
+                interviewer_id: existenteAnterior.interviewer_id,
+                scheduled_date: existenteAnterior.scheduled_date,
+                scheduled_time: existenteAnterior.scheduled_time,
+                actual_date: existenteAnterior.actual_date,
+                status: existenteAnterior.status,
+                notes: existenteAnterior.notes,
+                updated_at: existenteAnterior.updated_at,
+              })
+              .eq('id', visitId)
+              .eq('organization_id', org)
+              .eq('case_id', id);
+            if (error) throw error;
+            return;
+          }
           const { error } = await sb.from('visits')
             .update({ status: 'cancelado', updated_at: new Date().toISOString() })
             .eq('id', visitId)
@@ -794,10 +832,11 @@ export async function updateCase(
               .eq('id', resultadoAnterior.id)
               .eq('visit_id', visitaAtual.id);
             if (error) throw error;
-          } else if (resultadoIdSalvo) {
+          } else {
+            // Delete by the stable ID even when the server committed but the response was lost.
             const { error } = await sb.from('visit_results')
               .delete()
-              .eq('id', resultadoIdSalvo)
+              .eq('id', resultId)
               .eq('visit_id', visitaAtual.id);
             if (error) throw error;
           }
