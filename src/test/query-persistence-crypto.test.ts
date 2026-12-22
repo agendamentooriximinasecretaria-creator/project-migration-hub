@@ -44,7 +44,7 @@ function criarIndexedDBMemoria() {
             onerror: null,
             onabort: null,
           };
-          transacao.objectStore = (nomeStore: string) => {
+          transacao['objectStore'] = (nomeStore: string) => {
             const registros = banco!.stores.get(nomeStore);
             if (!registros) throw new Error(`Object store inexistente: ${nomeStore}`);
 
@@ -57,14 +57,14 @@ function criarIndexedDBMemoria() {
               };
               queueMicrotask(() => {
                 try {
-                  req.result = operacao();
-                  req.onsuccess?.({ target: req });
-                  queueMicrotask(() => transacao.oncomplete?.({ target: transacao }));
+                  req['result'] = operacao();
+                  req['onsuccess']?.({ target: req });
+                  queueMicrotask(() => transacao['oncomplete']?.({ target: transacao }));
                 } catch (erro) {
-                  req.error = erro;
-                  transacao.error = erro;
-                  req.onerror?.({ target: req });
-                  queueMicrotask(() => transacao.onerror?.({ target: transacao }));
+                  req['error'] = erro;
+                  transacao['error'] = erro;
+                  req['onerror']?.({ target: req });
+                  queueMicrotask(() => transacao['onerror']?.({ target: transacao }));
                 }
               });
               return req;
@@ -96,12 +96,12 @@ function criarIndexedDBMemoria() {
         close: () => {},
         onversionchange: null,
       };
-      requisicao.result = instancia;
+      requisicao['result'] = instancia;
       if (precisaAtualizar) {
         banco.version = versao;
-        requisicao.onupgradeneeded?.({ target: requisicao });
+        requisicao['onupgradeneeded']?.({ target: requisicao });
       }
-      requisicao.onsuccess?.({ target: requisicao });
+      requisicao['onsuccess']?.({ target: requisicao });
     });
 
     return requisicao;
