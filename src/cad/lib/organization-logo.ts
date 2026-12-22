@@ -8,12 +8,15 @@ export function isSafeOrganizationLogoUrl(value: string | null | undefined): boo
   const candidate = value.trim();
   if (!candidate) return false;
   if (candidate.length <= MAX_REMOTE_LOGO_URL_LENGTH && /^https:\/\//i.test(candidate)) {
-    try {
-      const parsed = new URL(candidate);
-      return parsed.protocol === 'https' && Boolean(parsed.hostname) && !parsed.username && !parsed.password;
-    } catch {
-      return false;
-    }
+    const match = /^https:\/\/([a-z0-9.-]+)(?::(\d{1,5}))?(?:[/?#][^\s]*)?$/i.exec(candidate);
+    if (!match) return false;
+    const hostname = match[1];
+    const port = match[2];
+    return Boolean(hostname)
+      && !hostname.startsWith('.')
+      && !hostname.endsWith('.')
+      && !hostname.includes('..')
+      && (!port || Number(port) <= 65535);
   }
   const dataMatch = DATA_IMAGE_PATTERN.exec(candidate);
   if (!dataMatch) return false;
