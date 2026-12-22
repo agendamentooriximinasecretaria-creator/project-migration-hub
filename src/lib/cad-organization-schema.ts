@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { isSafeOrganizationLogoUrl } from '@/cad/lib/organization-logo';
+
+const logoUrlSchema = z.string().trim().url('Informe uma URL válida (https://...)')
+  .refine(isSafeOrganizationLogoUrl, 'Use uma URL HTTPS ou uma imagem raster Data URL válida de até 150 KB.');
 
 const cadCommercialFields = {
   organization_type: z.enum(['public', 'private']),
@@ -25,6 +29,7 @@ export const cadOrganizationSchema = z.object({
   due_day: z.coerce.number().int().min(1).max(31).default(10),
   max_users: z.coerce.number().int().min(1).max(1_000_000).default(10),
   contract_notes: z.string().trim().max(4000).nullable().optional(),
+  logo_url: logoUrlSchema.nullable().optional(),
   prefeitura_cnpj: z.string().trim().max(24).optional().transform((value) => {
     const digits = (value ?? '').replace(/\D/g, '');
     return digits || null;
@@ -51,6 +56,7 @@ export const cadOrganizationUpdateSchema = z.object({
   acronym: z.string().trim().max(24).nullable(),
   city: z.string().trim().max(120).nullable(),
   state: z.string().trim().length(2).transform((value) => value.toUpperCase()).nullable(),
+  logo_url: logoUrlSchema.nullable().optional(),
   ...cadCommercialFields,
 });
 
