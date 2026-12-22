@@ -141,8 +141,8 @@ function mapearLinhas(workbook: XLSX.WorkBook, nomeArquivo = ''): ImportPreviewR
       const cpfDigitos = somenteDigitos(cpf);
       const cpfNormalizado = cpfValido(cpfDigitos)
         ? cpfDigitos
-        : cpfDigitos.length === 10 && cpfValido(\`0\${cpfDigitos}\`)
-          ? \`0\${cpfDigitos}\`
+        : cpfDigitos.length === 10 && cpfValido(`0${cpfDigitos}`)
+          ? `0${cpfDigitos}`
           : '';
       const nis = somenteDigitos(String(valor(linha, idx.nis) ?? '').replace(/\.0$/, ''));
       const bairro = normalizar(valor(linha, idx.bairro));
@@ -165,16 +165,16 @@ function mapearLinhas(workbook: XLSX.WorkBook, nomeArquivo = ''): ImportPreviewR
       const resultado = statusNormalizado(valor(linha, idx.status));
       if (!nome) problemas.push('Nome obrigatório vazio');
       if (!legado) problemas.push('Sem ID legado');
-      if (cpf && !cpfNormalizado) alertas.push(\`CPF de origem inválido ou ambíguo; cadastro seguirá sem CPF: \${cpf}\`);
+      if (cpf && !cpfNormalizado) alertas.push(`CPF de origem inválido ou ambíguo; cadastro seguirá sem CPF: ${cpf}`);
       if (cpfNormalizado && cpfNormalizado !== cpfDigitos) alertas.push('Zero inicial do CPF recuperado e validado.');
       if (nascimentoBruto !== null && nascimentoBruto !== undefined && nascimentoBruto !== '' && !nascimento) {
-        alertas.push(\`Nascimento não aproveitado por estar inválido ou no futuro: \${dataIso(nascimentoBruto) || String(nascimentoBruto)}\`);
+        alertas.push(`Nascimento não aproveitado por estar inválido ou no futuro: ${dataIso(nascimentoBruto) || String(nascimentoBruto)}`);
       }
       if (agendaBruta !== null && agendaBruta !== undefined && agendaBruta !== '' && !agenda) {
-        alertas.push(\`Data de agendamento original inválida; mantida em observação: \${String(agendaBruta)}\`);
+        alertas.push(`Data de agendamento original inválida; mantida em observação: ${String(agendaBruta)}`);
       }
       if (visitaBruta !== null && visitaBruta !== undefined && visitaBruta !== '' && !visita) {
-        alertas.push(\`Data efetiva da visita não aproveitada por ser inválida ou futura: \${visitaOrigem || String(visitaBruta)}\`);
+        alertas.push(`Data efetiva da visita não aproveitada por ser inválida ou futura: ${visitaOrigem || String(visitaBruta)}`);
       }
       if (resultado === 'realizado' && !visita) {
         alertas.push('Origem indica visita realizada, mas não informa uma data efetiva válida; conferir o histórico.');
@@ -185,10 +185,10 @@ function mapearLinhas(workbook: XLSX.WorkBook, nomeArquivo = ''): ImportPreviewR
         alertas.push('Sem data e sem status conclusivo na origem; importado como pendência sem horário.');
       }
       if (situacaoBruta && !['URGENTE', 'PRIORIDADE', 'NORMAL', 'REAGENDADO'].includes(normalizar(situacaoBruta))) {
-        alertas.push(\`Classificação original preservada: \${situacaoBruta}\`);
+        alertas.push(`Classificação original preservada: ${situacaoBruta}`);
       }
       if (res.result && resultado !== 'realizado') {
-        alertas.push(\`Resultado da planilha preservado para conferência, sem concluir a visita: \${res.detail || res.result}\`);
+        alertas.push(`Resultado da planilha preservado para conferência, sem concluir a visita: ${res.detail || res.result}`);
       }
       const observacaoOriginal = String(valor(linha, idx.observacao) ?? '').trim();
       const observacao = [observacaoOriginal, ...alertas].filter(Boolean).join('\\n');
