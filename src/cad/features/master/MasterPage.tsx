@@ -849,7 +849,7 @@ export function MasterPage() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => setOrganizacaoAdmins({ id: item.id, name: item.name, status: item.status })}
+                        onClick={() => setOrganizacaoAdmins({ id: item.id, name: item.name, status: item.status === 'suspended' ? 'suspended' : 'active' })}
                       >
                         <Users className="mr-1 h-4 w-4" /> Administradores
                       </Button>
