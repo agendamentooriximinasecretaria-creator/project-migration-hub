@@ -72,6 +72,8 @@ describe('quarentena da fila offline', () => {
     expect(falhaDefinitivaDeNegocio({ status: 403, message: 'Forbidden' })).toBe(true);
     expect(falhaDefinitivaDeNegocio({ code: '42501', message: 'permission denied' })).toBe(true);
     expect(falhaDefinitivaDeNegocio({ code: '23503', message: 'violates foreign key constraint' })).toBe(true);
+    expect(falhaDefinitivaDeNegocio(new Error('A visita já está cancelada e não pode receber resultado.'))).toBe(true);
+    expect(falhaDefinitivaDeNegocio(new Error('Visita não encontrada ou inacessível nesta organização.'))).toBe(true);
     expect(falhaDefinitivaDeNegocio({ status: 401, message: 'Unauthorized' })).toBe(false);
     expect(falhaDefinitivaDeNegocio({ status: 408, message: 'Request Timeout' })).toBe(false);
     expect(falhaDefinitivaDeNegocio({ status: 503, message: 'Service Unavailable' })).toBe(false);
