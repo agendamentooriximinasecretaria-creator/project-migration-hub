@@ -45,8 +45,7 @@ export function falhaDefinitivaDeNegocio(error: unknown): boolean {
 
   const code = campoTexto(erro.code).toUpperCase();
   if (
-    code.startsWith('PGRST')
-    || code.startsWith('22')
+    code.startsWith('22')
     || code.startsWith('23')
     || code.startsWith('28')
     || code.startsWith('42')
