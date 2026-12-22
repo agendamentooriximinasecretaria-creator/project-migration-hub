@@ -2291,9 +2291,9 @@ async function salvarCidadaoDaImportacao(
   if (!cidad) throw new Error('O cidadão não retornou identificador após a gravação.');
 
   const atualizacaoCidadao: Record<string, string> = {};
-  if (!cidad.nis && linha.nis) atualizacaoCidadao.nis = linha.nis;
-  if (!cidad.birth_date && linha.birth_date) atualizacaoCidadao.birth_date = linha.birth_date;
-  if (!cidad.mobile && linha.mobile) atualizacaoCidadao.mobile = linha.mobile;
+  if (!cidad.nis && linha.nis) atualizacaoCidadao['nis'] = linha.nis;
+  if (!cidad.birth_date && linha.birth_date) atualizacaoCidadao['birth_date'] = linha.birth_date;
+  if (!cidad.mobile && linha.mobile) atualizacaoCidadao['mobile'] = linha.mobile;
   // Telefone fixo e campos ausentes da origem nunca são apagados.
   if (Object.keys(atualizacaoCidadao).length > 0) {
     const { error } = await sb.from('citizens')
@@ -2316,10 +2316,10 @@ async function salvarCidadaoDaImportacao(
 
     if (enderecoAtual) {
       const atualizacaoEndereco: Record<string, string> = {};
-      if (!enderecoAtual.neighborhood && linha.neighborhood) atualizacaoEndereco.neighborhood = linha.neighborhood;
-      if (!enderecoAtual.street_type && linha.street_type) atualizacaoEndereco.street_type = linha.street_type;
-      if (!enderecoAtual.street && linha.street) atualizacaoEndereco.street = linha.street;
-      if (!enderecoAtual.number && linha.number) atualizacaoEndereco.number = linha.number;
+      if (!enderecoAtual.neighborhood && linha.neighborhood) atualizacaoEndereco['neighborhood'] = linha.neighborhood;
+      if (!enderecoAtual.street_type && linha.street_type) atualizacaoEndereco['street_type'] = linha.street_type;
+      if (!enderecoAtual.street && linha.street) atualizacaoEndereco['street'] = linha.street;
+      if (!enderecoAtual.number && linha.number) atualizacaoEndereco['number'] = linha.number;
 
       const camposDivergentes = [
         ['bairro', enderecoAtual.neighborhood, linha.neighborhood],
@@ -2515,11 +2515,11 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
         origin: 'importacao',
         visit_status: linha.visit_status,
       };
-      if (entrevistador) atualizacaoCaso.assigned_to = entrevistador.id;
-      if (recepcao) atualizacaoCaso.reception_id = recepcao.id;
+      if (entrevistador) atualizacaoCaso['assigned_to'] = entrevistador.id;
+      if (recepcao) atualizacaoCaso['reception_id'] = recepcao.id;
       if (linha.visit_status === 'realizado' && linha.result) {
-        atualizacaoCaso.result = linha.result;
-        atualizacaoCaso.result_detail = linha.result_detail || null;
+        atualizacaoCaso['result'] = linha.result;
+        atualizacaoCaso['result_detail'] = linha.result_detail || null;
       }
       const { error: erroAtualizarCaso } = await sb.from('service_cases').update(atualizacaoCaso)
         .eq('id', caseId)
@@ -2545,8 +2545,8 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
       const atualizacaoVisita: Record<string, string | null> = {
         status: linha.visit_status,
       };
-      if (linha.visit_date) atualizacaoVisita.actual_date = linha.visit_date;
-      if (entrevistador) atualizacaoVisita.interviewer_id = entrevistador.id;
+      if (linha.visit_date) atualizacaoVisita['actual_date'] = linha.visit_date;
+      if (entrevistador) atualizacaoVisita['interviewer_id'] = entrevistador.id;
       const { error: erroAtualizarVisita } = await sb.from('visits')
         .update(atualizacaoVisita)
         .eq('id', visita.id)
