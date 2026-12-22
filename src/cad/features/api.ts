@@ -2201,14 +2201,15 @@ async function salvarCidadaoDaImportacao(
   org: string,
   linha: ImportPreviewRow,
   municipio: { city: string | null; state: string | null },
-): Promise<string> {
+): Promise<{ id: string; nomeAtual: string; enderecoDivergente: string }> {
   const cpf = linha.cpf && cpfValido(linha.cpf) ? somenteDigitos(linha.cpf) : '';
+  const nomeOrigem = linha.full_name.trim().toLocaleUpperCase('pt-BR');
   const chaveCidadao = cpf
-    ? `cpf:${cpf}`
-    : `operacao:${linha.case_type}:${linha.legacy_id}`;
-  const citizenId = await uuidDeterministicoImportacao(`cadvisita: cidadao:${org}:${chaveCidadao}`);
+    ? 'cpf:' + cpf
+    : 'operacao:' + linha.case_type + ':' + linha.legacy_id;
+  const citizenId = await uuidDeterministicoImportacao('cadvisita: cidadao:' + org + ':' + chaveCidadao);
 
-  let cidad = null as null | {
+  type CidadaoImportado = {
     id: string;
     full_name: string;
     cpf: string | null;
@@ -2218,6 +2219,7 @@ async function salvarCidadaoDaImportacao(
     mobile: string | null;
     deleted_at: string | null;
   };
+  let cidad: CidadaoImportado | null = null;
 
   if (cpf) {
     const { data, error } = await sb.from('citizens')
@@ -2225,8 +2227,22 @@ async function salvarCidadaoDaImportacao(
       .eq('organization_id', org)
       .eq('cpf', cpf)
       .maybeSingle();
-    if (error) throw new Error(`Não foi possível localizar o cidadão pelo CPF: ${error.message}`);
-    cidad = data as typeof cidad;
+    if (error) throw new Error('Não foi possível localizar o cidadão pelo CPF: ' + error.message);
+    cidad = data as CidadaoImportado | null;
+  }
+
+  // Sem CPF, só reutiliza um cadastro quando nome e nascimento identificam um único cidadão.
+  // Se houver ambiguidade (ou faltar nascimento), cria um registro próprio para a operação.
+  if (!cidad && !cpf && linha.birth_date) {
+    const { data: candidatos, error } = await sb.from('citizens')
+      .select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at')
+      .eq('organization_id', org)
+      .eq('full_name', nomeOrigem)
+      .eq('birth_date', linha.birth_date)
+      .is('deleted_at', null)
+      .limit(2);
+    if (error) throw new Error('Não foi possível comparar cidadão sem CPF: ' + error.message);
+    if ((candidatos ?? []).length === 1) cidad = candidatos?.[0] as CidadaoImportado;
   }
 
   if (!cidad) {
@@ -2235,8 +2251,8 @@ async function salvarCidadaoDaImportacao(
       .eq('organization_id', org)
       .eq('id', citizenId)
       .maybeSingle();
-    if (error) throw new Error(`Não foi possível conferir o cidadão da importação: ${error.message}`);
-    cidad = data as typeof cidad;
+    if (error) throw new Error('Não foi possível conferir o cidadão da importação: ' + error.message);
+    cidad = data as CidadaoImportado | null;
   }
 
   if (cidad?.deleted_at) {
@@ -2247,15 +2263,18 @@ async function salvarCidadaoDaImportacao(
     const payload = {
       id: citizenId,
       organization_id: org,
-      full_name: linha.full_name.trim().toLocaleUpperCase('pt-BR'),
+      full_name: nomeOrigem,
       cpf: cpf || null,
       nis: linha.nis || null,
       birth_date: linha.birth_date || null,
       mobile: linha.mobile || null,
     };
-    const { data, error } = await sb.from('citizens').insert(payload).select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at').single();
+    const { data, error } = await sb.from('citizens')
+      .insert(payload)
+      .select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at')
+      .single();
     if (error || !data) {
-      // Recupera uma criação já confirmada quando a resposta anterior foi interrompida.
+      // Recupera uma criação confirmada mesmo se a resposta da rede foi interrompida.
       const consultaRecuperacao = cpf
         ? sb.from('citizens').select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at').eq('organization_id', org).eq('cpf', cpf).maybeSingle()
         : sb.from('citizens').select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at').eq('organization_id', org).eq('id', citizenId).maybeSingle();
@@ -2263,9 +2282,9 @@ async function salvarCidadaoDaImportacao(
       if (erroRecuperacao || !recuperado) {
         throw new Error('Não foi possível cadastrar o cidadão disponível na linha importada.');
       }
-      cidad = recuperado as typeof cidad;
+      cidad = recuperado as CidadaoImportado;
     } else {
-      cidad = data as typeof cidad;
+      cidad = data as CidadaoImportado;
     }
   }
 
@@ -2275,15 +2294,16 @@ async function salvarCidadaoDaImportacao(
   if (!cidad.nis && linha.nis) atualizacaoCidadao.nis = linha.nis;
   if (!cidad.birth_date && linha.birth_date) atualizacaoCidadao.birth_date = linha.birth_date;
   if (!cidad.mobile && linha.mobile) atualizacaoCidadao.mobile = linha.mobile;
-  // Telefone fixo e quaisquer campos ausentes da origem nunca são apagados.
+  // Telefone fixo e campos ausentes da origem nunca são apagados.
   if (Object.keys(atualizacaoCidadao).length > 0) {
     const { error } = await sb.from('citizens')
       .update(atualizacaoCidadao)
       .eq('id', cidad.id)
       .eq('organization_id', org);
-    if (error) throw new Error(`Não foi possível complementar os dados vazios do cidadão: ${error.message}`);
+    if (error) throw new Error('Não foi possível complementar os dados vazios do cidadão: ' + error.message);
   }
 
+  let enderecoDivergente = '';
   const temEndereco = Boolean(linha.neighborhood || linha.street_type || linha.street || linha.number);
   if (temEndereco) {
     const { data: enderecoAtual, error: erroEndereco } = await sb.from('citizen_addresses')
@@ -2292,7 +2312,7 @@ async function salvarCidadaoDaImportacao(
       .eq('is_current', true)
       .limit(1)
       .maybeSingle();
-    if (erroEndereco) throw new Error(`Não foi possível conferir o endereço atual do cidadão: ${erroEndereco.message}`);
+    if (erroEndereco) throw new Error('Não foi possível conferir o endereço atual do cidadão: ' + erroEndereco.message);
 
     if (enderecoAtual) {
       const atualizacaoEndereco: Record<string, string> = {};
@@ -2300,20 +2320,33 @@ async function salvarCidadaoDaImportacao(
       if (!enderecoAtual.street_type && linha.street_type) atualizacaoEndereco.street_type = linha.street_type;
       if (!enderecoAtual.street && linha.street) atualizacaoEndereco.street = linha.street;
       if (!enderecoAtual.number && linha.number) atualizacaoEndereco.number = linha.number;
+
+      const camposDivergentes = [
+        ['bairro', enderecoAtual.neighborhood, linha.neighborhood],
+        ['tipo de logradouro', enderecoAtual.street_type, linha.street_type],
+        ['logradouro', enderecoAtual.street, linha.street],
+        ['número', enderecoAtual.number, linha.number],
+      ].filter((item) => Boolean(item[1]) && Boolean(item[2]) && String(item[1]).trim().toLocaleUpperCase('pt-BR') !== String(item[2]).trim().toLocaleUpperCase('pt-BR'));
+      if (camposDivergentes.length > 0) {
+        enderecoDivergente = 'Endereço informado na planilha antiga: ' +
+          [linha.street_type, linha.street, linha.number, linha.neighborhood].filter(Boolean).join(' ') +
+          '. O endereço atual do cadastro foi preservado.';
+      }
+
       if (Object.keys(atualizacaoEndereco).length > 0) {
         const { error } = await sb.from('citizen_addresses').update(atualizacaoEndereco)
           .eq('id', enderecoAtual.id)
           .eq('citizen_id', cidad.id);
-        if (error) throw new Error(`Não foi possível complementar o endereço vazio do cidadão: ${error.message}`);
+        if (error) throw new Error('Não foi possível complementar o endereço vazio do cidadão: ' + error.message);
       }
     } else {
-      const addressId = await uuidDeterministicoImportacao(`cadvisita: endereco legado:${org}:${cidad.id}`);
+      const addressId = await uuidDeterministicoImportacao('cadvisita: endereco legado:' + org + ':' + cidad.id);
       const { data: enderecoExistente, error: erroExistente } = await sb.from('citizen_addresses')
         .select('id')
         .eq('id', addressId)
         .eq('citizen_id', cidad.id)
         .maybeSingle();
-      if (erroExistente) throw new Error(`Não foi possível conferir o endereço anterior do cidadão: ${erroExistente.message}`);
+      if (erroExistente) throw new Error('Não foi possível conferir o endereço anterior do cidadão: ' + erroExistente.message);
       if (!enderecoExistente) {
         const { error } = await sb.from('citizen_addresses').insert({
           id: addressId,
@@ -2326,14 +2359,13 @@ async function salvarCidadaoDaImportacao(
           state: municipio.state,
           is_current: true,
         });
-        if (error) throw new Error(`Não foi possível gravar o endereço disponível do cidadão: ${error.message}`);
+        if (error) throw new Error('Não foi possível gravar o endereço disponível do cidadão: ' + error.message);
       }
     }
   }
 
-  return cidad.id;
+  return { id: cidad.id, nomeAtual: cidad.full_name, enderecoDivergente };
 }
-
 export async function importRows(linhas: ImportPreviewRow[], filename: string, importedBy: string): Promise<ImportBatch> {
   if (modoDemo) return demo.demoImportRows(linhas, filename, importedBy);
   const sb = exigirSupabase();
@@ -2344,13 +2376,15 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
   const falhas: { linha: number; etapa: string }[] = [];
 
   // Os membros antigos entram como equipe operacional, sem criar perfis, senhas ou contas de acesso.
-  const equipe = await garantirEquipeLegada(sb, org, linhas);
+  const equipe = await garantirEquipeLegada(sb, org, linhas.filter((linha) => linha.valid));
   const { data: anos, error: erroAnos } = await sb.from('reference_years')
     .select('id, year')
     .eq('organization_id', org);
   if (erroAnos) throw new Error(`Não foi possível conferir os exercícios de referência do município: ${erroAnos.message}`);
-  const referenciaPorAno = new Map<number, string>((anos ?? []).map((ano: { id: string; year: number }) => [Number(ano.year), ano.id]));
-  const { data: dadosMunicipio } = await sb.from('organizations').select('city, state').eq('id', org).maybeSingle();
+  const referenciaPorAno = new Map<number, string>();
+  for (const ano of (anos ?? []) as { id: string; year: number }[]) referenciaPorAno.set(Number(ano.year), ano.id);
+  const { data: dadosMunicipio, error: erroMunicipio } = await sb.from('organizations').select('city, state').eq('id', org).maybeSingle();
+  if (erroMunicipio || !dadosMunicipio) throw new Error('Não foi possível identificar o município da importação.');
   const municipio = {
     city: (dadosMunicipio?.city as string | null | undefined) ?? null,
     state: (dadosMunicipio?.state as string | null | undefined) ?? null,
@@ -2409,16 +2443,23 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
       }
 
       etapa = 'cidadao_endereco';
-      const citizenId = casoPorId?.citizen_id
-        ? casoPorId.citizen_id
+      const cidadao = casoPorId?.citizen_id
+        ? null
         : await salvarCidadaoDaImportacao(sb, org, linha, municipio);
+      const citizenId = casoPorId?.citizen_id ?? cidadao?.id;
       if (!citizenId) throw new Error('Não foi possível identificar o cidadão da linha importada.');
 
       const nomeEntrevistador = pessoasDaLinha(linha, 'entrevistador')[0];
       const nomeRecepcao = pessoasDaLinha(linha, 'recepcao')[0];
       const entrevistador = nomeEntrevistador ? equipe.porChave.get(nomeEntrevistador) : undefined;
       const recepcao = nomeRecepcao ? equipe.porChave.get(nomeRecepcao) : undefined;
-      const observacao = observacaoComEquipeLegada(linha);
+      const observacao = [
+        observacaoComEquipeLegada(linha),
+        cidadao && normalizarChaveEquipeLegada(cidadao.nomeAtual) !== normalizarChaveEquipeLegada(linha.full_name)
+          ? 'Nome registrado na planilha antiga: ' + linha.full_name + '. O nome atual do cidadão foi preservado.'
+          : '',
+        cidadao?.enderecoDivergente ?? '',
+      ].filter(Boolean).join('\n');
       const dataReferencia = linha.appointment_date || linha.visit_date?.slice(0, 10) || '';
       const anoReferencia = dataReferencia ? Number(dataReferencia.slice(0, 4)) : null;
       const referenceYearId = anoReferencia ? referenciaPorAno.get(anoReferencia) ?? null : null;
@@ -2543,7 +2584,7 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
   const { data: final, error: erroFinal } = await sb
     .from('import_batches')
     .update({
-      status: errors === linhas.length && linhas.length > 0 ? 'erro' : 'concluida',
+      status: errors === linhas.length && linhas.length > 0 ? 'erro' : errors > 0 ? 'aguardando_revisao' : 'concluida',
       imported_rows: imported,
       duplicate_rows: duplicates,
       error_rows: errors,
