@@ -1459,7 +1459,7 @@ export async function listVisits(
 export async function listVisitsByIds(ids: string[]): Promise<Visit[]> {
   if (ids.length === 0) return [];
   if (modoDemo) {
-    const todas = await demo.demoListVisits();
+    const todas = await demo.demoListVisits({});
     return todas.filter((visita) => ids.includes(visita.id));
   }
   const organizationId = await orgId();
