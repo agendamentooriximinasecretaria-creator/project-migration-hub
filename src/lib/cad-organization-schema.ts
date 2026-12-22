@@ -71,6 +71,24 @@ export const cadOrganizationAdminSchema = z.object({
 
 export type CadOrganizationAdminInput = z.infer<typeof cadOrganizationAdminSchema>;
 
+export const cadOrganizationAdminsListSchema = z.object({
+  organization_id: z.uuid(),
+});
+export type CadOrganizationAdminsListInput = z.infer<typeof cadOrganizationAdminsListSchema>;
+
+export const cadOrganizationAdminUpdateSchema = z.object({
+  organization_id: z.uuid(),
+  admin_id: z.uuid(),
+  active: z.boolean().optional(),
+  new_password: z.string().trim()
+    .min(12, 'A nova senha deve ter no mínimo 12 caracteres')
+    .max(128, 'A nova senha deve ter no máximo 128 caracteres')
+    .optional(),
+}).refine((value) => value.active !== undefined || value.new_password !== undefined, {
+  message: 'Informe uma alteração de status ou uma nova senha.',
+});
+export type CadOrganizationAdminUpdateInput = z.infer<typeof cadOrganizationAdminUpdateSchema>;
+
 
 const cadOrganizationPlanFields = {
   organization_type: z.enum(['public', 'private']),
