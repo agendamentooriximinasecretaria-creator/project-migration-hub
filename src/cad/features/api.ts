@@ -1193,6 +1193,7 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
   let imported = 0;
   let duplicates = 0;
   let errors = 0;
+  const falhas: { linha: number; etapa: string }[] = [];
   const team = await listTeam();
   const { data: batch, error: erroBatch } = await sb
     .from('import_batches')
@@ -1204,22 +1205,29 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
   for (const linha of linhas) {
     if (!linha.valid) {
       errors += 1;
+      falhas.push({ linha: linha.row, etapa: 'validacao' });
       continue;
     }
-    if (linha.legacy_id) {
-      const { data: existe } = await sb
-        .from('service_cases')
-        .select('id')
-        .eq('legacy_id', linha.legacy_id)
-        .eq('case_type', linha.case_type)
-        .limit(1)
-        .maybeSingle();
-      if (existe) {
-        duplicates += 1;
-        continue;
-      }
-    }
+
+    let etapa = 'verificacao_duplicidade';
     try {
+      if (linha.legacy_id) {
+        const { data: existe, error: erroConsulta } = await sb
+          .from('service_cases')
+          .select('id')
+          .eq('organization_id', org)
+          .eq('legacy_id', linha.legacy_id)
+          .eq('case_type', linha.case_type)
+          .limit(1)
+          .maybeSingle();
+        if (erroConsulta) throw erroConsulta;
+        if (existe) {
+          duplicates += 1;
+          continue;
+        }
+      }
+
+      etapa = 'cidadao_endereco';
       const citizenId = await salvarCidadaoEpidEndereco(sb, org, {
         case_type: linha.case_type,
         full_name: linha.full_name,
@@ -1243,9 +1251,13 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
         assigned_to: '',
         reception_id: '',
       });
+      if (!citizenId) throw new Error('Não foi possível identificar o cidadão da linha importada.');
+
       const entrevistador = team.find((m) => m.full_name.toUpperCase() === linha.interviewer_name.toUpperCase());
       const recepcao = team.find((m) => m.full_name.toUpperCase() === linha.reception_name.toUpperCase());
-      const { data: caso, error } = await sb
+
+      etapa = 'caso';
+      const { data: caso, error: erroCaso } = await sb
         .from('service_cases')
         .insert({
           organization_id: org,
@@ -1267,8 +1279,11 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
         })
         .select('id')
         .single();
-      if (error) throw error;
-      const { data: appt } = await sb
+      if (erroCaso) throw erroCaso;
+      if (!caso?.id) throw new Error('O atendimento não retornou identificador após a gravação.');
+
+      etapa = 'agendamento';
+      const { data: appt, error: erroAgendamento } = await sb
         .from('appointments')
         .insert({
           organization_id: org,
@@ -1280,12 +1295,16 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
         })
         .select('id')
         .single();
-      const { data: visit } = await sb
+      if (erroAgendamento) throw erroAgendamento;
+      if (!appt?.id) throw new Error('O agendamento não retornou identificador após a gravação.');
+
+      etapa = 'visita';
+      const { data: visit, error: erroVisita } = await sb
         .from('visits')
         .insert({
           organization_id: org,
           case_id: caso.id,
-          appointment_id: appt?.id ?? null,
+          appointment_id: appt.id,
           interviewer_id: entrevistador?.id ?? null,
           scheduled_date: linha.appointment_date || null,
           scheduled_time: linha.appointment_time || null,
@@ -1294,12 +1313,25 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
         })
         .select('id')
         .single();
-      if (linha.result && visit?.id) {
-        await sb.from('visit_results').insert({ visit_id: visit.id, result: linha.result, notes: linha.result_detail || null });
+      if (erroVisita) throw erroVisita;
+      if (!visit?.id) throw new Error('A visita não retornou identificador após a gravação.');
+
+      if (linha.result) {
+        etapa = 'resultado';
+        const { error: erroResultado } = await sb.from('visit_results').insert({
+          visit_id: visit.id,
+          result: linha.result,
+          notes: linha.result_detail || null,
+        });
+        if (erroResultado) throw erroResultado;
       }
+
+      // Só conta a linha após todos os registros exigidos para ela terem sido gravados.
       imported += 1;
     } catch {
       errors += 1;
+      // Não gravamos dados pessoais nem mensagens do banco no resumo do lote.
+      falhas.push({ linha: linha.row, etapa });
     }
   }
 
@@ -1310,7 +1342,7 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
       imported_rows: imported,
       duplicate_rows: duplicates,
       error_rows: errors,
-      summary: { importado_por: importedBy },
+      summary: { importado_por: importedBy, falhas },
       finished_at: new Date().toISOString(),
     })
     .eq('id', batch.id)
@@ -1319,7 +1351,6 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
   if (erroFinal) throw new Error(erroFinal.message);
   return final as ImportBatch;
 }
-
 /* -------------------------------------------------------------- usuários --- */
 
 export async function listUsers(): Promise<UserWithRole[]> {
