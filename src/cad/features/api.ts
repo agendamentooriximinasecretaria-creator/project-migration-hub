@@ -200,7 +200,7 @@ export async function getCase(id: string): Promise<ServiceCase> {
   if (modoDemo) return demo.demoGetCase(id);
   const sb = exigirSupabase();
   const organizationId = await orgId();
-  const { data, error } = await sb.from('service_cases').select(JOIN_CASE).eq('id', id).eq('organization_id', organizationId).single();
+  const { data, error } = await sb.from('service_cases').select(JOIN_CASE).eq('id', id).eq('organization_id', organizationId).is('deleted_at', null).single();
   if (error) throw new Error(error.message);
   const [caso] = await anexarEnderecos([data as unknown as ServiceCase]);
   if (!caso) throw new Error("Caso não encontrado.");
@@ -382,16 +382,8 @@ export async function updateCase(
   const visitId = ids.visitId || novoIdempotencyKey();
   const resultId = ids.resultId || novoIdempotencyKey();
 
-  const { data: casoBruto, error: erroCaso } = await sb
-    .from('service_cases')
-    .select('*')
-    .eq('id', id)
-    .eq('organization_id', org)
-    .is('deleted_at', null)
-    .maybeSingle();
-  if (erroCaso) throw new Error(`Não foi possível carregar o atendimento para edição: ${erroCaso.message}`);
-  if (!casoBruto) throw new Error('Atendimento não encontrado na organização ativa.');
-  const casoAnterior = casoBruto as ServiceCase;
+  // Reutiliza a leitura canônica já escopada por organização e sem casos excluídos.
+  const casoAnterior = await getCase(id);
 
   const { data: cidadaoBruto, error: erroCidadao } = await sb
     .from('citizens')
@@ -522,7 +514,7 @@ export async function updateCase(
           .eq('id', id)
           .eq('organization_id', org)
           .select('id')
-          .maybeSingle();
+          .single();
         if (error) throw error;
         if (!data) throw new Error('O atendimento não foi atualizado na organização ativa.');
       },
