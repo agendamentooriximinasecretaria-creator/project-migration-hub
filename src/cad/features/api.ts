@@ -1369,9 +1369,12 @@ export async function listVisits(
   const organizationId = await orgId();
   const sb = exigirSupabase();
   const montarConsulta = (statusOverride?: VisitStatus, somenteContagem = false) => {
+    const selecaoContagem = 'id, case_item:service_cases!visits_case_id_fkey!inner(id, organization_id, citizen:citizens!inner(id, organization_id))';
     let consulta = sb.from('visits')
-      .select(somenteContagem ? 'id' : JOIN_VISIT, { count: 'exact', head: somenteContagem })
-      .eq('organization_id', organizationId);
+      .select(somenteContagem ? selecaoContagem : JOIN_VISIT, { count: 'exact', head: somenteContagem })
+      .eq('organization_id', organizationId)
+      .eq('case_item.organization_id', organizationId)
+      .eq('case_item.citizen.organization_id', organizationId);
     const statusAplicado = filters.status && filters.status !== 'todos' ? filters.status : statusOverride;
     if (statusAplicado) consulta = consulta.eq('status', statusAplicado);
     if (filters.interviewer_id && filters.interviewer_id !== 'todos') {
@@ -1463,6 +1466,8 @@ export async function listVisitsByIds(ids: string[]): Promise<Visit[]> {
   const { data, error } = await exigirSupabase().from('visits')
     .select(JOIN_VISIT)
     .eq('organization_id', organizationId)
+    .eq('case_item.organization_id', organizationId)
+    .eq('case_item.citizen.organization_id', organizationId)
     .in('id', ids)
     .order('scheduled_date', { ascending: false })
     .order('scheduled_time', { ascending: false });
