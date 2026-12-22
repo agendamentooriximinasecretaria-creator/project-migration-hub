@@ -1088,7 +1088,7 @@ export async function updateTeamMember(id: string, dados: Partial<Pick<TeamMembe
 /* ------------------------------------------------------------ agendamentos - */
 
 const JOIN_APPT =
-  '*, case_item:service_cases!appointments_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, mobile, phone), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name)), member:team_members!appointments_assigned_to_fkey(id, full_name)';
+  '*, case_item:service_cases!appointments_case_id_fkey!inner(id, organization_id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens!inner(id, organization_id, full_name, cpf, mobile, phone), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name)), member:team_members!appointments_assigned_to_fkey(id, full_name)';
 
 export async function listAppointments(filters: {
   date?: string | undefined;
@@ -1098,15 +1098,19 @@ export async function listAppointments(filters: {
   neighborhood?: string | undefined;
 } = {}): Promise<Appointment[]> {
   if (modoDemo) return demo.demoListAppointments(filters);
+  const organizationId = await orgId();
   const sb = exigirSupabase();
-  let consulta = sb.from('appointments').select(JOIN_APPT);
+  let consulta = sb.from('appointments').select(JOIN_APPT)
+    .eq('organization_id', organizationId)
+    .eq('case_item.organization_id', organizationId)
+    .eq('case_item.citizen.organization_id', organizationId);
   if (filters.date) consulta = consulta.eq('scheduled_date', filters.date);
   if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('assigned_to', filters.interviewer_id);
   const { data, error } = await consulta.order('scheduled_date').order('scheduled_time');
   if (error) throw new Error(error.message);
   const registros = (data ?? []) as unknown as Appointment[];
   const idsCidadaos = Array.from(new Set(registros.flatMap((item) => item.case_item?.citizen_id ? [item.case_item.citizen_id] : [])));
-  const enderecos = await enderecosAtuaisPorCidadaos(idsCidadaos);
+  const enderecos = await enderecosAtuaisPorCidadaos(idsCidadaos, organizationId);
   let itens = registros.map((item) => ({
     ...item,
     case_item: item.case_item ? { ...item.case_item, address: enderecos.get(item.case_item.citizen_id) ?? null } : null,
