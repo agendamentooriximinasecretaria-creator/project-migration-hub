@@ -77,5 +77,7 @@ describe('quarentena da fila offline', () => {
     expect(falhaDefinitivaDeNegocio({ status: 401, message: 'Unauthorized' })).toBe(false);
     expect(falhaDefinitivaDeNegocio({ status: 408, message: 'Request Timeout' })).toBe(false);
     expect(falhaDefinitivaDeNegocio({ status: 503, message: 'Service Unavailable' })).toBe(false);
+    expect(falhaDefinitivaDeNegocio({ code: '28P01', message: 'invalid authorization specification' })).toBe(false);
+    expect(falhaDefinitivaDeNegocio({ code: '42601', message: 'syntax error' })).toBe(false);
   });
 });
