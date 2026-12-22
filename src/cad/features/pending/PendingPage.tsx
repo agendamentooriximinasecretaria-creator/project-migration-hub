@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from '@/lib/cad-navigation';
 import { AlertTriangle, Clock, Flame, ListChecks } from 'lucide-react';
 import {
@@ -20,6 +20,7 @@ import type { ServiceCase } from '@/cad/lib/types';
 
 export function PendingPage() {
   const { data: pendentes, isLoading, isError } = usePending();
+  const [limites, setLimites] = useState({ atrasados: 100, urgentes: 100, outros: 100 });
 
   const agrupado = useMemo(() => {
     const hoje = hojeISO();
@@ -37,9 +38,9 @@ export function PendingPage() {
   const total = pendentes?.length ?? 0;
 
   const secoes = [
-    { titulo: 'Em atraso', descricao: 'Data do agendamento já passou e a visita não foi concluída.', itens: agrupado.atrasados, tom: 'border-rose-200' },
-    { titulo: 'Urgentes', descricao: 'Casos classificados como urgentes.', itens: agrupado.urgentes, tom: 'border-orange-200' },
-    { titulo: 'Pendências gerais', descricao: 'Agendados, pendentes, reagendados e prioridades.', itens: agrupado.outros, tom: 'border-border' },
+    { chave: 'atrasados' as const, titulo: 'Em atraso', descricao: 'Data do agendamento já passou e a visita não foi concluída.', itens: agrupado.atrasados, tom: 'border-rose-200' },
+    { chave: 'urgentes' as const, titulo: 'Urgentes', descricao: 'Casos abertos classificados como urgentes.', itens: agrupado.urgentes, tom: 'border-orange-200' },
+    { chave: 'outros' as const, titulo: 'Pendências gerais', descricao: 'Agendados, pendentes, reagendados e prioridades.', itens: agrupado.outros, tom: 'border-border' },
   ];
 
   return (
@@ -76,7 +77,7 @@ export function PendingPage() {
                     </div>
                     <Badge>{secao.itens.length}</Badge>
                   </div>
-                  {secao.itens.slice(0, 100).map((c) => (
+                  {secao.itens.slice(0, limites[secao.chave]).map((c) => (
                     <div key={c.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -107,6 +108,21 @@ export function PendingPage() {
                       </Button>
                     </div>
                   ))}
+                  {secao.itens.length > limites[secao.chave] ? (
+                    <div className="p-4">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setLimites((atual) => ({
+                          ...atual,
+                          [secao.chave]: Math.min(atual[secao.chave] + 100, secao.itens.length),
+                        }))}
+                      >
+                        Mostrar mais {Math.min(100, secao.itens.length - limites[secao.chave])} registro(s)
+                        {' '}({limites[secao.chave]} de {secao.itens.length} exibidos)
+                      </Button>
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
             ),

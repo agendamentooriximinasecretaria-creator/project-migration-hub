@@ -69,6 +69,9 @@ export function AgendaPage() {
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [novoAberto, setNovoAberto] = useState(false);
   const [reagendar, setReagendar] = useState<Appointment | null>(null);
+  const [semDataParaAgendar, setSemDataParaAgendar] = useState<Appointment | null>(null);
+  const [dataConfirmada, setDataConfirmada] = useState('');
+  const [limitesPorDia, setLimitesPorDia] = useState<Record<string, number>>({});
   const [modoModalAgenda, setModoModalAgenda] = useState<'selecionar' | 'novo'>('selecionar');
   const [buscaCidadaoNovo, setBuscaCidadaoNovo] = useState('');
   const [cidadaoSelecionado, setCidadaoSelecionado] = useState<Citizen | null>(null);
@@ -296,6 +299,16 @@ export function AgendaPage() {
     setReagendar(null);
   }
 
+  async function confirmarDataPendente() {
+    if (!semDataParaAgendar || !dataConfirmada) return;
+    await atualizar.mutateAsync({
+      id: semDataParaAgendar.id,
+      dados: { scheduled_date: dataConfirmada },
+    });
+    setSemDataParaAgendar(null);
+    setDataConfirmada('');
+  }
+
   const casoSelecionado = (casos?.items ?? []).find((c) => c.id === form.case_id) as ServiceCase | undefined;
 
   return (
@@ -385,17 +398,30 @@ export function AgendaPage() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {agrupado.map(([dia, itens]) => (
+          {agrupado.map(([dia, itens]) => {
+            const limiteDia = limitesPorDia[dia] ?? 100;
+            return (
             <Card key={dia}>
               <CardHeader className="flex-row items-center justify-between">
-                <CardTitle className="flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4 text-brand-600" /> {formatarData(dia)}
-                </CardTitle>
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4 text-brand-600" /> {dia === 'Sem data' ? 'Sem data — regularizar' : formatarData(dia)}
+                  </CardTitle>
+                  {dia === 'Sem data' ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Registros preservados sem data válida. Informe uma data somente após confirmação com a família.
+                    </p>
+                  ) : null}
+                </div>
                 <Badge>{itens.length} agendamento(s)</Badge>
               </CardHeader>
               <CardContent className="divide-y divide-border">
-                {itens.map((a) => {
+                {itens.slice(0, limiteDia).map((a) => {
                   const semResponsavel = !a.member;
+                  const semDataAberta = !a.scheduled_date
+                    && (a.status === 'agendado' || a.status === 'reagendado')
+                    && a.case_item?.visit_status !== 'realizado'
+                    && a.case_item?.visit_status !== 'cancelado';
                   return (
                     <div key={a.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex min-w-0 items-start gap-3">
@@ -458,7 +484,9 @@ export function AgendaPage() {
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                        <AvisarAgendamentoLink nome={a.case_item?.citizen?.full_name} celular={a.case_item?.citizen?.mobile} data={a.scheduled_date} horario={a.scheduled_time} status={a.status} />
+                        {a.scheduled_date ? (
+                          <AvisarAgendamentoLink nome={a.case_item?.citizen?.full_name} celular={a.case_item?.citizen?.mobile} data={a.scheduled_date} horario={a.scheduled_time} status={a.status} />
+                        ) : null}
                         <Badge
                           className={cn(
                             a.status === 'realizado' && 'bg-emerald-50 text-emerald-700 ring-emerald-200',
@@ -467,10 +495,26 @@ export function AgendaPage() {
                             a.status === 'reagendado' && Boolean(a.scheduled_date && a.scheduled_date < hojeISO()) && 'border-destructive bg-destructive/10 text-destructive',
                           )}
                         >
-                          {APPOINTMENT_STATUS_LABEL[a.status]}
+                          {!a.scheduled_date && a.case_item?.visit_status === 'pendente'
+                            ? 'Pendente · sem data'
+                            : !a.scheduled_date
+                              ? 'Sem data · a confirmar'
+                              : APPOINTMENT_STATUS_LABEL[a.status]}
                         </Badge>
                         {a.status === 'reagendado' && Boolean(a.scheduled_date && a.scheduled_date < hojeISO()) ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
-                        {canWrite ? (
+                        {semDataAberta && canWrite ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSemDataParaAgendar(a);
+                              setDataConfirmada('');
+                            }}
+                          >
+                            <CalendarPlus className="h-3.5 w-3.5" /> Informar data
+                          </Button>
+                        ) : null}
+                        {canWrite && !semDataAberta ? (
                           a.status !== 'realizado' && a.status !== 'cancelado' ? (
                             <>
                               <Button variant="outline" size="sm" onClick={() => atualizar.mutate({ id: a.id, dados: { status: 'realizado' } })}>
@@ -500,9 +544,25 @@ export function AgendaPage() {
                     </div>
                   );
                 })}
+                {itens.length > limiteDia ? (
+                  <div className="border-t border-border p-4">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setLimitesPorDia((atual) => ({
+                        ...atual,
+                        [dia]: Math.min((atual[dia] ?? 100) + 100, itens.length),
+                      }))}
+                    >
+                      Mostrar mais {Math.min(100, itens.length - limiteDia)} registro(s)
+                      {' '}({limiteDia} de {itens.length} exibidos)
+                    </Button>
+                  </div>
+                ) : null}
               </CardContent>
             </Card>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -784,6 +844,46 @@ export function AgendaPage() {
                 <CalendarPlus className="h-4 w-4" /> Salvar atendimento e agendar
               </Button>
             )}
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(semDataParaAgendar)}
+        onOpenChange={(aberto) => {
+          if (!aberto) {
+            setSemDataParaAgendar(null);
+            setDataConfirmada('');
+          }
+        }}
+        title="Informar data confirmada"
+        description="O registro será atualizado no compromisso existente, sem criar outra visita nem concluir o atendimento."
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="agenda-data-confirmada">Data confirmada *</Label>
+            <Input
+              id="agenda-data-confirmada"
+              type="date"
+              value={dataConfirmada}
+              onChange={(event) => setDataConfirmada(event.target.value)}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Use somente uma data já confirmada com a família. O caso permanecerá pendente até a equipe registrar o resultado da visita.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => {
+              setSemDataParaAgendar(null);
+              setDataConfirmada('');
+            }}>Cancelar</Button>
+            <Button
+              carregando={atualizar.isPending}
+              disabled={!semDataParaAgendar || !dataConfirmada || atualizar.isPending}
+              onClick={() => void confirmarDataPendente()}
+            >
+              <CalendarPlus className="h-4 w-4" /> Salvar data no compromisso
+            </Button>
           </div>
         </div>
       </Modal>

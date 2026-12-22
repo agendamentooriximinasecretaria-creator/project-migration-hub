@@ -91,18 +91,25 @@ async function enderecosAtuaisPorCidadaos(
   organizationId: string,
 ): Promise<Map<string, CitizenAddress>> {
   if (idsCidadaos.length === 0) return new Map();
-  const { data, error } = await exigirSupabase().from('citizen_addresses')
-    .select('*, tenant:citizens!inner(organization_id)')
-    .in('citizen_id', idsCidadaos)
-    .eq('tenant.organization_id', organizationId)
-    .eq('is_current', true).is('deleted_at', null)
-    .order('created_at', { ascending: false });
-  if (error) return new Map();
+  const sb = exigirSupabase();
   const enderecos = new Map<string, CitizenAddress>();
-  for (const endereco of data ?? []) {
-    const cidadaoId = endereco.citizen_id as string;
-    if (!enderecos.has(cidadaoId)) enderecos.set(cidadaoId, endereco as CitizenAddress);
+  const tamanhoLote = 200;
+
+  for (let inicio = 0; inicio < idsCidadaos.length; inicio += tamanhoLote) {
+    const lote = idsCidadaos.slice(inicio, inicio + tamanhoLote);
+    const { data, error } = await sb.from('citizen_addresses')
+      .select('*, tenant:citizens!inner(organization_id)')
+      .in('citizen_id', lote)
+      .eq('tenant.organization_id', organizationId)
+      .eq('is_current', true).is('deleted_at', null)
+      .order('created_at', { ascending: false });
+    if (error) return new Map();
+    for (const endereco of data ?? []) {
+      const cidadaoId = endereco.citizen_id as string;
+      if (!enderecos.has(cidadaoId)) enderecos.set(cidadaoId, endereco as CitizenAddress);
+    }
   }
+
   return enderecos;
 }
 
@@ -1103,15 +1110,34 @@ export async function listAppointments(filters: {
   if (modoDemo) return demo.demoListAppointments(filters);
   const organizationId = await orgId();
   const sb = exigirSupabase();
-  let consulta = sb.from('appointments').select(JOIN_APPT)
-    .eq('organization_id', organizationId)
-    .eq('case_item.organization_id', organizationId)
-    .eq('case_item.citizen.organization_id', organizationId);
-  if (filters.date) consulta = consulta.eq('scheduled_date', filters.date);
-  if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('assigned_to', filters.interviewer_id);
-  const { data, error } = await consulta.order('scheduled_date').order('scheduled_time');
-  if (error) throw new Error(error.message);
-  const registros = (data ?? []) as unknown as Appointment[];
+  const registros: Appointment[] = [];
+  const tamanhoPagina = 500;
+
+  for (let inicio = 0; ; ) {
+    let consulta = sb.from('appointments').select(JOIN_APPT, { count: 'exact' })
+      .eq('organization_id', organizationId)
+      .eq('case_item.organization_id', organizationId)
+      .eq('case_item.citizen.organization_id', organizationId);
+    if (filters.date) consulta = consulta.eq('scheduled_date', filters.date);
+    if (filters.interviewer_id === 'abertos') {
+      consulta = consulta.is('assigned_to', null);
+    } else if (filters.interviewer_id && filters.interviewer_id !== 'todos') {
+      consulta = consulta.eq('assigned_to', filters.interviewer_id);
+    }
+
+    const { data, error, count } = await consulta
+      .order('scheduled_date', { ascending: true, nullsFirst: false })
+      .order('scheduled_time', { ascending: true, nullsFirst: false })
+      .range(inicio, inicio + tamanhoPagina - 1);
+    if (error) throw new Error(error.message);
+
+    const pagina = (data ?? []) as unknown as Appointment[];
+    registros.push(...pagina);
+    const total = count ?? inicio + pagina.length;
+    if (pagina.length < tamanhoPagina || inicio + pagina.length >= total) break;
+    inicio += pagina.length;
+  }
+
   const idsCidadaos = Array.from(new Set(registros.flatMap((item) => item.case_item?.citizen_id ? [item.case_item.citizen_id] : [])));
   const enderecos = await enderecosAtuaisPorCidadaos(idsCidadaos, organizationId);
   let itens = registros.map((item) => ({
@@ -1125,7 +1151,8 @@ export async function listAppointments(filters: {
   }
   if (filters.search?.trim()) {
     const termo = filters.search.trim().toLocaleLowerCase('pt-BR');
-    itens = itens.filter((a) => `${a.case_item?.citizen?.full_name ?? ''} ${a.case_item?.protocol ?? ''}`.toLocaleLowerCase('pt-BR').includes(termo));
+    itens = itens.filter((a) => [a.case_item?.citizen?.full_name ?? '', a.case_item?.protocol ?? '']
+      .join(' ').toLocaleLowerCase('pt-BR').includes(termo));
   }
   return itens;
 }
@@ -1710,16 +1737,32 @@ export async function registerVisitResult(
 
 export async function listPending(): Promise<ServiceCase[]> {
   if (modoDemo) return demo.demoListPending();
+  const organizationId = await orgId();
   const sb = exigirSupabase();
-  const { data, error } = await sb
-    .from('service_cases')
-    .select(JOIN_CASE)
-    .is('deleted_at', null)
-    .or('visit_status.in.(agendado,pendente,reagendado,nao_realizado),situation.in.(urgente,prioridade)')
-    .order('appointment_date', { ascending: true, nullsFirst: false })
-    .limit(500);
-  if (error) throw new Error(error.message);
-  return anexarEnderecos((data ?? []) as unknown as ServiceCase[]);
+  const casos: ServiceCase[] = [];
+  const tamanhoPagina = 500;
+  const statusAbertos: VisitStatus[] = ['agendado', 'pendente', 'reagendado', 'nao_realizado'];
+
+  for (let inicio = 0; ; ) {
+    const { data, error, count } = await sb
+      .from('service_cases')
+      .select(JOIN_CASE, { count: 'exact' })
+      .eq('organization_id', organizationId)
+      .is('deleted_at', null)
+      .in('visit_status', statusAbertos)
+      .order('appointment_date', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: true })
+      .range(inicio, inicio + tamanhoPagina - 1);
+    if (error) throw new Error(error.message);
+
+    const pagina = (data ?? []) as unknown as ServiceCase[];
+    casos.push(...pagina);
+    const total = count ?? inicio + pagina.length;
+    if (pagina.length < tamanhoPagina || inicio + pagina.length >= total) break;
+    inicio += pagina.length;
+  }
+
+  return anexarEnderecos(casos);
 }
 
 /* -------------------------------------------------------------- histórico -- */
