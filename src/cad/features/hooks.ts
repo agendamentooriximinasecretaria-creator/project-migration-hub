@@ -474,7 +474,6 @@ export function usePaginatedVisits(
   return useQuery({
     queryKey: ['visits', filters],
     queryFn: () => api.listVisits(filters),
-    placeholderData: keepPreviousData,
     enabled,
   });
 }
@@ -487,11 +486,14 @@ export function useVisitsExport(filters: Omit<api.VisitListFilters, 'page' | 'pa
   });
 }
 
-export function useVisitsByIds(ids: string[]) {
+export function useVisitsByIds(
+  ids: string[],
+  filters: Omit<api.VisitListFilters, 'page' | 'pageSize'> = {},
+) {
   const idsOrdenados = [...ids].sort();
   return useQuery({
-    queryKey: ['visits-selected', idsOrdenados],
-    queryFn: () => api.listVisitsByIds(idsOrdenados),
+    queryKey: ['visits-selected', idsOrdenados, filters],
+    queryFn: () => api.listVisitsByIds(idsOrdenados, filters),
     enabled: idsOrdenados.length > 0,
   });
 }
