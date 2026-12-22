@@ -666,7 +666,7 @@ export async function updateCase(
           const { data: existente, error: erroBusca } = await sb.from('visit_results')
             .select('id, visit:visits!inner(organization_id)')
             .eq('visit_id', visitId)
-            .eq('tenant.organization_id', org)
+            .eq('visit.organization_id', org)
             .order('created_at', { ascending: false })
             .limit(1)
             .maybeSingle();
@@ -1165,9 +1165,188 @@ export async function listVisits(filters: {
 export async function updateVisit(id: string, dados: Partial<Pick<Visit, 'status' | 'actual_date' | 'notes' | 'interviewer_id' | 'scheduled_date' | 'scheduled_time'>>): Promise<void> {
   if (modoDemo) return demo.demoUpdateVisit(id, dados);
   const sb = exigirSupabase();
-  const { data, error } = await sb.from('visits').update({ ...dados, updated_at: new Date().toISOString() }).eq('id', id).select('case_id').single();
-  if (error) throw new Error(error.message);
-  if (dados.status) await sb.from('service_cases').update({ visit_status: dados.status }).eq('id', data.case_id);
+  const org = await orgId();
+  const { data, error } = await sb.from('visits')
+    .update({ ...dados, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('organization_id', org)
+    .select('case_id')
+    .single();
+  if (error) throw error;
+  if (dados.status) {
+    const { error: erroCaso } = await sb.from('service_cases')
+      .update({ visit_status: dados.status })
+      .eq('id', data.case_id)
+      .eq('organization_id', org);
+    if (erroCaso) throw erroCaso;
+  }
+}
+
+export async function completeVisitWithResult(
+  visitId: string,
+  status: VisitStatus,
+  result: string,
+  notes: string | null,
+  capture?: Partial<Pick<VisitResult, 'latitude' | 'longitude' | 'accuracy' | 'captured_at' | 'signature_base64' | 'signed_by_name' | 'signed_by_cpf'>>,
+): Promise<VisitResult> {
+  if (modoDemo) return demo.demoRegisterVisitResult(visitId, result, notes);
+
+  if (!result.trim()) throw new Error('Selecione o resultado da visita antes de concluir.');
+  if (status === 'cancelado') throw new Error('Uma visita cancelada não pode receber resultado.');
+
+  const sb = exigirSupabase();
+  const org = await orgId();
+  const { data: visitaBruta, error: erroVisita } = await sb.from('visits')
+    .select('id, case_id, status, actual_date, updated_at')
+    .eq('id', visitId)
+    .eq('organization_id', org)
+    .maybeSingle();
+  if (erroVisita) throw erroVisita;
+  if (!visitaBruta) throw new Error('Visita não encontrada ou inacessível nesta organização.');
+  if (visitaBruta.status === 'cancelado') throw new Error('A visita já está cancelada e não pode receber resultado.');
+  const visitaAnterior = visitaBruta as Pick<Visit, 'id' | 'case_id' | 'status' | 'actual_date' | 'updated_at'>;
+
+  const { data: casoBruto, error: erroCaso } = await sb.from('service_cases')
+    .select('id, visit_status, result, result_detail')
+    .eq('id', visitaAnterior.case_id)
+    .eq('organization_id', org)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (erroCaso) throw erroCaso;
+  if (!casoBruto) throw new Error('O atendimento vinculado à visita não está acessível nesta organização.');
+  const casoAnterior = casoBruto as Pick<ServiceCase, 'id' | 'visit_status' | 'result' | 'result_detail'>;
+
+  // visit_results não contém organization_id: o join exige uma visita pertencente ao tenant ativo.
+  const { data: resultadoBruto, error: erroResultado } = await sb.from('visit_results')
+    .select('*, tenant:visits!inner(organization_id)')
+    .eq('visit_id', visitId)
+    .eq('tenant.organization_id', org)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (erroResultado) throw erroResultado;
+  const resultadoAnterior = resultadoBruto as unknown as VisitResult | null;
+  const captura = capture ?? {};
+  const atualizadoEm = new Date().toISOString();
+  let resultadoSalvo: VisitResult | null = null;
+  let resultadoCriadoId: string | null = null;
+
+  const etapas: EtapaAtualizacao[] = [
+    {
+      nome: 'status da visita',
+      executar: async () => {
+        const { data, error } = await sb.from('visits')
+          .update({ status, actual_date: atualizadoEm, updated_at: atualizadoEm })
+          .eq('id', visitId)
+          .eq('organization_id', org)
+          .select('id')
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('A visita deixou de estar disponível antes da conclusão.');
+      },
+      reverter: async () => {
+        const { error } = await sb.from('visits')
+          .update({
+            status: visitaAnterior.status,
+            actual_date: visitaAnterior.actual_date,
+            updated_at: visitaAnterior.updated_at,
+          })
+          .eq('id', visitId)
+          .eq('organization_id', org);
+        if (error) throw error;
+      },
+    },
+    {
+      nome: 'resultado, GPS e assinatura',
+      executar: async () => {
+        const dadosResultado = {
+          result,
+          notes,
+          ...(captura.latitude !== undefined ? { latitude: captura.latitude } : {}),
+          ...(captura.longitude !== undefined ? { longitude: captura.longitude } : {}),
+          ...(captura.accuracy !== undefined ? { accuracy: captura.accuracy } : {}),
+          ...(captura.captured_at !== undefined ? { captured_at: captura.captured_at } : {}),
+          ...(captura.signature_base64 !== undefined ? { signature_base64: captura.signature_base64 } : {}),
+          ...(captura.signed_by_name !== undefined ? { signed_by_name: captura.signed_by_name } : {}),
+          ...(captura.signed_by_cpf !== undefined ? { signed_by_cpf: captura.signed_by_cpf } : {}),
+        };
+        if (resultadoAnterior) {
+          const { data, error } = await sb.from('visit_results')
+            .update(dadosResultado)
+            .eq('id', resultadoAnterior.id)
+            .eq('visit_id', visitId)
+            .select('*')
+            .single();
+          if (error) throw error;
+          resultadoSalvo = data as VisitResult;
+        } else {
+          // A ID estável permite localizar e atualizar o resultado se a resposta da rede se perder.
+          resultadoCriadoId = novoIdempotencyKey();
+          const { data, error } = await sb.from('visit_results')
+            .insert({ id: resultadoCriadoId, visit_id: visitId, ...dadosResultado })
+            .select('*')
+            .single();
+          if (error) throw error;
+          resultadoSalvo = data as VisitResult;
+        }
+      },
+      reverter: async () => {
+        if (resultadoAnterior) {
+          const { error } = await sb.from('visit_results')
+            .update({
+              result: resultadoAnterior.result,
+              notes: resultadoAnterior.notes,
+              latitude: resultadoAnterior.latitude ?? null,
+              longitude: resultadoAnterior.longitude ?? null,
+              accuracy: resultadoAnterior.accuracy ?? null,
+              captured_at: resultadoAnterior.captured_at ?? null,
+              signature_base64: resultadoAnterior.signature_base64 ?? null,
+              signed_by_name: resultadoAnterior.signed_by_name ?? null,
+              signed_by_cpf: resultadoAnterior.signed_by_cpf ?? null,
+            })
+            .eq('id', resultadoAnterior.id)
+            .eq('visit_id', visitId);
+          if (error) throw error;
+        } else if (resultadoCriadoId) {
+          const { error } = await sb.from('visit_results')
+            .delete()
+            .eq('id', resultadoCriadoId)
+            .eq('visit_id', visitId);
+          if (error) throw error;
+        }
+      },
+    },
+    {
+      nome: 'atendimento vinculado à visita',
+      executar: async () => {
+        const { data, error } = await sb.from('service_cases')
+          .update({ visit_status: status, result, result_detail: notes })
+          .eq('id', visitaAnterior.case_id)
+          .eq('organization_id', org)
+          .select('id')
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('O atendimento vinculado deixou de estar disponível nesta organização.');
+      },
+      reverter: async () => {
+        const { error } = await sb.from('service_cases')
+          .update({
+            visit_status: casoAnterior.visit_status,
+            result: casoAnterior.result,
+            result_detail: casoAnterior.result_detail,
+          })
+          .eq('id', visitaAnterior.case_id)
+          .eq('organization_id', org);
+        if (error) throw error;
+      },
+    },
+  ];
+
+  await executarEtapasComRollback(etapas);
+  if (!resultadoSalvo) {
+    throw new Error('A conclusão não retornou o resultado gravado; atualize a visita antes de continuar.');
+  }
+  return resultadoSalvo;
 }
 
 export async function registerVisitResult(
@@ -1176,12 +1355,7 @@ export async function registerVisitResult(
   notes: string | null,
   capture?: Partial<Pick<VisitResult, 'latitude' | 'longitude' | 'accuracy' | 'captured_at' | 'signature_base64' | 'signed_by_name' | 'signed_by_cpf'>>,
 ): Promise<VisitResult> {
-  if (modoDemo) return demo.demoRegisterVisitResult(visitId, result, notes);
-  const sb = exigirSupabase();
-  const { data, error } = await sb.from('visit_results').insert({ visit_id: visitId, result, notes, ...(capture ?? {}) }).select('*').single();
-  if (error) throw new Error(error.message);
-  await sb.from('visits').update({ status: 'realizado', actual_date: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', visitId);
-  return data as VisitResult;
+  return completeVisitWithResult(visitId, 'realizado', result, notes, capture);
 }
 
 export async function listPending(): Promise<ServiceCase[]> {
