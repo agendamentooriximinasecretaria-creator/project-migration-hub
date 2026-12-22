@@ -495,13 +495,15 @@ export function useUpdateVisit() {
 export function useRegisterVisitResult() {
   const invalidar = useInvalidar();
   return useMutation({
-    mutationFn: ({ visitId, result, notes, capture }: { visitId: string; result: string; notes: string | null; capture?: Parameters<typeof api.completeVisitWithResult>[4] }) =>
-      executarOffline(
+    mutationFn: ({ visitId, result, notes, capture }: { visitId: string; result: string; notes: string | null; capture?: Parameters<typeof api.completeVisitWithResult>[4] }) => {
+      const requestId = novoIdempotencyKey();
+      return executarOffline(
         'completeVisitWithResult',
-        { visitId, status: 'realizado', result, notes, capture },
-        () => api.completeVisitWithResult(visitId, 'realizado', result, notes, capture),
+        { visitId, status: 'realizado', result, notes, capture, requestId },
+        () => api.completeVisitWithResult(visitId, 'realizado', result, notes, capture, requestId),
         () => resultadoPendente(),
-      ),
+      );
+    },
     onSuccess: (resultado) => {
       if (resultado.id.startsWith('pendente-')) toast.info('Sem conexão: desfecho, GPS e assinatura da visita salvos juntos na fila criptografada.');
       else toast.success('Desfecho da visita registrado.');
