@@ -462,8 +462,40 @@ export function useVisits(filters: {
   date_to?: string | undefined;
   neighborhood?: string | undefined;
   search?: string | undefined;
-}) {
-  return useQuery({ queryKey: ['visits', filters], queryFn: () => api.listVisits(filters) });
+}, enabled = true) {
+  // Contrato legado: metas, roteirização e equipe continuam recebendo o array completo.
+  return useQuery({ queryKey: ['visits', filters], queryFn: () => api.listVisits(filters), enabled });
+}
+
+export function usePaginatedVisits(
+  filters: api.VisitListFilters & { page: number; pageSize: number },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['visits', filters],
+    queryFn: () => api.listVisits(filters),
+    enabled,
+  });
+}
+
+export function useVisitsExport(filters: Omit<api.VisitListFilters, 'page' | 'pageSize'>) {
+  return useQuery({
+    queryKey: ['visits-export', filters],
+    queryFn: () => api.listVisits(filters),
+    enabled: false,
+  });
+}
+
+export function useVisitsByIds(
+  ids: string[],
+  filters: Omit<api.VisitListFilters, 'page' | 'pageSize'> = {},
+) {
+  const idsOrdenados = [...ids].sort();
+  return useQuery({
+    queryKey: ['visits-selected', idsOrdenados, filters],
+    queryFn: () => api.listVisitsByIds(idsOrdenados, filters),
+    enabled: idsOrdenados.length > 0,
+  });
 }
 
 export function useUpdateVisit() {
