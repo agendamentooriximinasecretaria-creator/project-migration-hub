@@ -472,7 +472,13 @@ async function executarOperacao(op: Operacao): Promise<void> {
         values: CaseFormValues;
         ids?: Parameters<typeof api.updateCase>[2];
       };
-      await api.updateCase(p.id, p.values, p.ids);
+      const idBase = idempotencyKeyFromOperationId(op.id);
+      const ids = p.ids ?? {
+        appointmentId: idempotencyKeyFromOperationId(`${idBase}:appointment`),
+        visitId: idempotencyKeyFromOperationId(`${idBase}:visit`),
+        resultId: idempotencyKeyFromOperationId(`${idBase}:result`),
+      };
+      await api.updateCase(p.id, p.values, ids);
       break;
     }
     case 'deleteCase': {
