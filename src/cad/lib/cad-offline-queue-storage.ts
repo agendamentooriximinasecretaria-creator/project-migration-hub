@@ -71,7 +71,7 @@ async function execute<T>(
   const database = await openDatabase();
   return new Promise<T>((resolve, reject) => {
     const transaction = database.transaction(storeName, mode);
-    const request = action(transaction.objectStore(OUTBOX_STORE));
+    const request = action(transaction.objectStore(storeName));
     let result: T;
     let requestCompleted = false;
     let settled = false;
