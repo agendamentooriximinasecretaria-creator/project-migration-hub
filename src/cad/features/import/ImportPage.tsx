@@ -139,34 +139,64 @@ function mapearLinhas(workbook: XLSX.WorkBook, nomeArquivo = ''): ImportPreviewR
       const cpfBruto = valor(linha, idx.cpf);
       const cpf = cpfBruto ? String(cpfBruto).replace(/\.0$/, '') : '';
       const cpfDigitos = somenteDigitos(cpf);
+      const cpfNormalizado = cpfValido(cpfDigitos)
+        ? cpfDigitos
+        : cpfDigitos.length === 10 && cpfValido(\`0\${cpfDigitos}\`)
+          ? \`0\${cpfDigitos}\`
+          : '';
       const nis = somenteDigitos(String(valor(linha, idx.nis) ?? '').replace(/\.0$/, ''));
       const bairro = normalizar(valor(linha, idx.bairro));
       const endereco = String(valor(linha, idx.endereco) ?? '').trim();
       const res = resultadoNormalizado(valor(linha, idx.resultados));
-      const situacao = situacaoNormalizada(valor(linha, idx.situacao));
+      const situacaoBruta = String(valor(linha, idx.situacao) ?? '').trim();
+      const situacao = situacaoNormalizada(situacaoBruta);
       const agendaBruta = valor(linha, idx.dataAgendamento);
       const nascimentoBruto = valor(linha, idx.nascimento);
       const visitaBruta = valor(linha, idx.dataVisita);
+      const hoje = new Date().toISOString().slice(0, 10);
       const agenda = dataIso(agendaBruta);
-      const nascimento = dataIso(nascimentoBruto);
-      const visita = dataIso(visitaBruta);
+      const nascimentoOrigem = dataIso(nascimentoBruto);
+      const nascimento = nascimentoOrigem && nascimentoOrigem <= hoje ? nascimentoOrigem : '';
+      const visitaOrigem = dataIso(visitaBruta);
+      const visita = visitaOrigem && visitaOrigem <= hoje ? visitaOrigem : '';
       const legado = String(valor(linha, idx.id) ?? '').trim();
       const problemas: string[] = [];
-      if (!nome) problemas.push('Nome obrigatório vazio');
-      if (cpf && !cpfValido(cpfDigitos)) problemas.push(`CPF inválido: ${cpf}`);
-      if (!nis && !(endereco && bairro)) problemas.push('Informe NIS ou endereço mínimo (logradouro e bairro)');
-      if (nascimentoBruto !== null && nascimentoBruto !== undefined && nascimentoBruto !== '' && !nascimento) problemas.push('Data de nascimento inválida');
-      if (nascimento && nascimento > new Date().toISOString().slice(0, 10)) problemas.push('Nascimento no futuro');
-      if (visitaBruta !== null && visitaBruta !== undefined && visitaBruta !== '' && !visita) problemas.push('Data da visita inválida');
-      if (!legado) problemas.push('Sem ID legado');
-      if (!agenda) problemas.push('Data de agendamento inválida');
-      if (situacao === 'normal' && !normalizar(valor(linha, idx.situacao))) problemas.push('Situação vazia');
+      const alertas: string[] = [];
       const resultado = statusNormalizado(valor(linha, idx.status));
+      if (!nome) problemas.push('Nome obrigatório vazio');
+      if (!legado) problemas.push('Sem ID legado');
+      if (cpf && !cpfNormalizado) alertas.push(\`CPF de origem inválido ou ambíguo; cadastro seguirá sem CPF: \${cpf}\`);
+      if (cpfNormalizado && cpfNormalizado !== cpfDigitos) alertas.push('Zero inicial do CPF recuperado e validado.');
+      if (nascimentoBruto !== null && nascimentoBruto !== undefined && nascimentoBruto !== '' && !nascimento) {
+        alertas.push(\`Nascimento não aproveitado por estar inválido ou no futuro: \${dataIso(nascimentoBruto) || String(nascimentoBruto)}\`);
+      }
+      if (agendaBruta !== null && agendaBruta !== undefined && agendaBruta !== '' && !agenda) {
+        alertas.push(\`Data de agendamento original inválida; mantida em observação: \${String(agendaBruta)}\`);
+      }
+      if (visitaBruta !== null && visitaBruta !== undefined && visitaBruta !== '' && !visita) {
+        alertas.push(\`Data efetiva da visita não aproveitada por ser inválida ou futura: \${visitaOrigem || String(visitaBruta)}\`);
+      }
+      if (resultado === 'realizado' && !visita) {
+        alertas.push('Origem indica visita realizada, mas não informa uma data efetiva válida; conferir o histórico.');
+      }
+      if (!agenda && (resultado === 'agendado' || resultado === 'reagendado')) {
+        alertas.push('Agendamento sem data válida; ficará na lista de pendências até a equipe completar a data.');
+      } else if (!agenda && resultado === 'pendente') {
+        alertas.push('Sem data e sem status conclusivo na origem; importado como pendência sem horário.');
+      }
+      if (situacaoBruta && !['URGENTE', 'PRIORIDADE', 'NORMAL', 'REAGENDADO'].includes(normalizar(situacaoBruta))) {
+        alertas.push(\`Classificação original preservada: \${situacaoBruta}\`);
+      }
+      if (res.result && resultado !== 'realizado') {
+        alertas.push(\`Resultado da planilha preservado para conferência, sem concluir a visita: \${res.detail || res.result}\`);
+      }
+      const observacaoOriginal = String(valor(linha, idx.observacao) ?? '').trim();
+      const observacao = [observacaoOriginal, ...alertas].filter(Boolean).join('\\n');
       saida.push({
         row: numeroLinha,
         case_type: tipo,
         full_name: nome,
-        cpf: cpfValido(cpfDigitos) ? cpfDigitos : '',
+        cpf: cpfNormalizado,
         nis,
         birth_date: nascimento,
         mobile: somenteDigitos(String(valor(linha, idx.celular) ?? '').replace(/\.0$/, '')),
@@ -179,13 +209,13 @@ function mapearLinhas(workbook: XLSX.WorkBook, nomeArquivo = ''): ImportPreviewR
         visit_date: visita ? dataHoraIso(visitaBruta) : '',
         situation: situacao,
         visit_status: resultado,
-        observation: String(valor(linha, idx.observacao) ?? '').trim(),
-        result: res.result,
-        result_detail: res.detail,
+        observation: observacao,
+        result: resultado === 'realizado' ? res.result : '',
+        result_detail: resultado === 'realizado' ? res.detail : '',
         interviewer_name: String(valor(linha, idx.entrevistador) ?? '').trim(),
         reception_name: String(valor(linha, idx.recepcao) ?? '').trim(),
         legacy_id: legado,
-        issue: problemas.length ? problemas.join('; ') : null,
+        issue: [...problemas, ...alertas].length ? [...problemas, ...alertas].join('; ') : null,
         duplicate: false,
         valid: problemas.length === 0,
       });
