@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Plus, UserRound, UserRoundCheck, UserRoundX } from 'lucide-react';
+import { KeyRound, Pencil, Plus, UserRound, UserRoundCheck, UserRoundX } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge, Button, Input, Label } from '@/cad/components/ui';
 import {
@@ -37,8 +37,17 @@ type NewAdminForm = {
 
 type AdminUpdate = {
   admin_id: string;
+  full_name?: string;
+  email?: string;
+  phone?: string;
   active?: boolean;
   new_password?: string;
+};
+
+type AdminEditForm = {
+  full_name: string;
+  email: string;
+  phone: string;
 };
 
 const NOVO_ADMIN_INICIAL: NewAdminForm = {
@@ -66,6 +75,8 @@ export function AdminManagementModal({
   const [novoCadastroAberto, setNovoCadastroAberto] = useState(false);
   const [novoAdmin, setNovoAdmin] = useState<NewAdminForm>(NOVO_ADMIN_INICIAL);
   const [senhas, setSenhas] = useState<Record<string, string>>({});
+  const [adminEmEdicao, setAdminEmEdicao] = useState<string | null>(null);
+  const [dadosEdicao, setDadosEdicao] = useState<AdminEditForm>({ full_name: '', email: '', phone: '' });
 
   const queryKey = ['master', 'organization-admins', organization?.id] as const;
   const administrators = useQuery({
@@ -86,13 +97,20 @@ export function AdminManagementModal({
         data: {
           organization_id: organization.id,
           admin_id: input.admin_id,
+          ...(input.full_name !== undefined ? { full_name: input.full_name } : {}),
+          ...(input.email !== undefined ? { email: input.email } : {}),
+          ...(input.phone !== undefined ? { phone: input.phone } : {}),
           ...(input.active !== undefined ? { active: input.active } : {}),
           ...(input.new_password !== undefined ? { new_password: input.new_password } : {}),
         },
       });
     },
     onSuccess: async (_result, input) => {
-      if (input.new_password !== undefined) {
+      if (input.full_name !== undefined || input.email !== undefined || input.phone !== undefined) {
+        toast.success('Dados do administrador atualizados com sucesso.');
+        setAdminEmEdicao(null);
+        setDadosEdicao({ full_name: '', email: '', phone: '' });
+      } else if (input.new_password !== undefined) {
         setSenhas((current) => ({ ...current, [input.admin_id]: '' }));
         toast.success('Senha do administrador redefinida.');
       } else {
@@ -132,7 +150,28 @@ export function AdminManagementModal({
       setNovoCadastroAberto(false);
       setNovoAdmin(NOVO_ADMIN_INICIAL);
       setSenhas({});
+      setAdminEmEdicao(null);
+      setDadosEdicao({ full_name: '', email: '', phone: '' });
     }
+  };
+
+  const iniciarEdicao = (admin: {
+    id: string;
+    full_name: string | null;
+    email: string;
+    phone: string | null;
+  }) => {
+    setAdminEmEdicao(admin.id);
+    setDadosEdicao({
+      full_name: admin.full_name ?? '',
+      email: admin.email,
+      phone: admin.phone ?? '',
+    });
+  };
+
+  const cancelarEdicao = () => {
+    setAdminEmEdicao(null);
+    setDadosEdicao({ full_name: '', email: '', phone: '' });
   };
 
   return (
@@ -261,30 +300,112 @@ export function AdminManagementModal({
               <article key={admin.id} className="rounded-xl border border-border p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-semibold">{admin.full_name || 'Nome não informado'}</p>
-                      <Badge className={admin.active
-                        ? 'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200'
-                        : 'bg-muted text-muted-foreground ring-border'}>
-                        {admin.active ? 'Ativo' : 'Inativo'}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 break-all text-sm text-muted-foreground">{admin.email}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {admin.phone ? `Telefone: ${admin.phone} · ` : ''}Entrada: {formatarData(admin.created_at)}
-                    </p>
+                    {adminEmEdicao === admin.id ? (
+                      <form
+                        className="grid gap-3 sm:grid-cols-2"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          updateMutation.mutate({
+                            admin_id: admin.id,
+                            full_name: dadosEdicao.full_name.trim(),
+                            email: dadosEdicao.email.trim().toLowerCase(),
+                            phone: dadosEdicao.phone.trim(),
+                          });
+                        }}
+                      >
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label htmlFor={`admin-edit-name-${admin.id}`}>Nome completo</Label>
+                          <Input
+                            id={`admin-edit-name-${admin.id}`}
+                            value={dadosEdicao.full_name}
+                            onChange={(event) => setDadosEdicao((current) => ({ ...current, full_name: event.target.value }))}
+                            required
+                            minLength={3}
+                            maxLength={160}
+                            autoComplete="name"
+                            disabled={updateMutation.isPending}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor={`admin-edit-email-${admin.id}`}>E-mail</Label>
+                          <Input
+                            id={`admin-edit-email-${admin.id}`}
+                            type="email"
+                            value={dadosEdicao.email}
+                            onChange={(event) => setDadosEdicao((current) => ({ ...current, email: event.target.value }))}
+                            required
+                            autoComplete="email"
+                            disabled={updateMutation.isPending}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor={`admin-edit-phone-${admin.id}`}>Telefone</Label>
+                          <Input
+                            id={`admin-edit-phone-${admin.id}`}
+                            value={dadosEdicao.phone}
+                            onChange={(event) => setDadosEdicao((current) => ({ ...current, phone: event.target.value }))}
+                            maxLength={30}
+                            autoComplete="tel"
+                            disabled={updateMutation.isPending}
+                          />
+                        </div>
+                        <div className="flex justify-end gap-2 sm:col-span-2">
+                          <Button type="button" size="sm" variant="outline" onClick={cancelarEdicao} disabled={updateMutation.isPending}>
+                            Cancelar
+                          </Button>
+                          <Button
+                            type="submit"
+                            size="sm"
+                            disabled={
+                              updateMutation.isPending
+                              || dadosEdicao.full_name.trim().length < 3
+                              || !dadosEdicao.email.trim().includes('@')
+                            }
+                          >
+                            {updateMutation.isPending ? 'Salvando…' : 'Salvar alterações'}
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold">{admin.full_name || 'Nome não informado'}</p>
+                          <Badge className={admin.active
+                            ? 'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200'
+                            : 'bg-muted text-muted-foreground ring-border'}>
+                            {admin.active ? 'Ativo' : 'Inativo'}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 break-all text-sm text-muted-foreground">{admin.email}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {admin.phone ? `Telefone: ${admin.phone} · ` : ''}Entrada: {formatarData(admin.created_at)}
+                        </p>
+                      </>
+                    )}
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={updateMutation.isPending}
-                    onClick={() => updateMutation.mutate({ admin_id: admin.id, active: !admin.active })}
-                  >
-                    {admin.active
-                      ? <><UserRoundX className="mr-1 h-4 w-4" /> Desativar</>
-                      : <><UserRoundCheck className="mr-1 h-4 w-4" /> Reativar</>}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={updateMutation.isPending}
+                      onClick={() => updateMutation.mutate({ admin_id: admin.id, active: !admin.active })}
+                    >
+                      {admin.active
+                        ? <><UserRoundX className="mr-1 h-4 w-4" /> Desativar</>
+                        : <><UserRoundCheck className="mr-1 h-4 w-4" /> Reativar</>}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={updateMutation.isPending || adminEmEdicao === admin.id}
+                      onClick={() => iniciarEdicao(admin)}
+                    >
+                      <Pencil className="mr-1 h-3.5 w-3.5" />
+                      Editar dados
+                    </Button>
+                  </div>
                 </div>
 
                 <details className="mt-3 border-t border-border pt-3">

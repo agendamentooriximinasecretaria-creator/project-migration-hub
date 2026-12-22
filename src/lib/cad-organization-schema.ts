@@ -79,14 +79,25 @@ export type CadOrganizationAdminsListInput = z.infer<typeof cadOrganizationAdmin
 export const cadOrganizationAdminUpdateSchema = z.object({
   organization_id: z.uuid(),
   admin_id: z.uuid(),
+  full_name: z.string().trim().min(3, 'O nome deve ter no mínimo 3 caracteres').max(160).optional(),
+  email: z.string().trim().email('E-mail inválido').toLowerCase().optional(),
+  phone: z.string().trim().max(30).nullable().optional(),
   active: z.boolean().optional(),
   new_password: z.string().trim()
     .min(12, 'A nova senha deve ter no mínimo 12 caracteres')
     .max(128, 'A nova senha deve ter no máximo 128 caracteres')
     .optional(),
-}).refine((value) => value.active !== undefined || value.new_password !== undefined, {
-  message: 'Informe uma alteração de status ou uma nova senha.',
-});
+}).refine(
+  (value) =>
+    value.active !== undefined ||
+    value.new_password !== undefined ||
+    value.full_name !== undefined ||
+    value.email !== undefined ||
+    value.phone !== undefined,
+  {
+    message: 'Informe ao menos um campo para atualização (nome, e-mail, telefone, status ou nova senha).',
+  },
+);
 export type CadOrganizationAdminUpdateInput = z.infer<typeof cadOrganizationAdminUpdateSchema>;
 
 

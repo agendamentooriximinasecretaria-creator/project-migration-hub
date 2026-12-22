@@ -183,7 +183,9 @@ describe('gestão de administradores municipais pelo Master', () => {
       updateAuthorizedCadOrganizationAdmin({
         organization_id: ORGANIZATION_ID,
         admin_id: ADMIN_ID,
-        active: false,
+        full_name: 'Nome de administrador alterado',
+        email: 'novo@municipio.test',
+        phone: '(93) 98888-0000',
       }, caller as never),
     ).rejects.toThrow('somente o Super Administrador');
 
@@ -239,6 +241,60 @@ describe('gestão de administradores municipais pelo Master', () => {
     ).rejects.toThrow('não possui o papel de administrador municipal');
 
     expect(state.updates).toHaveLength(0);
+  });
+
+  it('atualiza nome completo e telefone somente no perfil do administrador da prefeitura', async () => {
+    const caller = makeCaller(true);
+
+    const result = await updateAuthorizedCadOrganizationAdmin({
+      organization_id: ORGANIZATION_ID,
+      admin_id: ADMIN_ID,
+      full_name: '  Nova Administradora Municipal  ',
+      phone: '  (93) 98888-1234  ',
+    }, caller as never);
+
+    expect(result).toEqual({ success: true, id: ADMIN_ID });
+    expect(state.profiles.find((profile) => profile.id === ADMIN_ID)).toMatchObject({
+      full_name: 'Nova Administradora Municipal',
+      phone: '(93) 98888-1234',
+    });
+    expect(state.profiles.find((profile) => profile.id === OTHER_ADMIN_ID)?.full_name)
+      .toBe('Administrador de Outro Município');
+    expect(state.updates).toEqual([{
+      id: ADMIN_ID,
+      values: { full_name: 'Nova Administradora Municipal', phone: '(93) 98888-1234' },
+    }]);
+    expect(serviceAdmin.auth.admin.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it('atualiza o e-mail no perfil e sincroniza o Supabase Auth com e-mail confirmado', async () => {
+    const caller = makeCaller(true);
+
+    const result = await updateAuthorizedCadOrganizationAdmin({
+      organization_id: ORGANIZATION_ID,
+      admin_id: ADMIN_ID,
+      email: ' NOVO.ADMIN@MUNICIPIO.TEST ',
+    }, caller as never);
+
+    expect(result).toEqual({ success: true, id: ADMIN_ID });
+    expect(state.profiles.find((profile) => profile.id === ADMIN_ID)?.email).toBe('novo.admin@municipio.test');
+    expect(state.updates).toEqual([{
+      id: ADMIN_ID,
+      values: { email: 'novo.admin@municipio.test' },
+    }]);
+    expect(serviceAdmin.auth.admin.updateUserById).toHaveBeenCalledWith(ADMIN_ID, {
+      email: 'novo.admin@municipio.test',
+      email_confirm: true,
+    });
+  });
+
+  it('rejeita nome curto e e-mail inválido no schema de atualização cadastral', () => {
+    const base = { organization_id: ORGANIZATION_ID, admin_id: ADMIN_ID };
+
+    expect(cadOrganizationAdminUpdateSchema.safeParse({ ...base, full_name: 'AB' }).success).toBe(false);
+    expect(cadOrganizationAdminUpdateSchema.safeParse({ ...base, email: 'email-invalido' }).success).toBe(false);
+    expect(cadOrganizationAdminUpdateSchema.safeParse({ ...base, full_name: 'Nome Válido', email: 'valido@municipio.test' }).success).toBe(true);
+    expect(cadOrganizationAdminUpdateSchema.safeParse(base).success).toBe(false);
   });
 
   it('valida senha temporária com pelo menos 12 caracteres e redefine via Auth Admin', async () => {

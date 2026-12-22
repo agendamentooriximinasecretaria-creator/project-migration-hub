@@ -433,17 +433,62 @@ export async function updateAuthorizedCadOrganizationAdmin(
     throw new Error('O usuário informado não possui o papel de administrador municipal.');
   }
 
-  if (typeof input.active === 'boolean') {
-    const { data: updatedProfile, error: updateError } = await cadAdmin
+  const profileUpdates: { full_name?: string; email?: string; phone?: string | null } = {};
+  if (input.full_name !== undefined) profileUpdates.full_name = input.full_name.trim();
+  if (input.phone !== undefined) profileUpdates.phone = input.phone?.trim() || null;
+  if (
+    input.email !== undefined
+    && input.email.trim().toLowerCase() !== profile.email.toLowerCase()
+  ) {
+    profileUpdates.email = input.email.trim().toLowerCase();
+  }
+
+  const emailToUpdate = profileUpdates.email;
+  const emailChanged = emailToUpdate !== undefined;
+  const updates = {
+    ...profileUpdates,
+    ...(input.active !== undefined ? { active: input.active } : {}),
+  };
+
+  if (Object.keys(updates).length > 0) {
+    if (emailToUpdate !== undefined) {
+      const { error: authEmailError } = await supabaseAdmin.auth.admin.updateUserById(input.admin_id, {
+        email: emailToUpdate,
+        email_confirm: true,
+      });
+      if (authEmailError) {
+        throw new Error(`Não foi possível atualizar o e-mail de acesso do administrador: ${authEmailError.message}`);
+      }
+    }
+
+    const { data: updatedProfile, error: profileUpdateError } = await cadAdmin
       .from('profiles')
-      .update({ active: input.active })
+      .update(updates)
       .eq('id', input.admin_id)
       .eq('organization_id', input.organization_id)
       .select('id')
       .maybeSingle();
 
-    if (updateError || !updatedProfile) {
-      throw new Error('Não foi possível alterar o status do administrador.');
+    if (profileUpdateError || !updatedProfile) {
+      if (emailChanged) {
+        const { error: rollbackError } = await supabaseAdmin.auth.admin.updateUserById(input.admin_id, {
+          email: profile.email,
+          email_confirm: true,
+        });
+        if (rollbackError) {
+          throw new Error(
+            'Não foi possível atualizar o perfil do administrador e a restauração do e-mail de acesso também falhou. '
+            + 'Verifique o cadastro no Supabase antes de tentar novamente.',
+          );
+        }
+      }
+
+      const detail = profileUpdateError?.message;
+      throw new Error(
+        detail
+          ? `Não foi possível atualizar o perfil do administrador: ${detail}`
+          : 'Não foi possível atualizar o perfil do administrador.',
+      );
     }
   }
 
@@ -460,7 +505,6 @@ export async function updateAuthorizedCadOrganizationAdmin(
 
   return { success: true, id: input.admin_id };
 }
-
 export async function updateAuthorizedCadOrganizationStatus(
   id: string,
   status: 'active' | 'suspended',
