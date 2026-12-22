@@ -546,8 +546,9 @@ async function executarOperacao(op: Operacao): Promise<void> {
       break;
     }
     case 'registerVisitResult': {
-      const p = op.payload as { visitId: string; result: string; notes: string | null; capture?: Parameters<typeof api.registerVisitResult>[3] };
-      await api.registerVisitResult(p.visitId, p.result, p.notes, p.capture);
+      const p = op.payload as { visitId: string; result: string; notes: string | null; capture?: Parameters<typeof api.registerVisitResult>[3]; requestId?: string };
+      const requestId = p.requestId ?? idempotencyKeyFromOperationId(op.id);
+      await api.registerVisitResult(p.visitId, p.result, p.notes, p.capture, requestId);
       break;
     }
     case 'completeVisitWithResult': {
@@ -557,8 +558,10 @@ async function executarOperacao(op: Operacao): Promise<void> {
         result: string;
         notes: string | null;
         capture?: Parameters<typeof api.completeVisitWithResult>[4];
+        requestId?: string;
       };
-      await api.completeVisitWithResult(p.visitId, p.status, p.result, p.notes, p.capture);
+      const requestId = p.requestId ?? idempotencyKeyFromOperationId(op.id);
+      await api.completeVisitWithResult(p.visitId, p.status, p.result, p.notes, p.capture, requestId);
       break;
     }
     case 'assignCase': {
