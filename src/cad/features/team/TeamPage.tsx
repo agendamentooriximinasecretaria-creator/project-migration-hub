@@ -151,10 +151,11 @@ export function TeamPage() {
             {pendentes.length === 0 ? (
               <EmptyState titulo="Nenhuma visita pendente para distribuir" />
             ) : (
-              <div className="mb-2 text-xs text-muted-foreground">
-                {pendentes.length} visita(s) pendente(s) encontradas · exibindo {Math.min(limiteDistribuicao, pendentes.length)}
-              </div>
-              <div className="scroll-thin max-h-[620px] overflow-y-auto">
+              <>
+                <div className="mb-2 text-xs text-muted-foreground">
+                  {pendentes.length} visita(s) pendente(s) encontradas · exibindo {Math.min(limiteDistribuicao, pendentes.length)}
+                </div>
+                <div className="scroll-thin max-h-[620px] overflow-y-auto">
                 <table className="w-full min-w-[680px]">
                   <thead className="border-b border-border bg-muted/50">
                     <tr>
@@ -194,13 +195,14 @@ export function TeamPage() {
                   </tbody>
                 </table>
               </div>
-              {pendentes.length > limiteDistribuicao ? (
-                <div className="mt-3 flex justify-center">
-                  <Button variant="outline" onClick={() => setLimiteDistribuicao((atual) => Math.min(atual + 100, pendentes.length))}>
-                    Mostrar mais {Math.min(100, pendentes.length - limiteDistribuicao)} ({Math.min(limiteDistribuicao, pendentes.length)} de {pendentes.length})
-                  </Button>
-                </div>
-              ) : null}
+                {pendentes.length > limiteDistribuicao ? (
+                  <div className="mt-3 flex justify-center">
+                    <Button variant="outline" onClick={() => setLimiteDistribuicao((atual) => Math.min(atual + 100, pendentes.length))}>
+                      Mostrar mais {Math.min(100, pendentes.length - limiteDistribuicao)} ({Math.min(limiteDistribuicao, pendentes.length)} de {pendentes.length})
+                    </Button>
+                  </div>
+                ) : null}
+              </>
             )}
           </CardContent>
         </Card>
