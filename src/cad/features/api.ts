@@ -39,6 +39,8 @@ import { uppercaseCitizenText } from '@/cad/lib/citizen-text';
 import { addCadUnicoMonths } from '@/cad/lib/cadunico-validity';
 import { distributeCadUnicoValidity, type CadUnicoStatusFilter } from '@/cad/features/goals/goals-utils';
 import { isSafeOrganizationLogoUrl } from '@/cad/lib/organization-logo';
+import { extrairPessoasEquipeLegada, normalizarChaveEquipeLegada, tituloCargoEquipeLegada, type PapelEquipeLegada } from '@/cad/features/import/equipeLegada';
+import { cpfValido } from '@/cad/features/import/validacaoImportacao';
 
 const JOIN_CASE =
   '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, cadunico_last_updated_at, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
@@ -2067,6 +2069,303 @@ export async function listImportBatches(): Promise<ImportBatch[]> {
   return (data ?? []) as ImportBatch[];
 }
 
+async function uuidDeterministicoImportacao(chave: string): Promise<string> {
+  const cryptoSeguro = globalThis.crypto?.subtle;
+  if (!cryptoSeguro) throw new Error('Este navegador não oferece criptografia segura para uma importação idempotente.');
+  const digest = await cryptoSeguro.digest('SHA-256', new TextEncoder().encode(chave));
+  const bytes = Array.from(new Uint8Array(digest).slice(0, 16));
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+interface CandidatoEquipeLegada {
+  nome: string;
+  papeis: Set<PapelEquipeLegada>;
+  qualificacoes: Set<string>;
+}
+
+async function garantirEquipeLegada(
+  sb: ReturnType<typeof exigirSupabase>,
+  org: string,
+  linhas: ImportPreviewRow[],
+): Promise<{ porChave: Map<string, TeamMember>; criados: number }> {
+  const candidatos = new Map<string, CandidatoEquipeLegada>();
+  const adicionar = (valor: string, papel: PapelEquipeLegada) => {
+    for (const pessoa of extrairPessoasEquipeLegada(valor, papel)) {
+      const atual = candidatos.get(pessoa.chave) ?? {
+        nome: pessoa.nome,
+        papeis: new Set<PapelEquipeLegada>(),
+        qualificacoes: new Set<string>(),
+      };
+      atual.papeis.add(papel);
+      if (pessoa.qualificacao) atual.qualificacoes.add(pessoa.qualificacao);
+      candidatos.set(pessoa.chave, atual);
+    }
+  };
+  for (const linha of linhas) {
+    adicionar(linha.interviewer_name, 'entrevistador');
+    adicionar(linha.reception_name, 'recepcao');
+  }
+
+  const { data: membrosAtuais, error: erroEquipe } = await sb
+    .from('team_members')
+    .select('*')
+    .eq('organization_id', org)
+    .order('full_name');
+  if (erroEquipe) throw new Error(`Não foi possível conferir a equipe atual de Oriximiná: ${erroEquipe.message}`);
+
+  const porChave = new Map<string, TeamMember>();
+  for (const membro of (membrosAtuais ?? []) as TeamMember[]) {
+    const chave = normalizarChaveEquipeLegada(membro.full_name);
+    if (chave && !porChave.has(chave)) porChave.set(chave, membro);
+  }
+
+  let criados = 0;
+  for (const [chave, candidato] of candidatos) {
+    if (porChave.has(chave)) continue;
+    const id = await uuidDeterministicoImportacao(`cadvisita: equipe legada:${org}:${chave}`);
+    const payload = {
+      id,
+      organization_id: org,
+      full_name: candidato.nome,
+      role_title: tituloCargoEquipeLegada(candidato.papeis, candidato.qualificacoes),
+      active: true,
+    };
+    const { data: criado, error: erroCriacao } = await sb
+      .from('team_members')
+      .insert(payload)
+      .select('*')
+      .single();
+
+    if (erroCriacao || !criado) {
+      // Uma segunda tentativa deve reutilizar o membro criado antes da interrupção.
+      const { data: recuperado, error: erroRecuperacao } = await sb
+        .from('team_members')
+        .select('*')
+        .eq('organization_id', org)
+        .eq('id', id)
+        .maybeSingle();
+      if (erroRecuperacao || !recuperado) {
+        const { data: porNome, error: erroPorNome } = await sb
+          .from('team_members')
+          .select('*')
+          .eq('organization_id', org)
+          .eq('full_name', candidato.nome)
+          .maybeSingle();
+        if (erroPorNome || !porNome) {
+          throw new Error(`Não foi possível criar o membro da equipe ${candidato.nome}; confira a permissão de gestão da equipe.`);
+        }
+        porChave.set(chave, porNome as TeamMember);
+      } else {
+        porChave.set(chave, recuperado as TeamMember);
+      }
+      continue;
+    }
+    porChave.set(chave, criado as TeamMember);
+    criados += 1;
+  }
+
+  return { porChave, criados };
+}
+
+function pessoasDaLinha(linha: ImportPreviewRow, papel: PapelEquipeLegada): string[] {
+  const valor = papel === 'entrevistador' ? linha.interviewer_name : linha.reception_name;
+  return extrairPessoasEquipeLegada(valor, papel).map((pessoa) => pessoa.chave);
+}
+
+function observacaoComEquipeLegada(linha: ImportPreviewRow): string {
+  const partes = [linha.observation?.trim() ?? ''];
+  const entrevistadores = extrairPessoasEquipeLegada(linha.interviewer_name, 'entrevistador');
+  const recepcionistas = extrairPessoasEquipeLegada(linha.reception_name, 'recepcao');
+
+  if (entrevistadores.length > 1) {
+    partes.push(`Equipe de entrevistadores registrada na planilha: ${linha.interviewer_name}`);
+  }
+  if (linha.interviewer_name.trim() && entrevistadores.length === 0) {
+    partes.push(`Nome de entrevistador não identificado automaticamente; conferir: ${linha.interviewer_name.slice(0, 300)}`);
+  }
+  if (recepcionistas.length > 1) {
+    partes.push(`Equipe de recepção registrada na planilha: ${linha.reception_name}`);
+  }
+  if (linha.reception_name.trim() && recepcionistas.length === 0) {
+    partes.push(`Campo de recepção não reconhecido como nome de pessoa; conferir: ${linha.reception_name.slice(0, 300)}`);
+  }
+
+  return partes.filter(Boolean).join('\\n');
+}
+
+async function salvarCidadaoDaImportacao(
+  sb: ReturnType<typeof exigirSupabase>,
+  org: string,
+  linha: ImportPreviewRow,
+  municipio: { city: string | null; state: string | null },
+): Promise<{ id: string; nomeAtual: string; enderecoDivergente: string }> {
+  const cpf = linha.cpf && cpfValido(linha.cpf) ? somenteDigitos(linha.cpf) : '';
+  const nomeOrigem = linha.full_name.trim().toLocaleUpperCase('pt-BR');
+  const chaveCidadao = cpf
+    ? 'cpf:' + cpf
+    : 'operacao:' + linha.case_type + ':' + linha.legacy_id;
+  const citizenId = await uuidDeterministicoImportacao('cadvisita: cidadao:' + org + ':' + chaveCidadao);
+
+  type CidadaoImportado = {
+    id: string;
+    full_name: string;
+    cpf: string | null;
+    nis: string | null;
+    birth_date: string | null;
+    phone: string | null;
+    mobile: string | null;
+    deleted_at: string | null;
+  };
+  let cidad: CidadaoImportado | null = null;
+
+  if (cpf) {
+    const { data, error } = await sb.from('citizens')
+      .select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at')
+      .eq('organization_id', org)
+      .eq('cpf', cpf)
+      .maybeSingle();
+    if (error) throw new Error('Não foi possível localizar o cidadão pelo CPF: ' + error.message);
+    cidad = data as CidadaoImportado | null;
+  }
+
+  // Sem CPF, só reutiliza um cadastro quando nome e nascimento identificam um único cidadão.
+  // Se houver ambiguidade (ou faltar nascimento), cria um registro próprio para a operação.
+  if (!cidad && !cpf && linha.birth_date) {
+    const { data: candidatos, error } = await sb.from('citizens')
+      .select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at')
+      .eq('organization_id', org)
+      .eq('full_name', nomeOrigem)
+      .eq('birth_date', linha.birth_date)
+      .is('deleted_at', null)
+      .limit(2);
+    if (error) throw new Error('Não foi possível comparar cidadão sem CPF: ' + error.message);
+    if ((candidatos ?? []).length === 1) cidad = candidatos?.[0] as CidadaoImportado;
+  }
+
+  if (!cidad) {
+    const { data, error } = await sb.from('citizens')
+      .select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at')
+      .eq('organization_id', org)
+      .eq('id', citizenId)
+      .maybeSingle();
+    if (error) throw new Error('Não foi possível conferir o cidadão da importação: ' + error.message);
+    cidad = data as CidadaoImportado | null;
+  }
+
+  if (cidad?.deleted_at) {
+    throw new Error('O CPF ou identificador corresponde a um cidadão excluído; revisão administrativa necessária.');
+  }
+
+  if (!cidad) {
+    const payload = {
+      id: citizenId,
+      organization_id: org,
+      full_name: nomeOrigem,
+      cpf: cpf || null,
+      nis: linha.nis || null,
+      birth_date: linha.birth_date || null,
+      mobile: linha.mobile || null,
+    };
+    const { data, error } = await sb.from('citizens')
+      .insert(payload)
+      .select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at')
+      .single();
+    if (error || !data) {
+      // Recupera uma criação confirmada mesmo se a resposta da rede foi interrompida.
+      const consultaRecuperacao = cpf
+        ? sb.from('citizens').select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at').eq('organization_id', org).eq('cpf', cpf).maybeSingle()
+        : sb.from('citizens').select('id, full_name, cpf, nis, birth_date, phone, mobile, deleted_at').eq('organization_id', org).eq('id', citizenId).maybeSingle();
+      const { data: recuperado, error: erroRecuperacao } = await consultaRecuperacao;
+      if (erroRecuperacao || !recuperado) {
+        throw new Error('Não foi possível cadastrar o cidadão disponível na linha importada.');
+      }
+      cidad = recuperado as CidadaoImportado;
+    } else {
+      cidad = data as CidadaoImportado;
+    }
+  }
+
+  if (!cidad) throw new Error('O cidadão não retornou identificador após a gravação.');
+
+  const atualizacaoCidadao: Record<string, string> = {};
+  if (!cidad.nis && linha.nis) atualizacaoCidadao['nis'] = linha.nis;
+  if (!cidad.birth_date && linha.birth_date) atualizacaoCidadao['birth_date'] = linha.birth_date;
+  if (!cidad.mobile && linha.mobile) atualizacaoCidadao['mobile'] = linha.mobile;
+  // Telefone fixo e campos ausentes da origem nunca são apagados.
+  if (Object.keys(atualizacaoCidadao).length > 0) {
+    const { error } = await sb.from('citizens')
+      .update(atualizacaoCidadao)
+      .eq('id', cidad.id)
+      .eq('organization_id', org);
+    if (error) throw new Error('Não foi possível complementar os dados vazios do cidadão: ' + error.message);
+  }
+
+  let enderecoDivergente = '';
+  const temEndereco = Boolean(linha.neighborhood || linha.street_type || linha.street || linha.number);
+  if (temEndereco) {
+    const { data: enderecoAtual, error: erroEndereco } = await sb.from('citizen_addresses')
+      .select('id, neighborhood, street_type, street, number')
+      .eq('citizen_id', cidad.id)
+      .eq('is_current', true)
+      .limit(1)
+      .maybeSingle();
+    if (erroEndereco) throw new Error('Não foi possível conferir o endereço atual do cidadão: ' + erroEndereco.message);
+
+    if (enderecoAtual) {
+      const atualizacaoEndereco: Record<string, string> = {};
+      if (!enderecoAtual.neighborhood && linha.neighborhood) atualizacaoEndereco['neighborhood'] = linha.neighborhood;
+      if (!enderecoAtual.street_type && linha.street_type) atualizacaoEndereco['street_type'] = linha.street_type;
+      if (!enderecoAtual.street && linha.street) atualizacaoEndereco['street'] = linha.street;
+      if (!enderecoAtual.number && linha.number) atualizacaoEndereco['number'] = linha.number;
+
+      const camposDivergentes = [
+        ['bairro', enderecoAtual.neighborhood, linha.neighborhood],
+        ['tipo de logradouro', enderecoAtual.street_type, linha.street_type],
+        ['logradouro', enderecoAtual.street, linha.street],
+        ['número', enderecoAtual.number, linha.number],
+      ].filter((item) => Boolean(item[1]) && Boolean(item[2]) && String(item[1]).trim().toLocaleUpperCase('pt-BR') !== String(item[2]).trim().toLocaleUpperCase('pt-BR'));
+      if (camposDivergentes.length > 0) {
+        enderecoDivergente = 'Endereço informado na planilha antiga: ' +
+          [linha.street_type, linha.street, linha.number, linha.neighborhood].filter(Boolean).join(' ') +
+          '. O endereço atual do cadastro foi preservado.';
+      }
+
+      if (Object.keys(atualizacaoEndereco).length > 0) {
+        const { error } = await sb.from('citizen_addresses').update(atualizacaoEndereco)
+          .eq('id', enderecoAtual.id)
+          .eq('citizen_id', cidad.id);
+        if (error) throw new Error('Não foi possível complementar o endereço vazio do cidadão: ' + error.message);
+      }
+    } else {
+      const addressId = await uuidDeterministicoImportacao('cadvisita: endereco legado:' + org + ':' + cidad.id);
+      const { data: enderecoExistente, error: erroExistente } = await sb.from('citizen_addresses')
+        .select('id')
+        .eq('id', addressId)
+        .eq('citizen_id', cidad.id)
+        .maybeSingle();
+      if (erroExistente) throw new Error('Não foi possível conferir o endereço anterior do cidadão: ' + erroExistente.message);
+      if (!enderecoExistente) {
+        const { error } = await sb.from('citizen_addresses').insert({
+          id: addressId,
+          citizen_id: cidad.id,
+          neighborhood: linha.neighborhood || null,
+          street_type: linha.street_type || null,
+          street: linha.street || null,
+          number: linha.number || null,
+          city: municipio.city,
+          state: municipio.state,
+          is_current: true,
+        });
+        if (error) throw new Error('Não foi possível gravar o endereço disponível do cidadão: ' + error.message);
+      }
+    }
+  }
+
+  return { id: cidad.id, nomeAtual: cidad.full_name, enderecoDivergente };
+}
 export async function importRows(linhas: ImportPreviewRow[], filename: string, importedBy: string): Promise<ImportBatch> {
   if (modoDemo) return demo.demoImportRows(linhas, filename, importedBy);
   const sb = exigirSupabase();
@@ -2075,143 +2374,209 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
   let duplicates = 0;
   let errors = 0;
   const falhas: { linha: number; etapa: string }[] = [];
-  const team = await listTeam();
+
+  // Os membros antigos entram como equipe operacional, sem criar perfis, senhas ou contas de acesso.
+  const equipe = await garantirEquipeLegada(sb, org, linhas.filter((linha) => linha.valid));
+  const { data: anos, error: erroAnos } = await sb.from('reference_years')
+    .select('id, year')
+    .eq('organization_id', org);
+  if (erroAnos) throw new Error(`Não foi possível conferir os exercícios de referência do município: ${erroAnos.message}`);
+  const referenciaPorAno = new Map<number, string>();
+  for (const ano of (anos ?? []) as { id: string; year: number }[]) referenciaPorAno.set(Number(ano.year), ano.id);
+  const { data: dadosMunicipio, error: erroMunicipio } = await sb.from('organizations').select('city, state').eq('id', org).maybeSingle();
+  if (erroMunicipio || !dadosMunicipio) throw new Error('Não foi possível identificar o município da importação.');
+  const municipio = {
+    city: (dadosMunicipio?.city as string | null | undefined) ?? null,
+    state: (dadosMunicipio?.state as string | null | undefined) ?? null,
+  };
+
   const { data: batch, error: erroBatch } = await sb
     .from('import_batches')
     .insert({ organization_id: org, filename, status: 'processando', total_rows: linhas.length })
     .select('*')
     .single();
-  if (erroBatch) throw new Error(erroBatch.message);
+  if (erroBatch || !batch) throw new Error(erroBatch?.message ?? 'Não foi possível iniciar o lote de importação.');
 
   for (const linha of linhas) {
     if (!linha.valid) {
       errors += 1;
-      falhas.push({ linha: linha.row, etapa: 'validacao' });
+      falhas.push({ linha: linha.row, etapa: 'validacao_nome_ou_identificador_legado' });
       continue;
     }
 
-    let etapa = 'verificacao_duplicidade';
+    let etapa = 'identificador_estavel';
     try {
-      if (linha.legacy_id) {
-        const { data: existe, error: erroConsulta } = await sb
-          .from('service_cases')
-          .select('id')
+      const caseId = await uuidDeterministicoImportacao(
+        `cadvisita: atendimento legado:${org}:${linha.case_type}:${linha.legacy_id}`,
+      );
+      const { data: casoPorId, error: erroCasoPorId } = await sb.from('service_cases')
+        .select('id, citizen_id, legacy_id, origin, deleted_at')
+        .eq('organization_id', org)
+        .eq('id', caseId)
+        .maybeSingle();
+      if (erroCasoPorId) throw erroCasoPorId;
+
+      if (!casoPorId) {
+        etapa = 'verificacao_duplicidade';
+        const { data: casoPorLegado, error: erroCasoPorLegado } = await sb.from('service_cases')
+          .select('id, deleted_at')
           .eq('organization_id', org)
           .eq('legacy_id', linha.legacy_id)
           .eq('case_type', linha.case_type)
           .limit(1)
           .maybeSingle();
-        if (erroConsulta) throw erroConsulta;
-        if (existe) {
-          duplicates += 1;
+        if (erroCasoPorLegado) throw erroCasoPorLegado;
+        if (casoPorLegado) {
+          if (casoPorLegado.deleted_at) {
+            errors += 1;
+            falhas.push({ linha: linha.row, etapa: 'registro_legado_excluido_revisao' });
+          } else {
+            duplicates += 1;
+          }
           continue;
+        }
+      } else {
+        if (casoPorId.deleted_at) throw new Error('O atendimento criado por esta chave foi excluído; revisão administrativa necessária.');
+        if (casoPorId.legacy_id && casoPorId.legacy_id !== linha.legacy_id) {
+          throw new Error('A chave estável já pertence a outra operação legada.');
         }
       }
 
       etapa = 'cidadao_endereco';
-      const citizenId = await salvarCidadaoEpidEndereco(sb, org, {
-        case_type: linha.case_type,
-        full_name: linha.full_name,
-        cpf: linha.cpf,
-        nis: linha.nis || '',
-        birth_date: linha.birth_date,
-        mobile: linha.mobile,
-        phone: '',
-        street_type: linha.street_type,
-        street: linha.street,
-        number: linha.number,
-        complement: '',
-        neighborhood: linha.neighborhood,
-        appointment_date: linha.appointment_date,
-        appointment_time: linha.appointment_time,
-        situation: (linha.situation || '') as CaseFormValues['situation'],
-        visit_status: linha.visit_status,
-        observation: linha.observation,
-        result: linha.result,
-        result_detail: linha.result_detail,
-        assigned_to: '',
-        reception_id: '',
-      });
+      const cidadao = casoPorId?.citizen_id
+        ? null
+        : await salvarCidadaoDaImportacao(sb, org, linha, municipio);
+      const citizenId = casoPorId?.citizen_id ?? cidadao?.id;
       if (!citizenId) throw new Error('Não foi possível identificar o cidadão da linha importada.');
 
-      const entrevistador = team.find((m) => m.full_name.toUpperCase() === linha.interviewer_name.toUpperCase());
-      const recepcao = team.find((m) => m.full_name.toUpperCase() === linha.reception_name.toUpperCase());
+      const nomeEntrevistador = pessoasDaLinha(linha, 'entrevistador')[0];
+      const nomeRecepcao = pessoasDaLinha(linha, 'recepcao')[0];
+      const entrevistador = nomeEntrevistador ? equipe.porChave.get(nomeEntrevistador) : undefined;
+      const recepcao = nomeRecepcao ? equipe.porChave.get(nomeRecepcao) : undefined;
+      const observacao = [
+        observacaoComEquipeLegada(linha),
+        cidadao && normalizarChaveEquipeLegada(cidadao.nomeAtual) !== normalizarChaveEquipeLegada(linha.full_name)
+          ? 'Nome registrado na planilha antiga: ' + linha.full_name + '. O nome atual do cidadão foi preservado.'
+          : '',
+        cidadao?.enderecoDivergente ?? '',
+      ].filter(Boolean).join('\n');
+      const dataReferencia = linha.appointment_date || linha.visit_date?.slice(0, 10) || '';
+      const anoReferencia = dataReferencia ? Number(dataReferencia.slice(0, 4)) : null;
+      const referenceYearId = anoReferencia ? referenciaPorAno.get(anoReferencia) ?? null : null;
 
-      etapa = 'caso';
-      const { data: caso, error: erroCaso } = await sb
-        .from('service_cases')
-        .insert({
-          organization_id: org,
-          protocol: '',
-          case_type: linha.case_type,
-          citizen_id: citizenId,
-          reference_year_id: null,
-          appointment_date: linha.appointment_date || null,
-          appointment_time: linha.appointment_time || null,
-          situation: (linha.situation || null) as string | null,
-          visit_status: linha.visit_status,
-          observation: linha.observation || null,
-          result: linha.result || null,
-          result_detail: linha.result_detail || null,
-          assigned_to: entrevistador?.id ?? null,
-          reception_id: recepcao?.id ?? null,
-          legacy_id: linha.legacy_id || null,
-          origin: 'importacao',
-        })
-        .select('id')
-        .single();
-      if (erroCaso) throw erroCaso;
-      if (!caso?.id) throw new Error('O atendimento não retornou identificador após a gravação.');
-
-      etapa = 'agendamento';
-      const { data: appt, error: erroAgendamento } = await sb
-        .from('appointments')
-        .insert({
-          organization_id: org,
-          case_id: caso.id,
-          scheduled_date: linha.appointment_date || null,
-          scheduled_time: linha.appointment_time || null,
-          assigned_to: entrevistador?.id ?? null,
-          status: linha.visit_status === 'realizado' ? 'realizado' : 'agendado',
-        })
-        .select('id')
-        .single();
-      if (erroAgendamento) throw erroAgendamento;
-      if (!appt?.id) throw new Error('O agendamento não retornou identificador após a gravação.');
-
-      etapa = 'visita';
-      const { data: visit, error: erroVisita } = await sb
-        .from('visits')
-        .insert({
-          organization_id: org,
-          case_id: caso.id,
-          appointment_id: appt.id,
-          interviewer_id: entrevistador?.id ?? null,
-          scheduled_date: linha.appointment_date || null,
-          scheduled_time: linha.appointment_time || null,
-          actual_date: linha.visit_date || null,
-          status: linha.visit_status,
-        })
-        .select('id')
-        .single();
-      if (erroVisita) throw erroVisita;
-      if (!visit?.id) throw new Error('A visita não retornou identificador após a gravação.');
-
-      if (linha.result) {
-        etapa = 'resultado';
-        const { error: erroResultado } = await sb.from('visit_results').insert({
-          visit_id: visit.id,
-          result: linha.result,
-          notes: linha.result_detail || null,
+      if (!casoPorId) {
+        etapa = 'atendimento_agendamento_visita_atomicos';
+        const { data: idCriado, error: erroCriacaoAtomica } = await sb.rpc('fn_create_service_case_bundle', {
+          p_request_id: caseId,
+          p_case_type: linha.case_type,
+          p_citizen_id: citizenId,
+          p_reference_year_id: referenceYearId,
+          p_appointment_date: linha.appointment_date || null,
+          p_appointment_time: linha.appointment_time || null,
+          p_situation: linha.situation || null,
+          p_visit_status: linha.visit_status,
+          p_observation: observacao || null,
+          // O RPC transforma qualquer resultado em "realizado". O resultado é gravado
+          // depois, para não converter pendências antigas em visitas concluídas.
+          p_result: null,
+          p_result_detail: null,
+          p_assigned_to: entrevistador?.id ?? null,
+          p_reception_id: recepcao?.id ?? null,
+          p_origin: 'importacao',
         });
-        if (erroResultado) throw erroResultado;
+        if (erroCriacaoAtomica) throw erroCriacaoAtomica;
+        if (!idCriado) throw new Error('O atendimento atômico não retornou identificador.');
       }
 
-      // Só conta a linha após todos os registros exigidos para ela terem sido gravados.
+      etapa = 'vinculos_e_status';
+      const [{ data: agendamento, error: erroAgendamento }, { data: visita, error: erroVisita }] = await Promise.all([
+        sb.from('appointments').select('id')
+          .eq('organization_id', org)
+          .eq('case_id', caseId)
+          .order('created_at', { ascending: true })
+          .limit(1)
+          .maybeSingle(),
+        sb.from('visits').select('id')
+          .eq('organization_id', org)
+          .eq('case_id', caseId)
+          .order('created_at', { ascending: true })
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      if (erroAgendamento) throw erroAgendamento;
+      if (erroVisita) throw erroVisita;
+      if (!agendamento?.id || !visita?.id) {
+        throw new Error('Atendimento legado incompleto: falta o agendamento ou a visita vinculada. Não foi criada uma segunda operação.');
+      }
+
+      etapa = 'marcacao_do_atendimento';
+      const atualizacaoCaso: Record<string, string | null> = {
+        legacy_id: linha.legacy_id,
+        origin: 'importacao',
+        visit_status: linha.visit_status,
+      };
+      if (entrevistador) atualizacaoCaso['assigned_to'] = entrevistador.id;
+      if (recepcao) atualizacaoCaso['reception_id'] = recepcao.id;
+      if (linha.visit_status === 'realizado' && linha.result) {
+        atualizacaoCaso['result'] = linha.result;
+        atualizacaoCaso['result_detail'] = linha.result_detail || null;
+      }
+      const { error: erroAtualizarCaso } = await sb.from('service_cases').update(atualizacaoCaso)
+        .eq('id', caseId)
+        .eq('organization_id', org);
+      if (erroAtualizarCaso) throw erroAtualizarCaso;
+
+      etapa = 'sincronizacao_do_agendamento';
+      const statusAgendamento = linha.visit_status === 'realizado'
+        ? 'realizado'
+        : linha.visit_status === 'reagendado'
+          ? 'reagendado'
+          : linha.visit_status === 'cancelado'
+            ? 'cancelado'
+            : 'agendado';
+      const { error: erroAtualizarAgendamento } = await sb.from('appointments')
+        .update({ status: statusAgendamento })
+        .eq('id', agendamento.id)
+        .eq('organization_id', org)
+        .eq('case_id', caseId);
+      if (erroAtualizarAgendamento) throw erroAtualizarAgendamento;
+
+      etapa = 'sincronizacao_da_visita';
+      const atualizacaoVisita: Record<string, string | null> = {
+        status: linha.visit_status,
+      };
+      if (linha.visit_date) atualizacaoVisita['actual_date'] = linha.visit_date;
+      if (entrevistador) atualizacaoVisita['interviewer_id'] = entrevistador.id;
+      const { error: erroAtualizarVisita } = await sb.from('visits')
+        .update(atualizacaoVisita)
+        .eq('id', visita.id)
+        .eq('organization_id', org)
+        .eq('case_id', caseId);
+      if (erroAtualizarVisita) throw erroAtualizarVisita;
+
+      if (linha.visit_status === 'realizado' && linha.result) {
+        etapa = 'resultado_da_visita';
+        const { data: resultadoExistente, error: erroResultadoExistente } = await sb.from('visit_results')
+          .select('id')
+          .eq('visit_id', visita.id)
+          .limit(1)
+          .maybeSingle();
+        if (erroResultadoExistente) throw erroResultadoExistente;
+        if (!resultadoExistente) {
+          const resultId = await uuidDeterministicoImportacao(`cadvisita: resultado legado:${org}:${caseId}`);
+          const { error: erroResultado } = await sb.from('visit_results').insert({
+            id: resultId,
+            visit_id: visita.id,
+            result: linha.result,
+            notes: linha.result_detail || null,
+          });
+          if (erroResultado) throw erroResultado;
+        }
+      }
+
       imported += 1;
     } catch {
       errors += 1;
-      // Não gravamos dados pessoais nem mensagens do banco no resumo do lote.
       falhas.push({ linha: linha.row, etapa });
     }
   }
@@ -2219,11 +2584,17 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
   const { data: final, error: erroFinal } = await sb
     .from('import_batches')
     .update({
-      status: errors === linhas.length && linhas.length > 0 ? 'erro' : 'concluida',
+      status: errors === linhas.length && linhas.length > 0 ? 'erro' : errors > 0 ? 'aguardando_revisao' : 'concluida',
       imported_rows: imported,
       duplicate_rows: duplicates,
       error_rows: errors,
-      summary: { importado_por: importedBy, falhas },
+      summary: {
+        importado_por: importedBy,
+        membros_equipe_criados: equipe.criados,
+        pendencias_sem_data: linhas.filter((linha) => linha.valid && linha.visit_status !== 'realizado' && !linha.appointment_date).length,
+        visitas_agendadas_ou_reagendadas_com_data: linhas.filter((linha) => linha.valid && (linha.visit_status === 'agendado' || linha.visit_status === 'reagendado') && Boolean(linha.appointment_date)).length,
+        falhas,
+      },
       finished_at: new Date().toISOString(),
     })
     .eq('id', batch.id)
@@ -2232,6 +2603,7 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
   if (erroFinal) throw new Error(erroFinal.message);
   return final as ImportBatch;
 }
+
 /* -------------------------------------------------------------- usuários --- */
 
 export async function listUsers(): Promise<UserWithRole[]> {
