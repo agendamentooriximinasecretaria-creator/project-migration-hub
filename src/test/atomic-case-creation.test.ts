@@ -72,6 +72,7 @@ beforeEach(() => {
   fromMock.mockImplementation((table: string) => queryBuilder(table));
   rpcMock.mockImplementation(async (name: string) => {
     if (name === 'fn_current_org') return { data: ORG_ID, error: null };
+    if (name === 'fn_can_manage') return { data: true, error: null };
     if (name === 'fn_create_service_case_bundle') return { data: CASE_ID, error: null };
     if (name === 'fn_create_appointment_bundle') return { data: APPOINTMENT_ID, error: null };
     return { data: null, error: { message: `RPC inesperado: ${name}` } };
