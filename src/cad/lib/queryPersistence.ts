@@ -137,13 +137,19 @@ async function obterOuCriarChaveCache(): Promise<CryptoKey | null> {
   }
 }
 
+function ehArrayBuffer(valor: unknown): valor is ArrayBuffer {
+  // ArrayBuffers podem atravessar realms (por exemplo, Web Crypto em ambientes de teste).
+  return Object.prototype.toString.call(valor) === '[object ArrayBuffer]'
+    && typeof (valor as ArrayBuffer).byteLength === 'number';
+}
+
 function ehRegistroCriptografado(valor: unknown): valor is RegistroCacheCriptografado {
   if (!valor || typeof valor !== 'object') return false;
   const registro = valor as Partial<RegistroCacheCriptografado>;
   return registro.version === 1
-    && registro.iv instanceof ArrayBuffer
+    && ehArrayBuffer(registro.iv)
     && registro.iv.byteLength === 12
-    && registro.encryptedPayload instanceof ArrayBuffer
+    && ehArrayBuffer(registro.encryptedPayload)
     && registro.encryptedPayload.byteLength >= 16;
 }
 
