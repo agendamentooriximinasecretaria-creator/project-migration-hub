@@ -1267,6 +1267,8 @@ export async function completeVisitWithResult(
 
   const sb = exigirSupabase();
   const org = await orgId();
+  const captura = capture ?? {};
+  const stableResultId = requestId || novoIdempotencyKey();
   const { data: visitaBruta, error: erroVisita } = await sb.from('visits')
     .select('id, case_id, status, actual_date, updated_at')
     .eq('id', visitId)
@@ -1296,8 +1298,6 @@ export async function completeVisitWithResult(
     .maybeSingle();
   if (erroResultado) throw erroResultado;
   const resultadoAnterior = resultadoBruto as unknown as VisitResult | null;
-  const captura = capture ?? {};
-  const stableResultId = requestId || novoIdempotencyKey();
   const atualizadoEm = new Date().toISOString();
   let resultadoSalvo: VisitResult | null = null;
   let resultadoCriadoId: string | null = null;
