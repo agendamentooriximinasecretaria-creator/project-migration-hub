@@ -1258,6 +1258,7 @@ export async function completeVisitWithResult(
   result: string,
   notes: string | null,
   capture?: Partial<Pick<VisitResult, 'latitude' | 'longitude' | 'accuracy' | 'captured_at' | 'signature_base64' | 'signed_by_name' | 'signed_by_cpf'>>,
+  requestId?: string,
 ): Promise<VisitResult> {
   if (modoDemo) return demo.demoRegisterVisitResult(visitId, result, notes);
 
@@ -1289,14 +1290,13 @@ export async function completeVisitWithResult(
   // visit_results não contém organization_id: o join exige uma visita pertencente ao tenant ativo.
   const { data: resultadoBruto, error: erroResultado } = await sb.from('visit_results')
     .select('*, tenant:visits!inner(organization_id)')
-    .eq('visit_id', visitId)
+    .eq('id', stableResultId)
     .eq('tenant.organization_id', org)
-    .order('created_at', { ascending: false })
-    .limit(1)
     .maybeSingle();
   if (erroResultado) throw erroResultado;
   const resultadoAnterior = resultadoBruto as unknown as VisitResult | null;
   const captura = capture ?? {};
+  const stableResultId = requestId || novoIdempotencyKey();
   const atualizadoEm = new Date().toISOString();
   let resultadoSalvo: VisitResult | null = null;
   let resultadoCriadoId: string | null = null;
@@ -1351,9 +1351,9 @@ export async function completeVisitWithResult(
           resultadoSalvo = data as VisitResult;
         } else {
           // A ID estável permite localizar e atualizar o resultado se a resposta da rede se perder.
-          resultadoCriadoId = novoIdempotencyKey();
+          resultadoCriadoId = stableResultId;
           const { data, error } = await sb.from('visit_results')
-            .insert({ id: resultadoCriadoId, visit_id: visitId, ...dadosResultado })
+            .insert({ id: stableResultId, visit_id: visitId, ...dadosResultado })
             .select('*')
             .single();
           if (error) throw error;
@@ -1424,8 +1424,9 @@ export async function registerVisitResult(
   result: string,
   notes: string | null,
   capture?: Partial<Pick<VisitResult, 'latitude' | 'longitude' | 'accuracy' | 'captured_at' | 'signature_base64' | 'signed_by_name' | 'signed_by_cpf'>>,
+  requestId?: string,
 ): Promise<VisitResult> {
-  return completeVisitWithResult(visitId, 'realizado', result, notes, capture);
+  return completeVisitWithResult(visitId, 'realizado', result, notes, capture, requestId);
 }
 
 export async function listPending(): Promise<ServiceCase[]> {
