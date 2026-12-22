@@ -247,7 +247,6 @@ export async function createAuthorizedCadOrganization(
         name: data.name, slug: data.slug, acronym: data.acronym?.trim() || null, city: data.city?.trim() || null,
         state: data.state, organization_type: data.organization_type, plan_id: data.plan_id, plan_name: data.plan_name,
         monthly_fee: data.monthly_fee, billing_cycle: data.billing_cycle, due_day: data.due_day, max_users: data.max_users,
-        logo_url: data.logo_url ?? null,
         contract_notes: data.contract_notes?.trim() || null, prefeitura_cnpj: data.prefeitura_cnpj ?? null,
         seed_default_neighborhoods: data.seed_default_neighborhoods !== false,
       },
