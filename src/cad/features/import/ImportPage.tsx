@@ -343,8 +343,10 @@ export function ImportPage() {
           </div>
           <p className="text-xs text-muted-foreground">
             O sistema lê as abas Inclusao e Atualizacao (cabeçalho na linha 1–10). Para CSV, envie um arquivo por vez
-            com nome INCLUSAO.csv ou ATUALIZACAO.csv. Datas, observações e resultados são preservados; duplicidades e
-            inconsistências são conferidas antes da importação. A planilha original não é modificada.
+            com nome INCLUSAO.csv ou ATUALIZACAO.csv. Campos cadastrais incompletos não impedem a continuidade da operação;
+            somente nome e identificador legado são obrigatórios. Visitas sem data/status conclusivo entram como pendências,
+            e datas/status de agendamento e reagendamento são preservados. Entrevistadores e recepção podem ser cadastrados
+            como equipe operacional, sem criação de login. Alertas ficam disponíveis para conferência; a planilha original não é modificada.
           </p>
           {erroLeitura ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/30">{erroLeitura}</p> : null}
         </CardContent>
