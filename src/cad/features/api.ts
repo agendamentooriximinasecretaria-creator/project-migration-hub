@@ -1235,6 +1235,7 @@ async function obterIdsCasosPorCidadaos(
       const { data, error } = await sb.from('service_cases').select('id')
         .eq('organization_id', organizationId)
         .in('citizen_id', loteIds)
+        .order('id', { ascending: true })
         .range(from, to);
       return { data, error };
     });
@@ -1257,6 +1258,7 @@ async function resolverIdsCasosFiltrados(
         .eq('tenant.organization_id', organizationId)
         .eq('is_current', true).is('deleted_at', null)
         .ilike('neighborhood', bairro)
+        .order('citizen_id', { ascending: true })
         .range(inicio, fim);
       return { data, error };
     });
@@ -1281,6 +1283,7 @@ async function resolverIdsCasosFiltrados(
         .eq('organization_id', organizationId)
         .is('deleted_at', null)
         .or(condicoes.join(','))
+        .order('id', { ascending: true })
         .range(inicio, fim);
       return { data, error };
     });
@@ -1290,6 +1293,7 @@ async function resolverIdsCasosFiltrados(
       const { data, error } = await sb.from('service_cases').select('id')
         .eq('organization_id', organizationId)
         .ilike('protocol', `%${termo}%`)
+        .order('id', { ascending: true })
         .range(inicio, fim);
       return { data, error };
     });
@@ -1456,24 +1460,47 @@ export async function listVisits(
   return { items, total, page, pageSize, counts };
 }
 
-export async function listVisitsByIds(ids: string[]): Promise<Visit[]> {
+export async function listVisitsByIds(
+  ids: string[],
+  filters: Omit<VisitListFilters, 'page' | 'pageSize'> = {},
+): Promise<Visit[]> {
   if (ids.length === 0) return [];
   if (modoDemo) {
-    const todas = await demo.demoListVisits({});
+    const todas = await demo.demoListVisits(filters);
     return todas.filter((visita) => ids.includes(visita.id));
   }
   const organizationId = await orgId();
-  const { data, error } = await exigirSupabase().from('visits')
+  let consulta = exigirSupabase().from('visits')
     .select(JOIN_VISIT)
     .eq('organization_id', organizationId)
     .eq('case_item.organization_id', organizationId)
     .eq('case_item.citizen.organization_id', organizationId)
-    .in('id', ids)
-    .order('scheduled_date', { ascending: false })
+    .in('id', ids);
+  if (filters.status && filters.status !== 'todos') consulta = consulta.eq('status', filters.status);
+  if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('interviewer_id', filters.interviewer_id);
+  if (filters.date) {
+    consulta = consulta.eq('scheduled_date', filters.date);
+  } else {
+    if (filters.date_from) consulta = consulta.gte('scheduled_date', filters.date_from);
+    if (filters.date_to) consulta = consulta.lte('scheduled_date', filters.date_to);
+  }
+  const { data, error } = await consulta.order('scheduled_date', { ascending: false })
     .order('scheduled_time', { ascending: false });
   if (error) throw new Error(error.message);
   const visitas = mapearVisitas((data ?? []) as unknown as (Visit & { result_item?: VisitResult | VisitResult[] | null | undefined })[]);
-  return anexarEnderecoDasVisitas(visitas, organizationId);
+  const comEnderecos = await anexarEnderecoDasVisitas(visitas, organizationId);
+  return comEnderecos.filter((visita) => {
+    if (filters.neighborhood?.trim()) {
+      const bairro = visita.case_item?.address?.neighborhood?.trim() ?? '';
+      if (bairro.toLocaleLowerCase('pt-BR') !== filters.neighborhood.trim().toLocaleLowerCase('pt-BR')) return false;
+    }
+    if (!filters.search?.trim()) return true;
+    const termo = filters.search.trim().toLocaleLowerCase('pt-BR');
+    const cidadao = visita.case_item?.citizen;
+    const texto = [cidadao?.full_name, cidadao?.cpf, cidadao?.mobile, cidadao?.phone, visita.case_item?.protocol]
+      .filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
+    return texto.includes(termo);
+  });
 }
 
 export async function updateVisit(id: string, dados: Partial<Pick<Visit, 'status' | 'actual_date' | 'notes' | 'interviewer_id' | 'scheduled_date' | 'scheduled_time'>>): Promise<void> {
