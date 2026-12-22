@@ -582,9 +582,9 @@ async function executarOperacao(op: Operacao): Promise<void> {
   }
 }
 
-export async function sincronizarFila(): Promise<{ ok: number; erros: number; quarentena: number }> {
+export async function sincronizarFila(): Promise<{ ok: number; erros: number }> {
   if (modoDemo || !estaOnline() || sincronizando || !contextoOffline) {
-    return { ok: 0, erros: 0, quarentena: 0 };
+    return { ok: 0, erros: 0 };
   }
 
   sincronizando = true;
@@ -621,10 +621,10 @@ export async function sincronizarFila(): Promise<{ ok: number; erros: number; qu
         `${resultado.quarentena} operação(ões) offline rejeitada(s) por regra de negócio foram movidas para a quarentena criptografada para análise. As próximas operações válidas continuaram sendo processadas.`,
       );
     }
-    return { ok: resultado.sincronizadas, erros: filaEmMemoria.length, quarentena: resultado.quarentena };
+    return { ok: resultado.sincronizadas, erros: filaEmMemoria.length };
   } catch (error) {
     toast.error(error instanceof Error ? error.message : 'A fila offline não pôde ser lida com segurança. As pendências foram preservadas.');
-    return { ok: 0, erros: Math.max(1, filaEmMemoria.length), quarentena: 0 };
+    return { ok: 0, erros: Math.max(1, filaEmMemoria.length) };
   } finally {
     sincronizando = false;
   }
