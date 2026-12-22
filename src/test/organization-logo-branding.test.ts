@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   client: null as unknown,
-  pdf: null as any,
+  pdf: null as { save: ReturnType<typeof vi.fn>; addImage: ReturnType<typeof vi.fn> } | null,
   autoTable: vi.fn(),
 }));
 
@@ -142,13 +142,13 @@ describe('brasão oficial por organização', () => {
     const logo = await carregarLogoParaPdf('https://prefeitura.example.test/brasao.png');
     expect(logo).toBe('data:image/png;base64,aGVsbG8=');
     await exportarPdf('relatorio.pdf', 'Relatório municipal', 'Emitido pelo CADvisita', ['Campo'], [['Valor']], 'portrait', 'https://prefeitura.example.test/imagem-inexistente.png');
-    expect(mocks.pdf.save).toHaveBeenCalledWith('relatorio.pdf');
-    expect(mocks.pdf.addImage).not.toHaveBeenCalled();
+    expect(mocks.pdf!.save).toHaveBeenCalledWith('relatorio.pdf');
+    expect(mocks.pdf!.addImage).not.toHaveBeenCalled();
   });
 
   it('inclui o brasão carregado no PDF quando a imagem remota está disponível', async () => {
     await exportarPdf('relatorio.pdf', 'Relatório municipal', 'Emitido pelo CADvisita', ['Campo'], [['Valor']], 'portrait', 'https://prefeitura.example.test/brasao.png');
-    expect(mocks.pdf.addImage).toHaveBeenCalledWith('data:image/png;base64,aGVsbG8=', 'PNG', 14, 7, 18, 18);
-    expect(mocks.pdf.save).toHaveBeenCalledOnce();
+    expect(mocks.pdf!.addImage).toHaveBeenCalledWith('data:image/png;base64,aGVsbG8=', 'PNG', 14, 7, 18, 18);
+    expect(mocks.pdf!.save).toHaveBeenCalledOnce();
   });
 });
