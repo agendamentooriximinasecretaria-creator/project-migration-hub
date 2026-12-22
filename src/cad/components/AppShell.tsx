@@ -30,7 +30,7 @@ import { ROLE_LABEL } from '@/cad/lib/constants';
 import { modoDemo } from '@/cad/lib/supabase';
 import { isOrganizationModuleEnabled, type OrganizationModuleKey } from '@/cad/lib/module-access';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
-import { useMarkNotificationRead, useNotifications } from '@/cad/features/hooks';
+import { useMarkNotificationRead, useNotifications, useOrganization } from '@/cad/features/hooks';
 import { useOfflineStatus } from '@/cad/features/offline';
 import { EncerrarTurnoButton } from './EncerrarTurnoButton';
 import { alternarTema, obterTema, type Tema } from '@/cad/lib/theme';
@@ -76,6 +76,9 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
   const local = useLocation();
   const navegar = useNavigate();
   const { data: notificacoes } = useNotifications(!ehMaster);
+  const { data: organizacaoAtual } = useOrganization(!ehMaster);
+  const logoOrganizacao = organizacaoAtual ? organizacaoAtual.logo_url : perfil?.organization?.logo_url;
+  const nomeOrganizacao = organizacaoAtual?.name ?? perfil?.organization?.name ?? 'Área da organização';
   const marcarLida = useMarkNotificationRead();
   const { online, pendentes, sincronizando, sincronizar } = useOfflineStatus();
 
@@ -143,8 +146,8 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
     <div className="min-h-dvh bg-background lg:flex">
       <aside className="hidden w-64 shrink-0 border-r border-border bg-card px-3 py-4 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
         <Link to="/" className="mb-5 flex items-center gap-2.5 px-1">
-          {perfil?.organization?.logo_url ? (
-            <img src={perfil.organization.logo_url} alt={`Brasão de ${perfil.organization.name}`} className="h-10 w-10 shrink-0 rounded-xl border border-border bg-card object-contain p-1" />
+          {logoOrganizacao ? (
+            <img src={logoOrganizacao} alt={`Brasão de ${nomeOrganizacao}`} className="h-10 w-10 shrink-0 rounded-xl border border-border bg-card object-contain p-1" />
           ) : (
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
@@ -153,10 +156,10 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-bold leading-tight text-foreground">CADvisita.app</span>
             <span
-            title={ehMaster ? 'Painel global da plataforma' : (perfil?.organization?.name ?? 'Área da organização')}
+            title={ehMaster ? 'Painel global da plataforma' : nomeOrganizacao}
             className="block max-w-[180px] whitespace-normal break-words text-[11px] leading-snug text-muted-foreground"
           >
-            {ehMaster ? 'Painel global da plataforma' : (perfil?.organization?.name ?? 'Área da organização')}
+            {ehMaster ? 'Painel global da plataforma' : nomeOrganizacao}
           </span>
           </span>
         </Link>
@@ -191,16 +194,16 @@ export function AppShell({ children }: { children?: React.ReactNode  | undefined
           </Button>
           {!ehMaster ? (
             <div className="flex min-w-0 items-center gap-2 md:hidden">
-              {perfil?.organization?.logo_url ? (
-                <img src={perfil.organization.logo_url} alt="" className="h-7 w-7 shrink-0 rounded-md border border-border bg-card object-contain p-0.5" />
+              {logoOrganizacao ? (
+                <img src={logoOrganizacao} alt="" className="h-7 w-7 shrink-0 rounded-md border border-border bg-card object-contain p-0.5" />
               ) : (
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-600 text-white"><ShieldCheck className="h-4 w-4" aria-hidden="true" /></span>
               )}
               <span
-                title={perfil?.organization?.name ?? 'CADvisita.app'}
+                title={nomeOrganizacao}
                 className="max-w-[34vw] whitespace-normal break-words text-xs font-semibold leading-tight text-foreground"
               >
-                {perfil?.organization?.name ?? 'CADvisita.app'}
+                {nomeOrganizacao}
               </span>
             </div>
           ) : null}
