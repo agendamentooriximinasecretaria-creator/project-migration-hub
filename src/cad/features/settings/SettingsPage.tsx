@@ -32,6 +32,7 @@ import {
   useSetLookupOptionActive,
   useUpdateLookup,
   useUpdateOrganization,
+  useUpdateOrganizationLogo,
   useUpdateReferenceYear,
   useExportOrganizationBackup,
 } from '@/cad/features/hooks';
@@ -42,6 +43,8 @@ import { resetarBancoDemo } from '@/cad/demo/localDb';
 import { EncerrarTurnoButton } from '@/cad/components/EncerrarTurnoButton';
 import { definirTema, obterTema, type Tema } from '@/cad/lib/theme';
 import { gerarMensagemWhatsAppAgendamento, hojeISO, MODELO_WHATSAPP_PADRAO } from '@/cad/lib/utils';
+import { OrganizationLogoField } from '@/cad/components/OrganizationLogoField';
+import { isSafeOrganizationLogoUrl } from '@/cad/lib/organization-logo';
 
 function numeroConfig(itens: { label: string; value: string; active: boolean }[] | undefined, chave: string, padrao: number): number {
   const valor = Number(itens?.find((item) => item.label === chave && item.active)?.value);
@@ -82,6 +85,8 @@ export function SettingsPage() {
   const [gestorCad, setGestorCad] = useState('');
   const [secretarioAssistencia, setSecretarioAssistencia] = useState('');
   const atualizarOrganizacao = useUpdateOrganization();
+  const salvarBrasao = useUpdateOrganizationLogo();
+  const [logoUrl, setLogoUrl] = useState('');
   const exportarBackup = useExportOrganizationBackup();
 
   useEffect(() => {
@@ -93,7 +98,8 @@ export function SettingsPage() {
     setTotalFamilias(org.cadunico_total_families == null ? '' : String(org.cadunico_total_families));
     setGestorCad(org.cadunico_manager_name ?? '');
     setSecretarioAssistencia(org.social_assistance_secretary_name ?? '');
-  }, [org?.id, org?.name, org?.acronym]);
+    setLogoUrl(org.logo_url ?? '');
+  }, [org?.id, org?.name, org?.acronym, org?.logo_url]);
 
   useEffect(() => {
     const salvo = configuracaoWhatsApp?.find((item) => item.label === 'modelo_padrao' && item.active)?.value;
@@ -338,15 +344,17 @@ export function SettingsPage() {
                           disabled={!isAdmin || !canWrite}
                         />
                       </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="organizacao-brasao">Brasão / logotipo oficial</Label>
-                        <div id="organizacao-brasao" className="flex min-h-10 items-center gap-3 rounded-md border border-border px-3 py-2">
-                          {org.logo_url ? (
-                            <img src={org.logo_url} alt="Brasão institucional" className="h-12 w-12 rounded-md border border-border bg-card object-contain p-1" loading="lazy" />
-                          ) : (
-                            <span className="text-sm text-muted-foreground">Não informado — armazenamento do brasão ainda não configurado.</span>
-                          )}
-                        </div>
+                      <div className="space-y-2 sm:col-span-2">
+                        <Label>Brasão / logotipo oficial</Label>
+                        <OrganizationLogoField idPrefix="organizacao-brasao" value={logoUrl} onChange={setLogoUrl} readOnly={!isAdmin || !canWrite} />
+                        {isAdmin && canWrite ? (
+                          <div className="flex flex-wrap gap-2">
+                            <Button type="button" disabled={salvarBrasao.isPending || (logoUrl.trim() !== '' && !isSafeOrganizationLogoUrl(logoUrl))} onClick={() => salvarBrasao.mutate(logoUrl.trim() || null)}>
+                              {salvarBrasao.isPending ? 'Salvando…' : 'Salvar brasão'}
+                            </Button>
+                            <Button type="button" variant="outline" disabled={salvarBrasao.isPending || !org.logo_url} onClick={() => { setLogoUrl(''); salvarBrasao.mutate(null); }}>Remover brasão</Button>
+                          </div>
+                        ) : null}
                       </div>
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
