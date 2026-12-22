@@ -101,6 +101,23 @@ describe('criação transacional de atendimento', () => {
     expect(fromMock).not.toHaveBeenCalledWith('visits');
   });
 
+  it('envia resultado imediato para a RPC e preserva os parâmetros de entrada', async () => {
+    const values = {
+      ...sampleInput(),
+      result: 'Atendimento realizado',
+      result_detail: 'Atendimento concluído no primeiro registro.',
+    };
+
+    await api.createCase(values, CASE_ID);
+
+    expect(rpcMock).toHaveBeenCalledWith('fn_create_service_case_bundle', expect.objectContaining({
+      p_request_id: CASE_ID,
+      p_visit_status: 'agendado',
+      p_result: 'Atendimento realizado',
+      p_result_detail: 'Atendimento concluído no primeiro registro.',
+    }));
+  });
+
   it('usa o bundle atômico para criar agendamento e visita', async () => {
     const appointment = await api.createAppointment({
       case_id: CASE_ID,
