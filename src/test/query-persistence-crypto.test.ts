@@ -168,6 +168,7 @@ describe('cache persistente com AES-GCM', () => {
   });
 
   it('lê cache legado em texto puro durante a migração suave', async () => {
+    await idbStorage.setItem(CACHE_KEY, 'cache inicial cifrado');
     const legado = JSON.stringify({ queries: [], timestamp: 1797960000000 });
     indexedDBMemoria.store(DB_NAME, 'kv').set(CACHE_KEY, legado);
 
