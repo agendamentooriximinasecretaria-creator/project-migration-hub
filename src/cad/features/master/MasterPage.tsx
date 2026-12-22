@@ -555,6 +555,8 @@ export function MasterPage() {
         </div>:null}
       </Modal>
 
+      <Modal
+        open={confirmacao !== null}
         onOpenChange={(open) => { if (!open) setConfirmacao(null); }}
         title={confirmacao?.nextStatus === 'suspended' ? 'Suspender organização?' : 'Reativar organização?'}
         description={confirmacao?.nextStatus === 'suspended'
