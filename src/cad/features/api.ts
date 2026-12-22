@@ -113,12 +113,18 @@ async function anexarEnderecos(casos: ServiceCase[]): Promise<ServiceCase[]> {
 
 async function cidadaosPorBusca(termo: string): Promise<string[]> {
   const sb = exigirSupabase();
+  const organizationId = await orgId();
   const limpo = termo.replace(/[%,()*]/g, ' ').trim();
   if (!limpo) return [];
   const digitos = somenteDigitos(limpo);
   const condicoes = [`full_name.ilike.%${limpo}%`, `cpf.ilike.%${limpo}%`, `nis.ilike.%${limpo}%`];
   if (digitos.length >= 3) condicoes.push(`cpf.ilike.%${digitos}%`);
-  const { data } = await sb.from('citizens').select('id').is('deleted_at', null).or(condicoes.join(',')).limit(500);
+  const { data, error } = await sb.from('citizens').select('id')
+    .eq('organization_id', organizationId)
+    .is('deleted_at', null)
+    .or(condicoes.join(','))
+    .limit(500);
+  if (error) throw new Error(error.message);
   return (data ?? []).map((c) => c.id as string);
 }
 
@@ -1174,7 +1180,7 @@ export async function updateAppointment(id: string, dados: Partial<Pick<Appointm
 /* --------------------------------------------------------------- visitas --- */
 
 const JOIN_VISIT =
-  '*, case_item:service_cases!visits_case_id_fkey(id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens(id, full_name, cpf, nis, phone, mobile, birth_date)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, latitude, longitude, accuracy, captured_at, signature_base64, signed_by_name, signed_by_cpf, created_at)';
+  '*, case_item:service_cases!visits_case_id_fkey!inner(id, organization_id, protocol, case_type, citizen_id, result, visit_status, citizen:citizens!inner(id, organization_id, full_name, cpf, nis, phone, mobile, birth_date)), member:team_members!visits_interviewer_id_fkey(id, full_name), result_item:visit_results(id, result, notes, created_by, created_by_name, latitude, longitude, accuracy, captured_at, signature_base64, signed_by_name, signed_by_cpf, created_at)';
 
 export interface VisitListFilters {
   status?: VisitStatus | 'todos' | undefined;
