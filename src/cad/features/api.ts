@@ -1446,6 +1446,25 @@ export async function listVisits(
   const counts = Object.fromEntries(countsEntries) as Record<VisitStatus, number>;
   return { items, total, page, pageSize, counts };
 }
+
+export async function listVisitsByIds(ids: string[]): Promise<Visit[]> {
+  if (ids.length === 0) return [];
+  if (modoDemo) {
+    const todas = await demo.demoListVisits();
+    return todas.filter((visita) => ids.includes(visita.id));
+  }
+  const organizationId = await orgId();
+  const { data, error } = await exigirSupabase().from('visits')
+    .select(JOIN_VISIT)
+    .eq('organization_id', organizationId)
+    .in('id', ids)
+    .order('scheduled_date', { ascending: false })
+    .order('scheduled_time', { ascending: false });
+  if (error) throw new Error(error.message);
+  const visitas = mapearVisitas((data ?? []) as unknown as (Visit & { result_item?: VisitResult | VisitResult[] | null | undefined })[]);
+  return anexarEnderecoDasVisitas(visitas, organizationId);
+}
+
 export async function updateVisit(id: string, dados: Partial<Pick<Visit, 'status' | 'actual_date' | 'notes' | 'interviewer_id' | 'scheduled_date' | 'scheduled_time'>>): Promise<void> {
   if (modoDemo) return demo.demoUpdateVisit(id, dados);
   const sb = exigirSupabase();
