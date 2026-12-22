@@ -47,8 +47,6 @@ export function falhaDefinitivaDeNegocio(error: unknown): boolean {
   if (
     code.startsWith('22')
     || code.startsWith('23')
-    || code.startsWith('28')
-    || code.startsWith('42')
     || code === '42501'
   ) return true;
 
