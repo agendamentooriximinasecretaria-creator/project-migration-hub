@@ -49,7 +49,7 @@ describe('quarentena da fila offline', () => {
       if (operacao.id === 'op-400') throw { status: 400, message: 'Bad Request' };
       if (operacao.id === 'op-422') throw { status: 422, message: 'Unprocessable Entity' };
     });
-    const quarentena = vi.fn(async () => undefined);
+    const quarentena = vi.fn<(operacao: Operacao, error: unknown) => Promise<void>>(async () => undefined);
 
     const resultado = await processarFilaComQuarentena(
       operacoes,
