@@ -2077,7 +2077,7 @@ async function uuidDeterministicoImportacao(chave: string): Promise<string> {
   bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;
   bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
   const hex = bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  return \`\${hex.slice(0, 8)}-\${hex.slice(8, 12)}-\${hex.slice(12, 16)}-\${hex.slice(16, 20)}-\${hex.slice(20, 32)}\`;
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
 interface CandidatoEquipeLegada {
@@ -2114,7 +2114,7 @@ async function garantirEquipeLegada(
     .select('*')
     .eq('organization_id', org)
     .order('full_name');
-  if (erroEquipe) throw new Error(\`Não foi possível conferir a equipe atual de Oriximiná: \${erroEquipe.message}\`);
+  if (erroEquipe) throw new Error(`Não foi possível conferir a equipe atual de Oriximiná: ${erroEquipe.message}`);
 
   const porChave = new Map<string, TeamMember>();
   for (const membro of (membrosAtuais ?? []) as TeamMember[]) {
@@ -2125,7 +2125,7 @@ async function garantirEquipeLegada(
   let criados = 0;
   for (const [chave, candidato] of candidatos) {
     if (porChave.has(chave)) continue;
-    const id = await uuidDeterministicoImportacao(\`cadvisita: equipe legada:\${org}:\${chave}\`);
+    const id = await uuidDeterministicoImportacao(`cadvisita: equipe legada:${org}:${chave}`);
     const payload = {
       id,
       organization_id: org,
@@ -2155,7 +2155,7 @@ async function garantirEquipeLegada(
           .eq('full_name', candidato.nome)
           .maybeSingle();
         if (erroPorNome || !porNome) {
-          throw new Error(\`Não foi possível criar o membro da equipe \${candidato.nome}; confira a permissão de gestão da equipe.\`);
+          throw new Error(`Não foi possível criar o membro da equipe ${candidato.nome}; confira a permissão de gestão da equipe.`);
         }
         porChave.set(chave, porNome as TeamMember);
       } else {
@@ -2181,16 +2181,16 @@ function observacaoComEquipeLegada(linha: ImportPreviewRow): string {
   const recepcionistas = extrairPessoasEquipeLegada(linha.reception_name, 'recepcao');
 
   if (entrevistadores.length > 1) {
-    partes.push(\`Equipe de entrevistadores registrada na planilha: \${linha.interviewer_name}\`);
+    partes.push(`Equipe de entrevistadores registrada na planilha: ${linha.interviewer_name}`);
   }
   if (linha.interviewer_name.trim() && entrevistadores.length === 0) {
-    partes.push(\`Nome de entrevistador não identificado automaticamente; conferir: \${linha.interviewer_name.slice(0, 300)}\`);
+    partes.push(`Nome de entrevistador não identificado automaticamente; conferir: ${linha.interviewer_name.slice(0, 300)}`);
   }
   if (recepcionistas.length > 1) {
-    partes.push(\`Equipe de recepção registrada na planilha: \${linha.reception_name}\`);
+    partes.push(`Equipe de recepção registrada na planilha: ${linha.reception_name}`);
   }
   if (linha.reception_name.trim() && recepcionistas.length === 0) {
-    partes.push(\`Campo de recepção não reconhecido como nome de pessoa; conferir: \${linha.reception_name.slice(0, 300)}\`);
+    partes.push(`Campo de recepção não reconhecido como nome de pessoa; conferir: ${linha.reception_name.slice(0, 300)}`);
   }
 
   return partes.filter(Boolean).join('\\n');
@@ -2204,9 +2204,9 @@ async function salvarCidadaoDaImportacao(
 ): Promise<string> {
   const cpf = linha.cpf && cpfValido(linha.cpf) ? somenteDigitos(linha.cpf) : '';
   const chaveCidadao = cpf
-    ? \`cpf:\${cpf}\`
-    : \`operacao:\${linha.case_type}:\${linha.legacy_id}\`;
-  const citizenId = await uuidDeterministicoImportacao(\`cadvisita: cidadao:\${org}:\${chaveCidadao}\`);
+    ? `cpf:${cpf}`
+    : `operacao:${linha.case_type}:${linha.legacy_id}`;
+  const citizenId = await uuidDeterministicoImportacao(`cadvisita: cidadao:${org}:${chaveCidadao}`);
 
   let cidad = null as null | {
     id: string;
@@ -2225,7 +2225,7 @@ async function salvarCidadaoDaImportacao(
       .eq('organization_id', org)
       .eq('cpf', cpf)
       .maybeSingle();
-    if (error) throw new Error(\`Não foi possível localizar o cidadão pelo CPF: \${error.message}\`);
+    if (error) throw new Error(`Não foi possível localizar o cidadão pelo CPF: ${error.message}`);
     cidad = data as typeof cidad;
   }
 
@@ -2235,7 +2235,7 @@ async function salvarCidadaoDaImportacao(
       .eq('organization_id', org)
       .eq('id', citizenId)
       .maybeSingle();
-    if (error) throw new Error(\`Não foi possível conferir o cidadão da importação: \${error.message}\`);
+    if (error) throw new Error(`Não foi possível conferir o cidadão da importação: ${error.message}`);
     cidad = data as typeof cidad;
   }
 
@@ -2281,7 +2281,7 @@ async function salvarCidadaoDaImportacao(
       .update(atualizacaoCidadao)
       .eq('id', cidad.id)
       .eq('organization_id', org);
-    if (error) throw new Error(\`Não foi possível complementar os dados vazios do cidadão: \${error.message}\`);
+    if (error) throw new Error(`Não foi possível complementar os dados vazios do cidadão: ${error.message}`);
   }
 
   const temEndereco = Boolean(linha.neighborhood || linha.street_type || linha.street || linha.number);
@@ -2292,7 +2292,7 @@ async function salvarCidadaoDaImportacao(
       .eq('is_current', true)
       .limit(1)
       .maybeSingle();
-    if (erroEndereco) throw new Error(\`Não foi possível conferir o endereço atual do cidadão: \${erroEndereco.message}\`);
+    if (erroEndereco) throw new Error(`Não foi possível conferir o endereço atual do cidadão: ${erroEndereco.message}`);
 
     if (enderecoAtual) {
       const atualizacaoEndereco: Record<string, string> = {};
@@ -2304,16 +2304,16 @@ async function salvarCidadaoDaImportacao(
         const { error } = await sb.from('citizen_addresses').update(atualizacaoEndereco)
           .eq('id', enderecoAtual.id)
           .eq('citizen_id', cidad.id);
-        if (error) throw new Error(\`Não foi possível complementar o endereço vazio do cidadão: \${error.message}\`);
+        if (error) throw new Error(`Não foi possível complementar o endereço vazio do cidadão: ${error.message}`);
       }
     } else {
-      const addressId = await uuidDeterministicoImportacao(\`cadvisita: endereco legado:\${org}:\${cidad.id}\`);
+      const addressId = await uuidDeterministicoImportacao(`cadvisita: endereco legado:${org}:${cidad.id}`);
       const { data: enderecoExistente, error: erroExistente } = await sb.from('citizen_addresses')
         .select('id')
         .eq('id', addressId)
         .eq('citizen_id', cidad.id)
         .maybeSingle();
-      if (erroExistente) throw new Error(\`Não foi possível conferir o endereço anterior do cidadão: \${erroExistente.message}\`);
+      if (erroExistente) throw new Error(`Não foi possível conferir o endereço anterior do cidadão: ${erroExistente.message}`);
       if (!enderecoExistente) {
         const { error } = await sb.from('citizen_addresses').insert({
           id: addressId,
@@ -2326,7 +2326,7 @@ async function salvarCidadaoDaImportacao(
           state: municipio.state,
           is_current: true,
         });
-        if (error) throw new Error(\`Não foi possível gravar o endereço disponível do cidadão: \${error.message}\`);
+        if (error) throw new Error(`Não foi possível gravar o endereço disponível do cidadão: ${error.message}`);
       }
     }
   }
@@ -2348,7 +2348,7 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
   const { data: anos, error: erroAnos } = await sb.from('reference_years')
     .select('id, year')
     .eq('organization_id', org);
-  if (erroAnos) throw new Error(\`Não foi possível conferir os exercícios de referência do município: \${erroAnos.message}\`);
+  if (erroAnos) throw new Error(`Não foi possível conferir os exercícios de referência do município: ${erroAnos.message}`);
   const referenciaPorAno = new Map<number, string>((anos ?? []).map((ano: { id: string; year: number }) => [Number(ano.year), ano.id]));
   const { data: dadosMunicipio } = await sb.from('organizations').select('city, state').eq('id', org).maybeSingle();
   const municipio = {
@@ -2373,7 +2373,7 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
     let etapa = 'identificador_estavel';
     try {
       const caseId = await uuidDeterministicoImportacao(
-        \`cadvisita: atendimento legado:\${org}:\${linha.case_type}:\${linha.legacy_id}\`,
+        `cadvisita: atendimento legado:${org}:${linha.case_type}:${linha.legacy_id}`,
       );
       const { data: casoPorId, error: erroCasoPorId } = await sb.from('service_cases')
         .select('id, citizen_id, legacy_id, origin, deleted_at')
@@ -2522,7 +2522,7 @@ export async function importRows(linhas: ImportPreviewRow[], filename: string, i
           .maybeSingle();
         if (erroResultadoExistente) throw erroResultadoExistente;
         if (!resultadoExistente) {
-          const resultId = await uuidDeterministicoImportacao(\`cadvisita: resultado legado:\${org}:\${caseId}\`);
+          const resultId = await uuidDeterministicoImportacao(`cadvisita: resultado legado:${org}:${caseId}`);
           const { error: erroResultado } = await sb.from('visit_results').insert({
             id: resultId,
             visit_id: visita.id,
