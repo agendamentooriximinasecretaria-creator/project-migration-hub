@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Copy, CreditCard, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, StickyNote, UserPlus } from 'lucide-react';
+import { Building2, Copy, CreditCard, MoreHorizontal, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, StickyNote, Users } from 'lucide-react';
 import { PageHeader } from '@/cad/components/PageHeader';
 import type { BillingCycle, CadMasterPixSettings, OrganizationPlan, OrganizationType } from '@/cad/lib/types';
 import {
@@ -13,12 +13,16 @@ import {
 } from '@/cad/lib/organization-billing';
 import { toast } from 'sonner';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, ListaSkeleton, Modal, Select, Textarea } from '@/cad/components/ui';
-import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, createCadOrganizationAdmin, updateCadOrganization, updateCadOrganizationStatus, updateCadOrganizationModules, updateCadOrganizationOnboarding, listCadOrganizationPlans, getCadMasterPixSettings, updateCadMasterPixSettings } from '@/lib/cad-organizations.functions';
+import { getCadMasterMetrics, listCadOrganizations, createCadOrganization, updateCadOrganization, updateCadOrganizationStatus, updateCadOrganizationModules, updateCadOrganizationOnboarding, listCadOrganizationPlans, getCadMasterPixSettings, updateCadMasterPixSettings } from '@/lib/cad-organizations.functions';
 import { MasterPlansPanel } from './MasterPlansPanel';
 import { MasterCommercialSimulator } from './MasterCommercialSimulator';
 import { useMasterOrganizationDraft, type OrganizationForm } from './MasterOrganizationDraftProvider';
 import { novoIdempotencyKey } from '@/cad/lib/idempotency';
 import { OrganizationLogoField } from '@/cad/components/OrganizationLogoField';
+import { AdminManagementModal } from './AdminManagementModal';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 type OrganizationEditForm = {
   id: string; name: string; acronym: string; city: string; state: string;
@@ -28,8 +32,6 @@ type OrganizationEditForm = {
 
 type OrganizationModulesForm={organization_id:string;organization_name:string;module_igd_pbf:boolean;module_field_gps:boolean;module_cecad_import:boolean};
 type OrganizationOnboardingForm={organization_id:string;organization_name:string;notes:string;onboarding:{steps:Array<{key:string;label:string;completed:boolean}>;completedCount:number;totalSteps:number;status:'implementation'|'operational';canComplete:boolean}};
-type OrganizationAdminForm = { organization_id: string; organization_name: string; admin_full_name: string; admin_email: string; admin_password: string };
-
 type ExemptionConfirmation = {
   action: 'grant' | 'restore';
   organization: OrganizationEditForm;
@@ -119,7 +121,6 @@ export function MasterPage() {
   const carregarPix=useServerFn(getCadMasterPixSettings);
   const salvarPix=useServerFn(updateCadMasterPixSettings);
   const criar = useServerFn(createCadOrganization);
-  const criarAdmin = useServerFn(createCadOrganizationAdmin);
   const atualizarSituacao = useServerFn(updateCadOrganizationStatus);
   const atualizarOrganizacao = useServerFn(updateCadOrganization);
   const atualizarModulos=useServerFn(updateCadOrganizationModules);
@@ -136,7 +137,8 @@ export function MasterPage() {
   const [confirmacao, setConfirmacao] = useState<{ id: string; name: string; nextStatus: 'active' | 'suspended' } | null>(null);
   const [confirmacaoIsencao, setConfirmacaoIsencao] = useState<ExemptionConfirmation | null>(null);
   const [edicao, setEdicao] = useState<OrganizationEditForm | null>(null);
-  const [cadastroAdmin, setCadastroAdmin] = useState<OrganizationAdminForm | null>(null);
+  const [organizacaoAdmins, setOrganizacaoAdmins] = useState<{ id: string; name: string; status: 'active' | 'suspended' } | null>(null);
+  const [novaOrgAberta, setNovaOrgAberta] = useState(false);
   const [edicaoModulos,setEdicaoModulos]=useState<OrganizationModulesForm|null>(null);
   const [implantacao,setImplantacao]=useState<OrganizationOnboardingForm|null>(null);
   const [filtroTipo, setFiltroTipo] = useState<'all' | OrganizationType>('all');
@@ -177,25 +179,7 @@ export function MasterPage() {
       createRequestRef.current = null;
       setNotice(`Organização "${result.organization.name}" criada e primeiro administrador liberado.`);
       resetOrganizationDraft();
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] }),
-        queryClient.invalidateQueries({ queryKey: ['master', 'metrics'] }),
-      ]);
-    },
-  });
-
-  const adminMutation = useMutation({
-    mutationFn: (values: OrganizationAdminForm) => criarAdmin({
-      data: {
-        organization_id: values.organization_id,
-        admin_full_name: values.admin_full_name,
-        admin_email: values.admin_email,
-        admin_password: values.admin_password,
-      },
-    }),
-    onSuccess: async (result) => {
-      setNotice(`Administrador cadastrado em "${result.organization.name}".`);
-      setCadastroAdmin(null);
+      setNovaOrgAberta(false);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['master', 'organizations'] }),
         queryClient.invalidateQueries({ queryKey: ['master', 'metrics'] }),
@@ -570,56 +554,7 @@ export function MasterPage() {
           {!implantacao.onboarding.canComplete&&implantacao.onboarding.status!=='operational'?<p className="text-xs text-amber-700 dark:text-amber-300">Conclua as etapas 1 a 4 antes de homologar. O servidor repetirá as verificações.</p>:null}
         </div>:null}
       </Modal>
-      <Modal
-        open={cadastroAdmin !== null}
-        onOpenChange={(open) => { if (!open) { setCadastroAdmin(null); adminMutation.reset(); } }}
-        title={cadastroAdmin ? `Cadastrar administrador` : 'Cadastrar administrador'}
-        description={cadastroAdmin ? `Novo usuário com papel de administrador para ${cadastroAdmin.organization_name}.` : ''}
-      >
-        {cadastroAdmin ? (
-          <form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              adminMutation.mutate(cadastroAdmin);
-            }}
-          >
-            <div className="space-y-1">
-              <Label htmlFor="existing-admin-name">Nome completo</Label>
-              <Input id="existing-admin-name" value={cadastroAdmin.admin_full_name}
-                onChange={(event) => setCadastroAdmin((old) => old ? { ...old, admin_full_name: event.target.value } : old)}
-                required minLength={3} maxLength={160} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="existing-admin-email">E-mail de acesso</Label>
-              <Input id="existing-admin-email" type="email" value={cadastroAdmin.admin_email}
-                onChange={(event) => setCadastroAdmin((old) => old ? { ...old, admin_email: event.target.value } : old)}
-                required />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="existing-admin-password">Senha inicial</Label>
-              <Input id="existing-admin-password" type="password" value={cadastroAdmin.admin_password}
-                onChange={(event) => setCadastroAdmin((old) => old ? { ...old, admin_password: event.target.value } : old)}
-                required minLength={12} maxLength={128} autoComplete="new-password" />
-              <p className="text-xs text-muted-foreground">Mínimo de 12 caracteres. A senha não é armazenada no cadastro da organização.</p>
-            </div>
-            {adminMutation.isError ? (
-              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-                {adminMutation.error instanceof Error ? adminMutation.error.message : 'Não foi possível cadastrar o administrador.'}
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => { setCadastroAdmin(null); adminMutation.reset(); }}>Cancelar</Button>
-              <Button type="submit" disabled={adminMutation.isPending || cadastroAdmin.admin_full_name.trim().length < 3 || cadastroAdmin.admin_password.length < 12}>
-                {adminMutation.isPending ? 'Cadastrando…' : 'Cadastrar administrador'}
-              </Button>
-            </div>
-          </form>
-        ) : null}
-      </Modal>
 
-      <Modal
-        open={confirmacao !== null}
         onOpenChange={(open) => { if (!open) setConfirmacao(null); }}
         title={confirmacao?.nextStatus === 'suspended' ? 'Suspender organização?' : 'Reativar organização?'}
         description={confirmacao?.nextStatus === 'suspended'
@@ -785,15 +720,25 @@ export function MasterPage() {
         ) : null}
       </Modal>
 
-      <div className="mb-5"><MasterPlansPanel /></div>
-      <Card className="mb-5"><CardHeader className="flex flex-row items-center justify-between gap-3"><div><CardTitle className="flex items-center gap-2"><CreditCard className="h-4 w-4"/> Dados de cobrança Pix</CardTitle><p className="text-sm text-muted-foreground">Dados globais usados apenas nas mensagens copiadas pelo Master. Não inicia cobranças nem confirma pagamentos.</p></div><Button type="button" size="sm" variant="outline" onClick={()=>setPixConfigAberta(true)}>Configurar dados</Button></CardHeader><CardContent className="flex flex-wrap gap-x-5 gap-y-2 text-sm"><span><strong>Beneficiário:</strong> {pixSettings.data?.recipient_name||'Não configurado'}</span><span><strong>Chave Pix:</strong> {pixSettings.data?.pix_key?'Configurada':'Não configurada'}</span><span><strong>Banco:</strong> {pixSettings.data?.bank_name||'Não informado'}</span><span><strong>Contato:</strong> {pixSettings.data?.billing_contact||'Não informado'}</span></CardContent></Card>
-      <MasterCommercialSimulator />
-
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.2fr_0.8fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Organizações cadastradas</CardTitle>
-            <p className="text-sm text-muted-foreground">Gerencie clientes públicos e privados, planos, licenças e situação de cada contrato. Os dados operacionais permanecem isolados por organização.</p>
+      <Tabs defaultValue="organizations" className="space-y-4">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
+          <TabsTrigger value="organizations">Prefeituras e Clientes</TabsTrigger>
+          <TabsTrigger value="plans">Catálogo de Planos</TabsTrigger>
+          <TabsTrigger value="pix">Dados Pix e Cobrança</TabsTrigger>
+          <TabsTrigger value="simulator">Simulador Comercial</TabsTrigger>
+        </TabsList>
+        <TabsContent value="organizations" className="space-y-4">
+          <div className="w-full">
+        <Card className="w-full">
+          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <CardTitle>Prefeituras e clientes cadastrados</CardTitle>
+              <p className="text-sm text-muted-foreground">Gerencie clientes públicos e privados, seus administradores, planos, licenças e situação contratual. Os dados operacionais permanecem isolados por organização.</p>
+              <p className="mt-1 text-xs text-muted-foreground">{itens.length} organização(ões) cadastrada(s) · {itensFiltrados.length} exibida(s)</p>
+            </div>
+            <Button type="button" onClick={() => setNovaOrgAberta(true)} className="shrink-0">
+              <Plus className="mr-1 h-4 w-4" /> Nova organização
+            </Button>
           </CardHeader>
           <CardContent>
             <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -895,25 +840,6 @@ export function MasterPage() {
                       })()}
                     </div>
                     <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
-                      <Button type="button" size="sm" variant="outline" disabled={item.status!=='active'||Number(item.monthly_fee??0)<=0||normalizarCiclo(item.billing_cycle)==='exempt'||!pixSettings.data?.pix_key||!pixSettings.data?.recipient_name} onClick={async()=>{
-                        const p=pixSettings.data;const message=[`Assunto: cobrança CADvisita.app — ${item.name}`,'','Prezados(as),',`Segue a cobrança da ${item.billing_cycle==='annual'?'anuidade':'mensalidade'} do plano ${item.plan_name??'contratado'} do CADvisita.app.`,`Valor: ${formatarMoeda(Number(item.monthly_fee??0))}.`,`Vencimento contratual: dia ${item.due_day??'não informado'}${item.billing_cycle==='annual'?' (ciclo anual; confirmar mês no contrato)':''}.`,`Organização: ${item.name}.`,'',`Beneficiário: ${p?.recipient_name??''}`,p?.recipient_document?`CPF/CNPJ: ${p.recipient_document}`:'',`Chave Pix: ${p?.pix_key??''}`,p?.bank_name?`Banco: ${p.bank_name}`:'',p?.bank_branch?`Agência: ${p.bank_branch}`:'',p?.bank_account?`Conta: ${p.bank_account}`:'',p?.billing_contact?`Enviar comprovante para: ${p.billing_contact}`:'','','Após o pagamento, encaminhe o comprovante para conferência. Esta mensagem é apenas um aviso de cobrança; não representa confirmação de pagamento.'].filter(Boolean).join('\n');
-                        try{await navigator.clipboard.writeText(message);toast.success('Texto de cobrança copiado.');}catch{toast.error('Não foi possível acessar a área de transferência.');}
-                      }}><Copy className="mr-1 h-4 w-4"/> Copiar cobrança Pix</Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={editMutation.isPending}
-                        onClick={() => abrirConfirmacaoIsencao(
-                          item,
-                          isOrganizationExempt(normalizarCiclo(item.billing_cycle), Number(item.monthly_fee ?? 0)) ? 'restore' : 'grant',
-                        )}
-                      >
-                        <ShieldCheck className="mr-1 h-4 w-4" />
-                        {isOrganizationExempt(normalizarCiclo(item.billing_cycle), Number(item.monthly_fee ?? 0))
-                          ? 'Retornar para Faturamento'
-                          : 'Alternar Isenção'}
-                      </Button>
                       <Badge className={item.status === 'active' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}>
                         {item.status === 'active' ? 'Ativa' : 'Suspensa'}
                       </Badge>
@@ -921,62 +847,113 @@ export function MasterPage() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={item.status !== 'active' || adminMutation.isPending}
-                        onClick={() => {
-                          setCadastroAdmin({
+                        onClick={() => setOrganizacaoAdmins({ id: item.id, name: item.name, status: item.status })}
+                      >
+                        <Users className="mr-1 h-4 w-4" /> Administradores
+                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" size="sm" variant="outline" aria-label={`Mais ações para ${item.name}`}>
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-64">
+                          <DropdownMenuItem onSelect={() => setEdicao({
+                            id: item.id,
+                            name: item.name,
+                            organization_type: normalizarTipoOrganizacao(item.organization_type),
+                            plan_id: item.plan_id ?? null,
+                            acronym: item.acronym ?? '',
+                            city: item.city ?? '',
+                            state: item.state ?? '',
+                            plan_name: item.plan_name ?? 'Padrão Municipal',
+                            monthly_fee: Number(item.monthly_fee ?? 0),
+                            billing_cycle: normalizarCiclo(item.billing_cycle),
+                            due_day: Number(item.due_day ?? 10),
+                            max_users: Number(item.max_users ?? 20),
+                            contract_notes: item.contract_notes ?? '',
+                            logo_url: item.logo_url ?? '',
+                          })}>
+                            <Pencil className="h-4 w-4" /> Editar dados e contrato
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setEdicaoModulos({
                             organization_id: item.id,
                             organization_name: item.name,
-                            admin_full_name: '',
-                            admin_email: '',
-                            admin_password: '',
-                          });
-                          adminMutation.reset();
-                        }}
-                        aria-label={`Cadastrar administrador em ${item.name}`}
-                      >
-                        <UserPlus className="mr-1 h-4 w-4" /> Administrador
-                      </Button>
-                      <Button type="button" size="sm" variant="outline" onClick={()=>setEdicaoModulos({organization_id:item.id,organization_name:item.name,module_igd_pbf:item.module_igd_pbf===true,module_field_gps:item.module_field_gps===true,module_cecad_import:item.module_cecad_import===true})}>Módulos</Button>
-                      <Button type="button" size="sm" variant="outline" onClick={()=>setImplantacao({organization_id:item.id,organization_name:item.name,notes:item.onboarding_notes??'',onboarding:item.onboarding})}>Implantação</Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setEdicao({
-                          id: item.id,
-                          name: item.name,
-                          organization_type: normalizarTipoOrganizacao(item.organization_type),
-                          plan_id: item.plan_id ?? null,
-                          acronym: item.acronym ?? '',
-                          city: item.city ?? '',
-                          state: item.state ?? '',
-                          plan_name: item.plan_name ?? 'Padrão Municipal',
-                          monthly_fee: Number(item.monthly_fee ?? 0),
-                          billing_cycle: normalizarCiclo(item.billing_cycle),
-                          due_day: Number(item.due_day ?? 10),
-                          max_users: Number(item.max_users ?? 20),
-                          contract_notes: item.contract_notes ?? '',
-                          logo_url: item.logo_url ?? '',
-                        })}
-                        aria-label={`Editar ${item.name}`}
-                      >
-                        <Pencil className="mr-1 h-4 w-4" /> Editar
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={statusMutation.isPending || editMutation.isPending}
-                        onClick={() => setConfirmacao({
-                          id: item.id,
-                          name: item.name,
-                          nextStatus: item.status === 'active' ? 'suspended' : 'active',
-                        })}
-                        aria-label={item.status === 'active' ? `Suspender ${item.name}` : `Reativar ${item.name}`}
-                      >
-                        {item.status === 'active' ? <PauseCircle className="mr-1 h-4 w-4" /> : <PlayCircle className="mr-1 h-4 w-4" />}
-                        {item.status === 'active' ? 'Suspender' : 'Reativar'}
-                      </Button>
+                            module_igd_pbf: item.module_igd_pbf === true,
+                            module_field_gps: item.module_field_gps === true,
+                            module_cecad_import: item.module_cecad_import === true,
+                          })}>
+                            <ShieldCheck className="h-4 w-4" /> Módulos contratados
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setImplantacao({
+                            organization_id: item.id,
+                            organization_name: item.name,
+                            notes: item.onboarding_notes ?? '',
+                            onboarding: item.onboarding,
+                          })}>
+                            <Building2 className="h-4 w-4" /> Checklist de implantação
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={item.status !== 'active'
+                              || isOrganizationExempt(normalizarCiclo(item.billing_cycle), Number(item.monthly_fee ?? 0))
+                              || !pixSettings.data?.pix_key
+                              || !pixSettings.data?.recipient_name}
+                            onSelect={async () => {
+                              const p = pixSettings.data;
+                              const message = [
+                                `Assunto: cobrança CADvisita.app — ${item.name}`,
+                                '',
+                                'Prezados(as),',
+                                `Segue a cobrança da ${item.billing_cycle === 'annual' ? 'anuidade' : 'mensalidade'} do plano ${item.plan_name ?? 'contratado'} do CADvisita.app.`,
+                                `Valor: ${formatarMoeda(Number(item.monthly_fee ?? 0))}.`,
+                                `Vencimento contratual: dia ${item.due_day ?? 'não informado'}${item.billing_cycle === 'annual' ? ' (ciclo anual; confirmar mês no contrato)' : ''}.`,
+                                `Organização: ${item.name}.`,
+                                '',
+                                `Beneficiário: ${p?.recipient_name ?? ''}`,
+                                p?.recipient_document ? `CPF/CNPJ: ${p.recipient_document}` : '',
+                                `Chave Pix: ${p?.pix_key ?? ''}`,
+                                p?.bank_name ? `Banco: ${p.bank_name}` : '',
+                                p?.bank_branch ? `Agência: ${p.bank_branch}` : '',
+                                p?.bank_account ? `Conta: ${p.bank_account}` : '',
+                                p?.billing_contact ? `Enviar comprovante para: ${p.billing_contact}` : '',
+                                '',
+                                'Após o pagamento, encaminhe o comprovante para conferência. Esta mensagem é apenas um aviso de cobrança; não representa confirmação de pagamento.',
+                              ].filter(Boolean).join('\\n');
+                              try {
+                                await navigator.clipboard.writeText(message);
+                                toast.success('Texto de cobrança copiado.');
+                              } catch {
+                                toast.error('Não foi possível acessar a área de transferência.');
+                              }
+                            }}
+                          >
+                            <Copy className="h-4 w-4" /> Copiar mensagem de cobrança Pix
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => abrirConfirmacaoIsencao(
+                            item,
+                            isOrganizationExempt(normalizarCiclo(item.billing_cycle), Number(item.monthly_fee ?? 0)) ? 'restore' : 'grant',
+                          )}>
+                            <CreditCard className="h-4 w-4" />
+                            {isOrganizationExempt(normalizarCiclo(item.billing_cycle), Number(item.monthly_fee ?? 0))
+                              ? 'Retornar ao faturamento'
+                              : 'Alternar isenção contratual'}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className={item.status === 'active' ? 'text-destructive focus:text-destructive' : ''}
+                            disabled={statusMutation.isPending || editMutation.isPending}
+                            onSelect={() => setConfirmacao({
+                              id: item.id,
+                              name: item.name,
+                              nextStatus: item.status === 'active' ? 'suspended' : 'active',
+                            })}
+                          >
+                            {item.status === 'active'
+                              ? <><PauseCircle className="h-4 w-4" /> Suspender prefeitura</>
+                              : <><PlayCircle className="h-4 w-4" /> Reativar prefeitura</>}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                 ))}
@@ -985,13 +962,15 @@ export function MasterPage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2"><Plus className="h-4 w-4" /> Nova organização</CardTitle>
-            <p className="text-sm text-muted-foreground">Cadastre uma organização pública ou privada e seu primeiro administrador.</p>
-            {hasDraft ? <p role="status" className="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-200">Rascunho preservado. Você pode navegar pelo sistema e voltar sem perder os dados preenchidos.</p> : null}
-          </CardHeader>
-          <CardContent>
+          </div>
+      <Dialog open={novaOrgAberta} onOpenChange={setNovaOrgAberta}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Plus className="h-4 w-4" /> Nova organização</DialogTitle>
+            <DialogDescription>Cadastre uma organização pública ou privada e seu primeiro administrador.</DialogDescription>
+            {hasDraft ? <p role="status" className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-200">Rascunho preservado. Fechar esta janela não apaga os dados preenchidos.</p> : null}
+          </DialogHeader>
+          <div className="space-y-3">
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (passoCadastro < 3) { setPassoCadastro((step) => (step === 1 ? 2 : 3)); return; } setNotice(''); createMutation.mutate(form); }}>
               <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Badge className={passoCadastro === 1 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}>1 · Institucional</Badge><Badge className={passoCadastro === 2 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}>2 · Plano e comercial</Badge><Badge className={passoCadastro === 3 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}>3 · Administrador</Badge></div>
               {passoCadastro === 1 ? <div className="space-y-3">
@@ -1105,9 +1084,39 @@ export function MasterPage() {
                 )}
               </div>
             </form>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+        </TabsContent>
+        <TabsContent value="plans" className="space-y-4">
+          <MasterPlansPanel />
+        </TabsContent>
+        <TabsContent value="pix" className="space-y-4">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-3">
+              <div>
+                <CardTitle className="flex items-center gap-2"><CreditCard className="h-4 w-4" /> Dados de cobrança Pix</CardTitle>
+                <p className="text-sm text-muted-foreground">Dados globais usados apenas nas mensagens copiadas pelo Master. Não inicia cobranças nem confirma pagamentos.</p>
+              </div>
+              <Button type="button" size="sm" variant="outline" onClick={() => setPixConfigAberta(true)}>Configurar dados</Button>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              <span><strong>Beneficiário:</strong> {pixSettings.data?.recipient_name || 'Não configurado'}</span>
+              <span><strong>Chave Pix:</strong> {pixSettings.data?.pix_key ? 'Configurada' : 'Não configurada'}</span>
+              <span><strong>Banco:</strong> {pixSettings.data?.bank_name || 'Não informado'}</span>
+              <span><strong>Contato:</strong> {pixSettings.data?.billing_contact || 'Não informado'}</span>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="simulator" className="space-y-4">
+          <MasterCommercialSimulator />
+        </TabsContent>
+      </Tabs>
+      <AdminManagementModal
+        open={organizacaoAdmins !== null}
+        onOpenChange={(open) => { if (!open) setOrganizacaoAdmins(null); }}
+        organization={organizacaoAdmins}
+      />
     </>
   );
 }
