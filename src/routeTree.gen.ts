@@ -24,11 +24,11 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedEquipeRouteImport } from './routes/_authenticated.equipe'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated.historico'
 import { Route as AuthenticatedImportacaoRouteImport } from './routes/_authenticated.importacao'
-import { Route as AuthenticatedMetasRouteImport } from './routes/_authenticated.metas'
-import { Route as AuthenticatedRoteirizacaoRouteImport } from './routes/_authenticated.roteirizacao'
 import { Route as AuthenticatedInclusoesRouteImport } from './routes/_authenticated.inclusoes'
+import { Route as AuthenticatedMetasRouteImport } from './routes/_authenticated.metas'
 import { Route as AuthenticatedPendenciasRouteImport } from './routes/_authenticated.pendencias'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated.relatorios'
+import { Route as AuthenticatedRoteirizacaoRouteImport } from './routes/_authenticated.roteirizacao'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated.usuarios'
 import { Route as AuthenticatedVisitasRouteImport } from './routes/_authenticated.visitas'
 import { Route as AuthenticatedCasosIdRouteImport } from './routes/_authenticated.casos_.$id'
@@ -113,11 +113,14 @@ const AuthenticatedImportacaoRoute = AuthenticatedImportacaoRouteImport.update({
   path: '/importacao',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedMetasRoute = AuthenticatedMetasRouteImport.update({ id: '/metas', path: '/metas', getParentRoute: () => AuthenticatedRoute } as any)
-const AuthenticatedRoteirizacaoRoute = AuthenticatedRoteirizacaoRouteImport.update({ id: '/roteirizacao', path: '/roteirizacao', getParentRoute: () => AuthenticatedRoute } as any)
 const AuthenticatedInclusoesRoute = AuthenticatedInclusoesRouteImport.update({
   id: '/inclusoes',
   path: '/inclusoes',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedMetasRoute = AuthenticatedMetasRouteImport.update({
+  id: '/metas',
+  path: '/metas',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedPendenciasRoute = AuthenticatedPendenciasRouteImport.update({
@@ -130,6 +133,12 @@ const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
   path: '/relatorios',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedRoteirizacaoRoute =
+  AuthenticatedRoteirizacaoRouteImport.update({
+    id: '/roteirizacao',
+    path: '/roteirizacao',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedUsuariosRoute = AuthenticatedUsuariosRouteImport.update({
   id: '/usuarios',
   path: '/usuarios',
@@ -151,7 +160,7 @@ const AuthenticatedCasosNovoRoute = AuthenticatedCasosNovoRouteImport.update({
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedCidadaosIdRoute = AuthenticatedCidadaosIdRouteImport.update({
-  id: '/_authenticated/cidadaos_/$id',
+  id: '/cidadaos_/$id',
   path: '/cidadaos/$id',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
@@ -182,11 +191,11 @@ export interface FileRoutesByFullPath {
   '/equipe': typeof AuthenticatedEquipeRoute
   '/historico': typeof AuthenticatedHistoricoRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
-  '/metas': typeof AuthenticatedMetasRoute
-  '/roteirizacao': typeof AuthenticatedRoteirizacaoRoute
   '/inclusoes': typeof AuthenticatedInclusoesRoute
+  '/metas': typeof AuthenticatedMetasRoute
   '/pendencias': typeof AuthenticatedPendenciasRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/roteirizacao': typeof AuthenticatedRoteirizacaoRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
   '/visitas': typeof AuthenticatedVisitasRoute
   '/casos/$id': typeof AuthenticatedCasosIdRoute
@@ -211,8 +220,10 @@ export interface FileRoutesByTo {
   '/historico': typeof AuthenticatedHistoricoRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
   '/inclusoes': typeof AuthenticatedInclusoesRoute
+  '/metas': typeof AuthenticatedMetasRoute
   '/pendencias': typeof AuthenticatedPendenciasRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/roteirizacao': typeof AuthenticatedRoteirizacaoRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
   '/visitas': typeof AuthenticatedVisitasRoute
   '/casos/$id': typeof AuthenticatedCasosIdRoute
@@ -238,11 +249,11 @@ export interface FileRoutesById {
   '/_authenticated/equipe': typeof AuthenticatedEquipeRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
   '/_authenticated/importacao': typeof AuthenticatedImportacaoRoute
-  '/_authenticated/metas': typeof AuthenticatedMetasRoute
-  '/_authenticated/roteirizacao': typeof AuthenticatedRoteirizacaoRoute
   '/_authenticated/inclusoes': typeof AuthenticatedInclusoesRoute
+  '/_authenticated/metas': typeof AuthenticatedMetasRoute
   '/_authenticated/pendencias': typeof AuthenticatedPendenciasRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/_authenticated/roteirizacao': typeof AuthenticatedRoteirizacaoRoute
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
   '/_authenticated/visitas': typeof AuthenticatedVisitasRoute
   '/_authenticated/casos_/$id': typeof AuthenticatedCasosIdRoute
@@ -268,11 +279,11 @@ export interface FileRouteTypes {
     | '/equipe'
     | '/historico'
     | '/importacao'
-    | '/metas'
-    | '/roteirizacao'
     | '/inclusoes'
+    | '/metas'
     | '/pendencias'
     | '/relatorios'
+    | '/roteirizacao'
     | '/usuarios'
     | '/visitas'
     | '/casos/$id'
@@ -297,8 +308,10 @@ export interface FileRouteTypes {
     | '/historico'
     | '/importacao'
     | '/inclusoes'
+    | '/metas'
     | '/pendencias'
     | '/relatorios'
+    | '/roteirizacao'
     | '/usuarios'
     | '/visitas'
     | '/casos/$id'
@@ -323,11 +336,11 @@ export interface FileRouteTypes {
     | '/_authenticated/equipe'
     | '/_authenticated/historico'
     | '/_authenticated/importacao'
-    | '/_authenticated/metas'
-    | '/_authenticated/roteirizacao'
     | '/_authenticated/inclusoes'
+    | '/_authenticated/metas'
     | '/_authenticated/pendencias'
     | '/_authenticated/relatorios'
+    | '/_authenticated/roteirizacao'
     | '/_authenticated/usuarios'
     | '/_authenticated/visitas'
     | '/_authenticated/casos_/$id'
@@ -452,25 +465,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedImportacaoRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/metas': {
-      id: '/_authenticated/metas'
-      path: '/metas'
-      fullPath: '/metas'
-      preLoaderRoute: typeof AuthenticatedMetasRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
-    '/_authenticated/roteirizacao': {
-      id: '/_authenticated/roteirizacao'
-      path: '/roteirizacao'
-      fullPath: '/roteirizacao'
-      preLoaderRoute: typeof AuthenticatedRoteirizacaoRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/inclusoes': {
       id: '/_authenticated/inclusoes'
       path: '/inclusoes'
       fullPath: '/inclusoes'
       preLoaderRoute: typeof AuthenticatedInclusoesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/metas': {
+      id: '/_authenticated/metas'
+      path: '/metas'
+      fullPath: '/metas'
+      preLoaderRoute: typeof AuthenticatedMetasRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/pendencias': {
@@ -485,6 +491,13 @@ declare module '@tanstack/react-router' {
       path: '/relatorios'
       fullPath: '/relatorios'
       preLoaderRoute: typeof AuthenticatedRelatoriosRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/roteirizacao': {
+      id: '/_authenticated/roteirizacao'
+      path: '/roteirizacao'
+      fullPath: '/roteirizacao'
+      preLoaderRoute: typeof AuthenticatedRoteirizacaoRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/usuarios': {
@@ -551,15 +564,16 @@ interface AuthenticatedRouteChildren {
   AuthenticatedEquipeRoute: typeof AuthenticatedEquipeRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
   AuthenticatedImportacaoRoute: typeof AuthenticatedImportacaoRoute
-  AuthenticatedMetasRoute: typeof AuthenticatedMetasRoute
-  AuthenticatedRoteirizacaoRoute: typeof AuthenticatedRoteirizacaoRoute
   AuthenticatedInclusoesRoute: typeof AuthenticatedInclusoesRoute
+  AuthenticatedMetasRoute: typeof AuthenticatedMetasRoute
   AuthenticatedPendenciasRoute: typeof AuthenticatedPendenciasRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
+  AuthenticatedRoteirizacaoRoute: typeof AuthenticatedRoteirizacaoRoute
   AuthenticatedUsuariosRoute: typeof AuthenticatedUsuariosRoute
   AuthenticatedVisitasRoute: typeof AuthenticatedVisitasRoute
   AuthenticatedCasosIdRoute: typeof AuthenticatedCasosIdRoute
   AuthenticatedCasosNovoRoute: typeof AuthenticatedCasosNovoRoute
+  AuthenticatedCidadaosIdRoute: typeof AuthenticatedCidadaosIdRoute
   AuthenticatedCasosIdEditarRoute: typeof AuthenticatedCasosIdEditarRoute
 }
 
@@ -575,15 +589,16 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedEquipeRoute: AuthenticatedEquipeRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
   AuthenticatedImportacaoRoute: AuthenticatedImportacaoRoute,
-  AuthenticatedMetasRoute: AuthenticatedMetasRoute,
-  AuthenticatedRoteirizacaoRoute: AuthenticatedRoteirizacaoRoute,
   AuthenticatedInclusoesRoute: AuthenticatedInclusoesRoute,
+  AuthenticatedMetasRoute: AuthenticatedMetasRoute,
   AuthenticatedPendenciasRoute: AuthenticatedPendenciasRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
+  AuthenticatedRoteirizacaoRoute: AuthenticatedRoteirizacaoRoute,
   AuthenticatedUsuariosRoute: AuthenticatedUsuariosRoute,
   AuthenticatedVisitasRoute: AuthenticatedVisitasRoute,
   AuthenticatedCasosIdRoute: AuthenticatedCasosIdRoute,
   AuthenticatedCasosNovoRoute: AuthenticatedCasosNovoRoute,
+  AuthenticatedCidadaosIdRoute: AuthenticatedCidadaosIdRoute,
   AuthenticatedCasosIdEditarRoute: AuthenticatedCasosIdEditarRoute,
 }
 
