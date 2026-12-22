@@ -463,7 +463,28 @@ export function useVisits(filters: {
   neighborhood?: string | undefined;
   search?: string | undefined;
 }) {
+  // Contrato legado: metas, roteirização e equipe continuam recebendo o array completo.
   return useQuery({ queryKey: ['visits', filters], queryFn: () => api.listVisits(filters) });
+}
+
+export function usePaginatedVisits(
+  filters: api.VisitListFilters & { page: number; pageSize: number },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['visits', filters],
+    queryFn: () => api.listVisits(filters),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useVisitsExport(filters: api.VisitListFilters) {
+  return useQuery({
+    queryKey: ['visits-export', filters],
+    queryFn: () => api.listVisits(filters),
+    enabled: false,
+  });
 }
 
 export function useUpdateVisit() {
