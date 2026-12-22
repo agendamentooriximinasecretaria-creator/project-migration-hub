@@ -371,6 +371,61 @@ export type Database = {
           },
         ]
       }
+      form_drafts: {
+        Row: {
+          created_at: string
+          draft_key: string
+          expires_at: string
+          form_type: string
+          id: string
+          organization_id: string
+          payload: NonNullable<Json>
+          revision: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          draft_key: string
+          expires_at?: string
+          form_type: string
+          id?: string
+          organization_id: string
+          payload: NonNullable<Json>
+          revision?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          draft_key?: string
+          expires_at?: string
+          form_type?: string
+          id?: string
+          organization_id?: string
+          payload?: NonNullable<Json>
+          revision?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_drafts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "form_drafts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       import_batches: {
         Row: {
           created_at: string
@@ -517,6 +572,55 @@ export type Database = {
         }
         Relationships: []
       }
+      master_organization_requests: {
+        Row: {
+          actor_id: string
+          auth_user_id: string
+          created_at: string
+          idempotency_key: string
+          organization_id: string | null
+          request_hash: string
+          state: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          auth_user_id: string
+          created_at?: string
+          idempotency_key: string
+          organization_id?: string | null
+          request_hash: string
+          state?: string
+          updated_at?: string
+        }
+        Update: {
+          actor_id?: string
+          auth_user_id?: string
+          created_at?: string
+          idempotency_key?: string
+          organization_id?: string | null
+          request_hash?: string
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "master_organization_requests_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "master_organization_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       migration_identities: {
         Row: {
           active: boolean
@@ -619,10 +723,43 @@ export type Database = {
         ]
       }
       organization_license_audits: {
-        Row:{id:string;organization_id:string;actor_id:string|null;changed_at:string;changed_fields:string[];old_values:Json|null;new_values:Json|null}
-        Insert:{id?:string;organization_id:string;actor_id?:string|null;changed_at?:string;changed_fields:string[];old_values?:Json|null;new_values?:Json|null}
-        Update:{id?:string;organization_id?:string;actor_id?:string|null;changed_at?:string;changed_fields?:string[];old_values?:Json|null;new_values?:Json|null}
-        Relationships:[{foreignKeyName:"organization_license_audits_organization_id_fkey";columns:["organization_id"];isOneToOne:false;referencedRelation:"organizations";referencedColumns:["id"]}]
+        Row: {
+          actor_id: string | null
+          changed_at: string
+          changed_fields: string[]
+          id: string
+          new_values: Json | null
+          old_values: Json | null
+          organization_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          changed_at?: string
+          changed_fields: string[]
+          id?: string
+          new_values?: Json | null
+          old_values?: Json | null
+          organization_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          changed_at?: string
+          changed_fields?: string[]
+          id?: string
+          new_values?: Json | null
+          old_values?: Json | null
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_license_audits_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       organization_plans: {
         Row: {
@@ -681,15 +818,15 @@ export type Database = {
           is_template: boolean
           logo_url: string | null
           max_users: number
-          monthly_fee: number
-          module_igd_pbf: boolean
-          module_field_gps: boolean
           module_cecad_import: boolean
+          module_field_gps: boolean
+          module_igd_pbf: boolean
           modules_configured_at: string | null
-          onboarding_notes: string | null
+          monthly_fee: number
+          name: string
           onboarding_completed_at: string | null
           onboarding_completed_by: string | null
-          name: string
+          onboarding_notes: string | null
           organization_type: string
           plan_id: string | null
           plan_name: string
@@ -714,15 +851,15 @@ export type Database = {
           is_template?: boolean
           logo_url?: string | null
           max_users?: number
-          monthly_fee?: number
-          module_igd_pbf?: boolean
-          module_field_gps?: boolean
           module_cecad_import?: boolean
+          module_field_gps?: boolean
+          module_igd_pbf?: boolean
           modules_configured_at?: string | null
-          onboarding_notes?: string | null
+          monthly_fee?: number
+          name: string
           onboarding_completed_at?: string | null
           onboarding_completed_by?: string | null
-          name: string
+          onboarding_notes?: string | null
           organization_type?: string
           plan_id?: string | null
           plan_name?: string
@@ -746,15 +883,15 @@ export type Database = {
           is_template?: boolean
           logo_url?: string | null
           max_users?: number
-          monthly_fee?: number
-          module_igd_pbf?: boolean
-          module_field_gps?: boolean
           module_cecad_import?: boolean
+          module_field_gps?: boolean
+          module_igd_pbf?: boolean
           modules_configured_at?: string | null
-          onboarding_notes?: string | null
+          monthly_fee?: number
+          name?: string
           onboarding_completed_at?: string | null
           onboarding_completed_by?: string | null
-          name?: string
+          onboarding_notes?: string | null
           organization_type?: string
           plan_id?: string | null
           plan_name?: string
@@ -1254,6 +1391,48 @@ export type Database = {
       fn_can_audit: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_can_manage: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_can_write: { Args: Record<PropertyKey, never>; Returns: boolean }
+      fn_cancel_master_organization_request: {
+        Args: { p_idempotency_key: string }
+        Returns: Json
+      }
+      fn_create_appointment_bundle: {
+        Args: {
+          p_assigned_to?: string
+          p_case_id: string
+          p_notes?: string
+          p_request_id: string
+          p_scheduled_date: string
+          p_scheduled_time?: string
+        }
+        Returns: string
+      }
+      fn_create_organization_bundle: {
+        Args: {
+          p_admin_payload: Json
+          p_idempotency_key: string
+          p_org_payload: Json
+        }
+        Returns: string
+      }
+      fn_create_service_case_bundle: {
+        Args: {
+          p_appointment_date?: string
+          p_appointment_time?: string
+          p_assigned_to?: string
+          p_case_type: string
+          p_citizen_id: string
+          p_observation?: string
+          p_origin?: string
+          p_reception_id?: string
+          p_reference_year_id?: string
+          p_request_id: string
+          p_result?: string
+          p_result_detail?: string
+          p_situation?: string
+          p_visit_status?: string
+        }
+        Returns: string
+      }
       fn_current_org: { Args: Record<PropertyKey, never>; Returns: string }
       fn_dashboard: { Args: { p_filters?: Json }; Returns: Json }
       fn_excluir_caso: {
@@ -1272,10 +1451,6 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
-      fn_soft_delete_citizen: { Args: { p_citizen_id: string; p_reason: string }; Returns: undefined }
-      fn_restore_citizen: { Args: { p_citizen_id: string }; Returns: undefined }
-      fn_create_organization_bundle: { Args: { p_org_payload: Json; p_admin_payload: Json; p_idempotency_key: string }; Returns: string }
-      fn_cancel_master_organization_request: { Args: { p_idempotency_key: string }; Returns: Json }
       fn_get_public_organization_branding: {
         Args: { p_slug: string }
         Returns: {
@@ -1370,12 +1545,23 @@ export type Database = {
         }
         Returns: string
       }
+      fn_master_update_organization_modules: {
+        Args: {
+          p_id: string
+          p_module_cecad_import: boolean
+          p_module_field_gps: boolean
+          p_module_igd_pbf: boolean
+        }
+        Returns: string
+      }
+      fn_master_update_organization_onboarding: {
+        Args: { p_complete?: boolean; p_id: string; p_notes: string }
+        Returns: string
+      }
       fn_master_update_organization_status: {
         Args: { p_id: string; p_status: string }
         Returns: string
-      },
-      fn_master_update_organization_modules: { Args: { p_id:string; p_module_igd_pbf:boolean; p_module_field_gps:boolean; p_module_cecad_import:boolean }; Returns: string }
-      fn_master_update_organization_onboarding: { Args: { p_id:string; p_notes:string|null; p_complete?:boolean }; Returns: string }
+      }
       fn_provision_cad_user: {
         Args: {
           p_email: string
@@ -1399,6 +1585,11 @@ export type Database = {
         }[]
       }
       fn_restaurar_caso: { Args: { p_id: string }; Returns: undefined }
+      fn_restore_citizen: { Args: { p_citizen_id: string }; Returns: undefined }
+      fn_soft_delete_citizen: {
+        Args: { p_citizen_id: string; p_reason: string }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role:
