@@ -23,7 +23,6 @@ import {
   Label,
   ListaSkeleton,
   Modal,
-  Paginacao,
   Select,
   Textarea,
 } from '@/cad/components/ui';
@@ -429,7 +428,7 @@ export function VisitsPage() {
 
       <Card className="mb-4">
         <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm font-semibold">{totalEncontrado} visita(s) no filtro atual</p>
+          <p className="text-sm font-semibold">{totalEncontrado} visita(s) no filtro atual · responsáveis exibidos nesta página</p>
           <div className="flex flex-wrap gap-2">
             {resumoResponsaveis.length
               ? resumoResponsaveis.map(([nome, total]) => <Badge key={nome} className="text-xs">{nome}: {total}</Badge>)
@@ -443,7 +442,7 @@ export function VisitsPage() {
           <p className="p-6 text-sm text-rose-700">{(error as Error).message}</p>
         ) : isLoading ? (
           <ListaSkeleton linhas={7} />
-        ) : visitasFiltradas.length === 0 ? (
+        ) : totalEncontrado === 0 ? (
           <EmptyState
             icone={<ClipboardCheck className="h-5 w-5" />}
             titulo="Nenhuma visita encontrada"
