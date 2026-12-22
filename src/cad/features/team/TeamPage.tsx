@@ -19,16 +19,17 @@ import {
 import { PageHeader } from '@/cad/components/PageHeader';
 import { VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
-import { useAssignCase, useCases, useCreateTeamMember, useTeam, useUpdateTeamMember, useVisits, useUpdateMonthlyVisitGoal } from '@/cad/features/hooks';
+import { useAssignCase, useCases, useCreateTeamMember, useTeam, useUpdateTeamMember, useVisits, useUpdateMonthlyVisitGoal, useUsers } from '@/cad/features/hooks';
 import { CASE_TYPE_LABEL } from '@/cad/lib/constants';
 import { formatarData } from '@/cad/lib/utils';
 import { calculateInterviewerProductivity } from '@/cad/lib/team-productivity';
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
 
 export function TeamPage() {
-  const { canManage, canWrite } = useAuth();
+  const { canManage } = useAuth();
   const { data: equipe, isLoading } = useTeam();
-  const { data: casos } = useCases({ page_size: 200, visit_status: 'todos' });
+  const { data: casos } = useCases({ page_size: 5000, visit_status: 'todos' });
+  const { data: usuarios = [] } = useUsers(canManage);
   const criar = useCreateTeamMember();
   const atualizar = useUpdateTeamMember();
   const atribuir = useAssignCase();
@@ -40,6 +41,7 @@ export function TeamPage() {
   const [novoAberto, setNovoAberto] = useState(false);
   const [nome, setNome] = useState('');
   const [cargo, setCargo] = useState('Entrevistador(a)');
+  const [limiteDistribuicao, setLimiteDistribuicao] = useState(100);
 
   const pendentes = useMemo(
     () => (casos?.items ?? []).filter((c) => !c.deleted_at && ['agendado', 'pendente', 'reagendado', 'nao_realizado'].includes(c.visit_status)),
@@ -75,6 +77,14 @@ export function TeamPage() {
         }
       />
 
+      {canManage && !usuarios.some((usuario) => usuario.active && usuario.role === 'entrevistador') ? (
+        <Card className="mb-4 border-amber-300">
+          <CardContent className="p-3 text-sm text-amber-800">
+            Ainda não há contas ativas com o perfil Entrevistador. Crie primeiro os acessos na área de Usuários; depois, vincule cada conta ao servidor correspondente nesta tela.
+          </CardContent>
+        </Card>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-1">
           <CardHeader>
@@ -88,12 +98,34 @@ export function TeamPage() {
             ) : (
               <ul className="divide-y divide-border">
                 {(equipe ?? []).map((m) => (
-                  <li key={m.id} className="flex items-center justify-between gap-3 py-3">
+                  <li key={m.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{m.full_name}</p>
                       <p className="text-xs text-muted-foreground">
                         {m.role_title ?? 'Servidor(a)'} · {carga.get(m.id) ?? 0} pendência(s)
                       </p>
+                      {canManage ? (
+                        <div className="mt-2 max-w-sm space-y-1">
+                          <Label className="text-xs">Conta de acesso do entrevistador</Label>
+                          <Select
+                            value={m.profile_id ?? '__sem_vinculo__'}
+                            onValueChange={(profileId) => atualizar.mutate({
+                              id: m.id,
+                              dados: { profile_id: profileId === '__sem_vinculo__' ? null : profileId },
+                            })}
+                            options={[
+                              { value: '__sem_vinculo__', label: 'Sem vínculo de acesso' },
+                              ...(m.profile_id ? usuarios.filter((usuario) => usuario.id === m.profile_id)
+                                .map((usuario) => ({ value: usuario.id, label: usuario.full_name + ' · vínculo atual' })) : []),
+                              ...usuarios
+                                .filter((usuario) => usuario.active && usuario.role === 'entrevistador')
+                                .filter((usuario) => !equipe?.some((outro) => outro.id !== m.id && outro.profile_id === usuario.id))
+                                .filter((usuario) => usuario.id !== m.profile_id)
+                                .map((usuario) => ({ value: usuario.id, label: usuario.full_name + ' · ' + usuario.email })),
+                            ]}
+                          />
+                        </div>
+                      ) : null}
                     </div>
                     {canManage ? (
                       <Switch
@@ -119,6 +151,9 @@ export function TeamPage() {
             {pendentes.length === 0 ? (
               <EmptyState titulo="Nenhuma visita pendente para distribuir" />
             ) : (
+              <div className="mb-2 text-xs text-muted-foreground">
+                {pendentes.length} visita(s) pendente(s) encontradas · exibindo {Math.min(limiteDistribuicao, pendentes.length)}
+              </div>
               <div className="scroll-thin max-h-[620px] overflow-y-auto">
                 <table className="w-full min-w-[680px]">
                   <thead className="border-b border-border bg-muted/50">
@@ -130,7 +165,7 @@ export function TeamPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {pendentes.slice(0, 100).map((c) => (
+                    {pendentes.slice(0, limiteDistribuicao).map((c) => (
                       <tr key={c.id}>
                         <td className="table-cell">
                           <Link to={`/casos/${c.id}`} className="font-semibold hover:underline">
@@ -141,7 +176,7 @@ export function TeamPage() {
                         <td className="table-cell whitespace-nowrap text-xs">{formatarData(c.appointment_date)}</td>
                         <td className="table-cell"><VisitStatusBadge status={c.visit_status} /></td>
                         <td className="table-cell">
-                          {canWrite ? (
+                          {canManage ? (
                             <Select
                               aria-label={`Responsável por ${c.protocol}`}
                               value={c.assigned_to ?? ''}
@@ -159,6 +194,13 @@ export function TeamPage() {
                   </tbody>
                 </table>
               </div>
+              {pendentes.length > limiteDistribuicao ? (
+                <div className="mt-3 flex justify-center">
+                  <Button variant="outline" onClick={() => setLimiteDistribuicao((atual) => Math.min(atual + 100, pendentes.length))}>
+                    Mostrar mais {Math.min(100, pendentes.length - limiteDistribuicao)} ({Math.min(limiteDistribuicao, pendentes.length)} de {pendentes.length})
+                  </Button>
+                </div>
+              ) : null}
             )}
           </CardContent>
         </Card>

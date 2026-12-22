@@ -57,10 +57,10 @@ const AMANHA = () => {
 };
 
 export function AgendaPage() {
-  const { canWrite, canManage } = useAuth();
+  const { canManage, role, sessao } = useAuth();
   const { data: equipe } = useTeam();
   const { data: horarios } = useLookups('appointment_time');
-  const { data: casos } = useCases({ page_size: 500, include_deleted: false, case_type: 'todos' });
+  const { data: casos } = useCases({ page_size: 5000, include_deleted: false, case_type: 'todos' });
   const { data: bairros = [] } = useNeighborhoods();
   const [data, setData] = useState<string>(hojeISO());
   const [entrevistador, setEntrevistador] = useState('todos');
@@ -72,6 +72,15 @@ export function AgendaPage() {
   const [semDataParaAgendar, setSemDataParaAgendar] = useState<Appointment | null>(null);
   const [dataConfirmada, setDataConfirmada] = useState('');
   const [limitesPorDia, setLimitesPorDia] = useState<Record<string, number>>({});
+  const meuEntrevistador = useMemo(
+    () => (equipe ?? []).find((m) => m.profile_id === sessao?.user.id) ?? null,
+    [equipe, sessao?.user.id],
+  );
+  const podeAgendar = canManage || role === 'recepcao';
+  const podeAtuarNoAgendamento = (agendamento: Appointment) =>
+    canManage
+    || role === 'recepcao'
+    || (role === 'entrevistador' && Boolean(meuEntrevistador && agendamento.assigned_to === meuEntrevistador.id));
   const [modoModalAgenda, setModoModalAgenda] = useState<'selecionar' | 'novo'>('selecionar');
   const [buscaCidadaoNovo, setBuscaCidadaoNovo] = useState('');
   const [cidadaoSelecionado, setCidadaoSelecionado] = useState<Citizen | null>(null);
@@ -317,7 +326,7 @@ export function AgendaPage() {
         titulo="Agenda de visitas"
         descricao="Crie compromissos de visita (ordens de serviço). O entrevistador pode ficar em aberto e ser atribuído depois."
         acoes={
-          canWrite ? (
+          podeAgendar ? (
             <Button onClick={() => {
               setModoModalAgenda('selecionar');
               limparCidadaoSelecionado();
@@ -339,6 +348,14 @@ export function AgendaPage() {
         }
       />
 
+      {role === 'entrevistador' && !meuEntrevistador ? (
+        <Card className="mb-4 border-amber-300">
+          <CardContent className="p-3 text-sm text-amber-800">
+            Seu login ainda não está vinculado a um integrante da equipe. A gestão precisa fazer esse vínculo antes de liberar operações de campo.
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card className="mb-4">
         <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="relative">
@@ -348,13 +365,16 @@ export function AgendaPage() {
           <Input type="date" value={data} onChange={(e) => setData(e.target.value)} aria-label="Filtrar por data" />
           <Select
             aria-label="Filtrar por entrevistador"
-            value={entrevistador}
+            value={role === 'entrevistador' ? (meuEntrevistador?.id ?? '__sem_vinculo__') : entrevistador}
             onValueChange={setEntrevistador}
-            options={[
-              { value: 'todos', label: 'Todos os responsáveis' },
-              { value: 'abertos', label: 'Apenas em aberto (sem responsável)' },
-              ...opcoesEntrevistadores,
-            ]}
+            disabled={role === 'entrevistador'}
+            options={role === 'entrevistador'
+              ? (meuEntrevistador ? [{ value: meuEntrevistador.id, label: meuEntrevistador.full_name }] : [{ value: '__sem_vinculo__', label: 'Conta ainda sem vínculo na equipe' }])
+              : [
+                  { value: 'todos', label: 'Todos os responsáveis' },
+                  { value: 'abertos', label: 'Apenas em aberto (sem responsável)' },
+                  ...opcoesEntrevistadores,
+                ]}
           />
           <Select
             aria-label="Filtrar por bairro"
@@ -502,7 +522,7 @@ export function AgendaPage() {
                               : APPOINTMENT_STATUS_LABEL[a.status]}
                         </Badge>
                         {a.status === 'reagendado' && Boolean(a.scheduled_date && a.scheduled_date < hojeISO()) ? <Badge className="bg-destructive/10 text-destructive ring-destructive/20">Fora do prazo</Badge> : null}
-                        {semDataAberta && canWrite ? (
+                        {semDataAberta && podeAtuarNoAgendamento(a) ? (
                           <Button
                             variant="outline"
                             size="sm"
@@ -514,7 +534,7 @@ export function AgendaPage() {
                             <CalendarPlus className="h-3.5 w-3.5" /> Informar data
                           </Button>
                         ) : null}
-                        {canWrite && !semDataAberta ? (
+                        {podeAtuarNoAgendamento(a) && !semDataAberta ? (
                           a.status !== 'realizado' && a.status !== 'cancelado' ? (
                             <>
                               <Button variant="outline" size="sm" onClick={() => atualizar.mutate({ id: a.id, dados: { status: 'realizado' } })}>

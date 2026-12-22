@@ -1175,7 +1175,7 @@ export function demoCreateTeamMember(dados: { full_name: string; role_title?: st
   return item;
 }
 
-export function demoUpdateTeamMember(id: string, dados: Partial<Pick<TeamMember, 'full_name' | 'role_title' | 'active'>>): void {
+export function demoUpdateTeamMember(id: string, dados: Partial<Pick<TeamMember, 'full_name' | 'role_title' | 'active' | 'profile_id'>>): void {
   const banco = carregar();
   const item = banco.teamMembers.find((m) => m.id === id);
   if (!item) throw new Error('Servidor não encontrado.');

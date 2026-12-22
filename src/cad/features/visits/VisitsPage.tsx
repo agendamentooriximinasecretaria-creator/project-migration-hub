@@ -64,7 +64,7 @@ function visitaAtrasadaHa48Horas(visita: Visit, agora = Date.now()): boolean {
 }
 
 export function VisitsPage() {
-  const { canWrite, canManage, sessao, perfil } = useAuth();
+  const { canManage, sessao, perfil, role } = useAuth();
   const { data: equipe } = useTeam();
   const { data: resultados } = useLookups('result');
   const { data: modeloWhatsAppConfig } = useLookups('config_whatsapp', false);
@@ -153,6 +153,8 @@ export function VisitsPage() {
     () => (equipe ?? []).find((m) => m.profile_id === sessao?.user.id) ?? null,
     [equipe, sessao?.user.id],
   );
+  const podeAtuarNaVisita = (visita: Visit) =>
+    canManage || Boolean(meuEntrevistador && visita.interviewer_id === meuEntrevistador.id);
   const minhasVisitasDeHojeAtivas = Boolean(meuEntrevistador && dataInicio === hoje && dataFim === hoje && (entrevistador === 'todos' || entrevistador === meuEntrevistador.id));
   const { data: visitasRota = [] } = useVisits({
     status,
@@ -326,6 +328,14 @@ export function VisitsPage() {
         }
       />
 
+      {role === 'entrevistador' && !meuEntrevistador ? (
+        <Card className="mb-4 border-amber-300">
+          <CardContent className="p-3 text-sm text-amber-800">
+            Seu login ainda não está vinculado a um integrante da equipe. A gestão precisa fazer esse vínculo antes de liberar visitas para execução.
+          </CardContent>
+        </Card>
+      ) : null}
+
       {visitasSelecionadas.size > 0 ? (
         <Card className="mb-4 border-brand-200">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -393,12 +403,15 @@ export function VisitsPage() {
           />
           <Select
             aria-label="Filtrar por entrevistador"
-            value={entrevistador}
+            value={role === 'entrevistador' ? (meuEntrevistador?.id ?? '__sem_vinculo__') : entrevistador}
             onValueChange={setEntrevistador}
-            options={[
-              { value: 'todos', label: 'Todos os responsáveis' },
-              ...(equipe ?? []).map((m) => ({ value: m.id, label: m.full_name })),
-            ]}
+            disabled={role === 'entrevistador'}
+            options={role === 'entrevistador'
+              ? (meuEntrevistador ? [{ value: meuEntrevistador.id, label: meuEntrevistador.full_name }] : [{ value: '__sem_vinculo__', label: 'Conta ainda sem vínculo na equipe' }])
+              : [
+                  { value: 'todos', label: 'Todos os responsáveis' },
+                  ...(equipe ?? []).map((m) => ({ value: m.id, label: m.full_name })),
+                ]}
           />
           <Select
             aria-label="Filtrar por bairro"
@@ -456,6 +469,7 @@ export function VisitsPage() {
             <div className="divide-y divide-border">
               {visiveis.map((v) => {
                 const semResponsavel = !v.interviewer_id;
+                const podeAtuar = podeAtuarNaVisita(v);
                 const atrasada = visitaAtrasadaHa48Horas(v);
                 const endereco = v.case_item?.address;
                 const cidadao = v.case_item?.citizen;
@@ -555,8 +569,8 @@ export function VisitsPage() {
                         >
                           <Printer className="h-3.5 w-3.5" /> Ordem de visita
                         </Button>
-                        {canWrite ? <>
-                          {v.result_item ? <Button size="sm" variant="outline" onClick={() => void exportarComprovanteVisitaPdf(v).catch(() => toast.error('Não foi possível gerar o comprovante.'))}><Printer className="h-3.5 w-3.5" /> Comprovante PDF</Button> : null}
+                        {v.result_item ? <Button size="sm" variant="outline" onClick={() => void exportarComprovanteVisitaPdf(v).catch(() => toast.error('Não foi possível gerar o comprovante.'))}><Printer className="h-3.5 w-3.5" /> Comprovante PDF</Button> : null}
+                        {podeAtuar ? <>
                           {v.status !== 'realizado' && v.status !== 'cancelado' ? (
                             <>
                               <Button size="sm" onClick={() => {
@@ -564,12 +578,14 @@ export function VisitsPage() {
                               }}>
                                 <CheckCircle2 className="h-3.5 w-3.5" /> Concluir visita
                               </Button>
-                              <Button variant="outline" size="sm" onClick={() => {
-                                setAtribuirAberto(v);
-                                setResponsavel(v.interviewer_id ?? '');
-                              }}>
-                                <Pencil className="h-3.5 w-3.5" /> {semResponsavel ? 'Atribuir' : 'Trocar resp.'}
-                              </Button>
+                              {canManage ? (
+                                <Button variant="outline" size="sm" onClick={() => {
+                                  setAtribuirAberto(v);
+                                  setResponsavel(v.interviewer_id ?? '');
+                                }}>
+                                  <Pencil className="h-3.5 w-3.5" /> {semResponsavel ? 'Atribuir' : 'Trocar resp.'}
+                                </Button>
+                              ) : null}
                               <Button
                                 variant="outline"
                                 size="sm"

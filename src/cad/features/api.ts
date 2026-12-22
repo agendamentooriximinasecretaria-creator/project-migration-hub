@@ -52,6 +52,75 @@ async function orgId(): Promise<string> {
   return organizationId;
 }
 
+type OperadorAtual =
+  | { tipo: 'gestao' | 'recepcao' }
+  | { tipo: 'entrevistador'; teamMemberId: string };
+
+async function identificarOperadorAtual(organizationId: string): Promise<OperadorAtual> {
+  const sb = exigirSupabase();
+  const { data: podeGerenciar, error: erroGestao } = await sb.rpc('fn_can_manage');
+  if (erroGestao) throw new Error('Não foi possível validar sua permissão de gestão.');
+  if (podeGerenciar === true) return { tipo: 'gestao' };
+
+  const { data: sessao, error: erroSessao } = await sb.auth.getUser();
+  if (erroSessao || !sessao.user) throw new Error('Sua sessão expirou. Entre novamente.');
+  const { data: perfil, error: erroPerfil } = await sb.from('profiles')
+    .select('user_roles(role)')
+    .eq('id', sessao.user.id)
+    .eq('organization_id', organizationId)
+    .eq('active', true)
+    .maybeSingle();
+  if (erroPerfil) throw new Error('Não foi possível validar o perfil do usuário.');
+  const papel = (perfil as unknown as { user_roles?: { role: AppRole }[] } | null)?.user_roles?.[0]?.role;
+
+  if (papel === 'recepcao') return { tipo: 'recepcao' };
+  if (papel === 'entrevistador') {
+    const { data: membro, error: erroMembro } = await sb.from('team_members')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .eq('profile_id', sessao.user.id)
+      .eq('active', true)
+      .maybeSingle();
+    if (erroMembro) throw new Error('Não foi possível localizar seu vínculo na equipe.');
+    if (!membro?.id) {
+      throw new Error('Seu login ainda não está vinculado a um entrevistador da equipe. Peça à gestão para fazer o vínculo.');
+    }
+    return { tipo: 'entrevistador', teamMemberId: membro.id };
+  }
+  throw new Error('Seu perfil não possui permissão para esta operação.');
+}
+
+async function exigirAcessoAVisita(organizationId: string, interviewerId: string | null): Promise<OperadorAtual> {
+  const operador = await identificarOperadorAtual(organizationId);
+  if (operador.tipo === 'gestao') return operador;
+  if (operador.tipo === 'entrevistador' && interviewerId && operador.teamMemberId === interviewerId) return operador;
+  throw new Error('Esta visita não está atribuída ao seu usuário. Somente a gestão ou o entrevistador responsável pode alterá-la.');
+}
+
+async function escopoEntrevistadorDaSessao(organizationId: string): Promise<{ ehEntrevistador: boolean; teamMemberId: string | null }> {
+  const sb = exigirSupabase();
+  const { data: sessao, error: erroSessao } = await sb.auth.getUser();
+  if (erroSessao || !sessao.user) throw new Error('Sua sessão expirou. Entre novamente.');
+  const { data: perfil, error: erroPerfil } = await sb.from('profiles')
+    .select('user_roles(role)')
+    .eq('id', sessao.user.id)
+    .eq('organization_id', organizationId)
+    .eq('active', true)
+    .maybeSingle();
+  if (erroPerfil) throw new Error('Não foi possível validar seu perfil para consultar as visitas.');
+  const papel = (perfil as unknown as { user_roles?: { role: AppRole }[] } | null)?.user_roles?.[0]?.role;
+  if (papel !== 'entrevistador') return { ehEntrevistador: false, teamMemberId: null };
+
+  const { data: membro, error: erroMembro } = await sb.from('team_members')
+    .select('id')
+    .eq('organization_id', organizationId)
+    .eq('profile_id', sessao.user.id)
+    .eq('active', true)
+    .maybeSingle();
+  if (erroMembro) throw new Error('Não foi possível localizar seu vínculo na equipe.');
+  return { ehEntrevistador: true, teamMemberId: membro?.id ?? null };
+}
+
 export async function listNeighborhoods(): Promise<string[]> {
   if (modoDemo) return demo.demoListNeighborhoods();
   const organizationId = await orgId();
@@ -1080,6 +1149,8 @@ export async function createTeamMember(dados: { full_name: string; role_title?: 
   if (modoDemo) return demo.demoCreateTeamMember(dados);
   const sb = exigirSupabase();
   const org = await orgId();
+  const operador = await identificarOperadorAtual(org);
+  if (operador.tipo !== 'gestao') throw new Error('Somente a gestão pode cadastrar integrantes da equipe.');
   const { data, error } = await sb
     .from('team_members')
     .insert({ organization_id: org, full_name: dados.full_name.trim().toUpperCase(), role_title: dados.role_title || null })
@@ -1089,9 +1160,38 @@ export async function createTeamMember(dados: { full_name: string; role_title?: 
   return data as TeamMember;
 }
 
-export async function updateTeamMember(id: string, dados: Partial<Pick<TeamMember, 'full_name' | 'role_title' | 'active'>>): Promise<void> {
+export async function updateTeamMember(id: string, dados: Partial<Pick<TeamMember, 'full_name' | 'role_title' | 'active' | 'profile_id'>>): Promise<void> {
   if (modoDemo) return demo.demoUpdateTeamMember(id, dados);
-  const { error } = await exigirSupabase().from('team_members').update(dados).eq('id', id);
+  const sb = exigirSupabase();
+  const organizationId = await orgId();
+  const operador = await identificarOperadorAtual(organizationId);
+  if (operador.tipo !== 'gestao') throw new Error('Somente a gestão pode alterar o cadastro e o vínculo da equipe.');
+
+  if (dados.profile_id) {
+    const { data: perfil, error: erroPerfil } = await sb.from('profiles')
+      .select('id, user_roles(role)')
+      .eq('id', dados.profile_id)
+      .eq('organization_id', organizationId)
+      .eq('active', true)
+      .maybeSingle();
+    if (erroPerfil) throw new Error('Não foi possível validar a conta selecionada.');
+    const papel = (perfil as unknown as { id: string; user_roles?: { role: AppRole }[] } | null)?.user_roles?.[0]?.role;
+    if (!perfil || papel !== 'entrevistador') {
+      throw new Error('Vincule somente uma conta ativa com o perfil Entrevistador desta organização.');
+    }
+    const { data: vinculoExistente, error: erroVinculo } = await sb.from('team_members')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .eq('profile_id', dados.profile_id)
+      .neq('id', id)
+      .maybeSingle();
+    if (erroVinculo) throw new Error('Não foi possível verificar se essa conta já está vinculada.');
+    if (vinculoExistente) throw new Error('Essa conta já está vinculada a outro integrante da equipe.');
+  }
+
+  const { error } = await sb.from('team_members').update(dados)
+    .eq('organization_id', organizationId)
+    .eq('id', id);
   if (error) throw new Error(error.message);
 }
 
@@ -1110,33 +1210,46 @@ export async function listAppointments(filters: {
   if (modoDemo) return demo.demoListAppointments(filters);
   const organizationId = await orgId();
   const sb = exigirSupabase();
-  const registros: Appointment[] = [];
+  const escopoEntrevistador = await escopoEntrevistadorDaSessao(organizationId);
+  if (escopoEntrevistador.ehEntrevistador && !escopoEntrevistador.teamMemberId) return [];
   const tamanhoPagina = 500;
+  const carregarAgendamentos = async (modo: 'todos' | 'data' | 'sem-data'): Promise<Appointment[]> => {
+    const carregados: Appointment[] = [];
+    for (let inicio = 0; ; ) {
+      let consulta = sb.from('appointments').select(JOIN_APPT, { count: 'exact' })
+        .eq('organization_id', organizationId)
+        .eq('case_item.organization_id', organizationId)
+        .eq('case_item.citizen.organization_id', organizationId);
+      if (modo === 'data' && filters.date) consulta = consulta.eq('scheduled_date', filters.date);
+      if (modo === 'sem-data') {
+        consulta = consulta.is('scheduled_date', null).in('status', ['agendado', 'reagendado']);
+      }
+      if (escopoEntrevistador.ehEntrevistador && escopoEntrevistador.teamMemberId) {
+        consulta = consulta.eq('assigned_to', escopoEntrevistador.teamMemberId);
+      } else if (filters.interviewer_id === 'abertos') {
+        consulta = consulta.is('assigned_to', null);
+      } else if (filters.interviewer_id && filters.interviewer_id !== 'todos') {
+        consulta = consulta.eq('assigned_to', filters.interviewer_id);
+      }
 
-  for (let inicio = 0; ; ) {
-    let consulta = sb.from('appointments').select(JOIN_APPT, { count: 'exact' })
-      .eq('organization_id', organizationId)
-      .eq('case_item.organization_id', organizationId)
-      .eq('case_item.citizen.organization_id', organizationId);
-    if (filters.date) consulta = consulta.eq('scheduled_date', filters.date);
-    if (filters.interviewer_id === 'abertos') {
-      consulta = consulta.is('assigned_to', null);
-    } else if (filters.interviewer_id && filters.interviewer_id !== 'todos') {
-      consulta = consulta.eq('assigned_to', filters.interviewer_id);
+      const { data, error, count } = await consulta
+        .order('scheduled_date', { ascending: true, nullsFirst: false })
+        .order('scheduled_time', { ascending: true, nullsFirst: false })
+        .range(inicio, inicio + tamanhoPagina - 1);
+      if (error) throw new Error(error.message);
+
+      const pagina = (data ?? []) as unknown as Appointment[];
+      carregados.push(...pagina);
+      const total = count ?? inicio + pagina.length;
+      if (pagina.length < tamanhoPagina || inicio + pagina.length >= total) break;
+      inicio += pagina.length;
     }
+    return carregados;
+  };
 
-    const { data, error, count } = await consulta
-      .order('scheduled_date', { ascending: true, nullsFirst: false })
-      .order('scheduled_time', { ascending: true, nullsFirst: false })
-      .range(inicio, inicio + tamanhoPagina - 1);
-    if (error) throw new Error(error.message);
-
-    const pagina = (data ?? []) as unknown as Appointment[];
-    registros.push(...pagina);
-    const total = count ?? inicio + pagina.length;
-    if (pagina.length < tamanhoPagina || inicio + pagina.length >= total) break;
-    inicio += pagina.length;
-  }
+  const registros = filters.date
+    ? (await Promise.all([carregarAgendamentos('data'), carregarAgendamentos('sem-data')])).flat()
+    : await carregarAgendamentos('todos');
 
   const idsCidadaos = Array.from(new Set(registros.flatMap((item) => item.case_item?.citizen_id ? [item.case_item.citizen_id] : [])));
   const enderecos = await enderecosAtuaisPorCidadaos(idsCidadaos, organizationId);
@@ -1160,10 +1273,42 @@ export async function listAppointments(filters: {
 export async function assignCase(id: string, memberId: string | null): Promise<void> {
   if (modoDemo) return demo.demoAssignCase(id, memberId);
   const sb = exigirSupabase();
-  const { error } = await sb.from('service_cases').update({ assigned_to: memberId, updated_at: new Date().toISOString() }).eq('id', id);
+  const organizationId = await orgId();
+  const operador = await identificarOperadorAtual(organizationId);
+  if (operador.tipo !== 'gestao') throw new Error('Somente a gestão pode distribuir ou trocar o responsável por uma visita.');
+  if (memberId) {
+    const { data: membro, error: erroMembro } = await sb.from('team_members')
+      .select('id')
+      .eq('id', memberId)
+      .eq('organization_id', organizationId)
+      .eq('active', true)
+      .maybeSingle();
+    if (erroMembro) throw new Error(erroMembro.message);
+    if (!membro) throw new Error('O entrevistador selecionado não está ativo nesta organização.');
+  }
+
+  const { data: casoAtualizado, error } = await sb.from('service_cases')
+    .update({ assigned_to: memberId, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('organization_id', organizationId)
+    .select('id')
+    .maybeSingle();
   if (error) throw new Error(error.message);
-  await sb.from('appointments').update({ assigned_to: memberId, updated_at: new Date().toISOString() }).eq('case_id', id).in('status', ['agendado', 'reagendado']);
-  await sb.from('visits').update({ interviewer_id: memberId, updated_at: new Date().toISOString() }).eq('case_id', id).neq('status', 'realizado');
+  if (!casoAtualizado) throw new Error('Atendimento não encontrado nesta organização.');
+
+  const { error: erroAgendamentos } = await sb.from('appointments')
+    .update({ assigned_to: memberId, updated_at: new Date().toISOString() })
+    .eq('organization_id', organizationId)
+    .eq('case_id', id)
+    .in('status', ['agendado', 'reagendado']);
+  if (erroAgendamentos) throw new Error(erroAgendamentos.message);
+
+  const { error: erroVisitas } = await sb.from('visits')
+    .update({ interviewer_id: memberId, updated_at: new Date().toISOString() })
+    .eq('organization_id', organizationId)
+    .eq('case_id', id)
+    .neq('status', 'realizado');
+  if (erroVisitas) throw new Error(erroVisitas.message);
 }
 
 export async function createAppointment(
@@ -1172,6 +1317,11 @@ export async function createAppointment(
 ): Promise<Appointment> {
   if (modoDemo) return demo.demoCreateAppointment(dados);
   const sb = exigirSupabase();
+  const organizationId = await orgId();
+  const operador = await identificarOperadorAtual(organizationId);
+  if (operador.tipo !== 'gestao' && operador.tipo !== 'recepcao') {
+    throw new Error('Somente a gestão ou a recepção pode criar e distribuir agendamentos.');
+  }
 
   // O RPC grava agendamento, visita e atualização do atendimento em conjunto.
   const { data: appointmentId, error: bundleError } = await sb.rpc('fn_create_appointment_bundle', {
@@ -1195,20 +1345,49 @@ export async function createAppointment(
 export async function updateAppointment(id: string, dados: Partial<Pick<Appointment, 'scheduled_date' | 'scheduled_time' | 'assigned_to' | 'status' | 'notes'>>): Promise<void> {
   if (modoDemo) return demo.demoUpdateAppointment(id, dados);
   const sb = exigirSupabase();
-  const { data, error } = await sb.from('appointments').update({ ...dados, updated_at: new Date().toISOString() }).eq('id', id).select('*').single();
+  const organizationId = await orgId();
+  const { data: anterior, error: erroAnterior } = await sb.from('appointments')
+    .select('assigned_to')
+    .eq('id', id)
+    .eq('organization_id', organizationId)
+    .maybeSingle();
+  if (erroAnterior) throw erroAnterior;
+  if (!anterior) throw new Error('Agendamento não encontrado nesta organização.');
+  const operador = await identificarOperadorAtual(organizationId);
+  if (operador.tipo === 'entrevistador') {
+    if (anterior.assigned_to !== operador.teamMemberId) {
+      throw new Error('Este agendamento não está atribuído ao seu usuário.');
+    }
+    if (Object.prototype.hasOwnProperty.call(dados, 'assigned_to')) {
+      throw new Error('Entrevistadores não podem redistribuir visitas. Solicite à gestão.');
+    }
+  } else if (operador.tipo !== 'gestao' && operador.tipo !== 'recepcao') {
+    throw new Error('Seu perfil não pode alterar agendamentos.');
+  }
+
+  const { data, error } = await sb.from('appointments').update({ ...dados, updated_at: new Date().toISOString() })
+    .eq('id', id).eq('organization_id', organizationId).select('*').single();
   if (error) throw new Error(error.message);
   const appt = data as Appointment;
-  if (dados.scheduled_date) await sb.from('service_cases').update({ appointment_date: dados.scheduled_date }).eq('id', appt.case_id);
-  if (dados.assigned_to) await sb.from('service_cases').update({ assigned_to: dados.assigned_to }).eq('id', appt.case_id);
-  if (dados.status === 'realizado') await sb.from('service_cases').update({ visit_status: 'realizado' }).eq('id', appt.case_id);
-  if (dados.status === 'cancelado') await sb.from('service_cases').update({ visit_status: 'cancelado' }).eq('id', appt.case_id);
-  if (dados.status === 'reagendado') await sb.from('service_cases').update({ visit_status: 'reagendado' }).eq('id', appt.case_id);
-  await sb.from('visits').update({
+  const atualizacaoCaso: Record<string, unknown> = {};
+  if (dados.scheduled_date) atualizacaoCaso.appointment_date = dados.scheduled_date;
+  if (Object.prototype.hasOwnProperty.call(dados, 'assigned_to')) atualizacaoCaso.assigned_to = dados.assigned_to ?? null;
+  if (dados.status === 'realizado' || dados.status === 'cancelado' || dados.status === 'reagendado') {
+    atualizacaoCaso.visit_status = dados.status;
+  }
+  if (Object.keys(atualizacaoCaso).length > 0) {
+    const { error: erroCaso } = await sb.from('service_cases').update(atualizacaoCaso)
+      .eq('id', appt.case_id)
+      .eq('organization_id', organizationId);
+    if (erroCaso) throw new Error(erroCaso.message);
+  }
+  const { error: erroVisitas } = await sb.from('visits').update({
     ...(dados.scheduled_date ? { scheduled_date: dados.scheduled_date } : {}),
-    ...(dados.assigned_to ? { interviewer_id: dados.assigned_to } : {}),
+    ...(Object.prototype.hasOwnProperty.call(dados, 'assigned_to') ? { interviewer_id: dados.assigned_to ?? null } : {}),
     ...(dados.status ? { status: dados.status } : {}),
     updated_at: new Date().toISOString(),
-  }).eq('appointment_id', id);
+  }).eq('organization_id', organizationId).eq('appointment_id', id);
+  if (erroVisitas) throw new Error(erroVisitas.message);
 }
 
 /* --------------------------------------------------------------- visitas --- */
@@ -1406,6 +1585,16 @@ export async function listVisits(
 
   const organizationId = await orgId();
   const sb = exigirSupabase();
+  const escopoEntrevistador = await escopoEntrevistadorDaSessao(organizationId);
+  if (escopoEntrevistador.ehEntrevistador && !escopoEntrevistador.teamMemberId) {
+    if (filters.page === undefined) return [];
+    const page = Math.max(1, Math.floor(filters.page));
+    const pageSize = Math.min(100, Math.max(1, Math.floor(filters.pageSize ?? 30)));
+    return {
+      items: [], total: 0, page, pageSize,
+      counts: Object.fromEntries(VISIT_STATUS_VALUES.map((status) => [status, 0])) as Record<VisitStatus, number>,
+    };
+  }
   const montarConsulta = (statusOverride?: VisitStatus, somenteContagem = false) => {
     const selecaoContagem = 'id, case_item:service_cases!visits_case_id_fkey!inner(id, organization_id, citizen:citizens!inner(id, organization_id))';
     let consulta = sb.from('visits')
@@ -1415,7 +1604,9 @@ export async function listVisits(
       .eq('case_item.citizen.organization_id', organizationId);
     const statusAplicado = filters.status && filters.status !== 'todos' ? filters.status : statusOverride;
     if (statusAplicado) consulta = consulta.eq('status', statusAplicado);
-    if (filters.interviewer_id && filters.interviewer_id !== 'todos') {
+    if (escopoEntrevistador.ehEntrevistador && escopoEntrevistador.teamMemberId) {
+      consulta = consulta.eq('interviewer_id', escopoEntrevistador.teamMemberId);
+    } else if (filters.interviewer_id && filters.interviewer_id !== 'todos') {
       consulta = consulta.eq('interviewer_id', filters.interviewer_id);
     }
     if (filters.date) {
@@ -1427,12 +1618,24 @@ export async function listVisits(
     return consulta;
   };
 
-  // Sem paginação, mantém o contrato legado de array completo usado por metas e roteirização.
+  // Sem paginação, mantém o array completo usado por exportações e roteirização,
+  // percorrendo lotes menores que o limite padrão do PostgREST/Supabase.
   if (filters.page === undefined) {
-    const { data, error } = await montarConsulta().order('scheduled_date', { ascending: false })
-      .order('scheduled_time', { ascending: false }).order('id', { ascending: true });
-    if (error) throw new Error(error.message);
-    const visitas = mapearVisitas((data ?? []) as unknown as (Visit & { result_item?: VisitResult | VisitResult[] | null | undefined })[]);
+    const linhas: (Visit & { result_item?: VisitResult | VisitResult[] | null | undefined })[] = [];
+    const tamanhoLote = 500;
+    for (let inicio = 0; ; ) {
+      const { data, error, count } = await montarConsulta().order('scheduled_date', { ascending: false })
+        .order('scheduled_time', { ascending: false })
+        .order('id', { ascending: true })
+        .range(inicio, inicio + tamanhoLote - 1);
+      if (error) throw new Error(error.message);
+      const pagina = (data ?? []) as unknown as (Visit & { result_item?: VisitResult | VisitResult[] | null | undefined })[];
+      linhas.push(...pagina);
+      const total = count ?? inicio + pagina.length;
+      if (pagina.length < tamanhoLote || inicio + pagina.length >= total) break;
+      inicio += pagina.length;
+    }
+    const visitas = mapearVisitas(linhas);
     const visitasComEndereco = await anexarEnderecoDasVisitas(visitas, organizationId);
     return visitasComEndereco.filter((visita) => {
       if (filters.neighborhood?.trim()) {
@@ -1504,6 +1707,8 @@ export async function listVisitsByIds(
     return todas.filter((visita) => ids.includes(visita.id));
   }
   const organizationId = await orgId();
+  const escopoEntrevistador = await escopoEntrevistadorDaSessao(organizationId);
+  if (escopoEntrevistador.ehEntrevistador && !escopoEntrevistador.teamMemberId) return [];
   let consulta = exigirSupabase().from('visits')
     .select(JOIN_VISIT)
     .eq('organization_id', organizationId)
@@ -1511,7 +1716,11 @@ export async function listVisitsByIds(
     .eq('case_item.citizen.organization_id', organizationId)
     .in('id', ids);
   if (filters.status && filters.status !== 'todos') consulta = consulta.eq('status', filters.status);
-  if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('interviewer_id', filters.interviewer_id);
+  if (escopoEntrevistador.ehEntrevistador && escopoEntrevistador.teamMemberId) {
+    consulta = consulta.eq('interviewer_id', escopoEntrevistador.teamMemberId);
+  } else if (filters.interviewer_id && filters.interviewer_id !== 'todos') {
+    consulta = consulta.eq('interviewer_id', filters.interviewer_id);
+  }
   if (filters.date) {
     consulta = consulta.eq('scheduled_date', filters.date);
   } else {
@@ -1541,6 +1750,17 @@ export async function updateVisit(id: string, dados: Partial<Pick<Visit, 'status
   if (modoDemo) return demo.demoUpdateVisit(id, dados);
   const sb = exigirSupabase();
   const org = await orgId();
+  const { data: anterior, error: erroAnterior } = await sb.from('visits')
+    .select('case_id, interviewer_id')
+    .eq('id', id)
+    .eq('organization_id', org)
+    .maybeSingle();
+  if (erroAnterior) throw erroAnterior;
+  if (!anterior) throw new Error('Visita não encontrada nesta organização.');
+  const operador = await exigirAcessoAVisita(org, anterior.interviewer_id);
+  if (operador.tipo === 'entrevistador' && Object.prototype.hasOwnProperty.call(dados, 'interviewer_id')) {
+    throw new Error('Entrevistadores não podem transferir visitas para outras pessoas.');
+  }
   const { data, error } = await sb.from('visits')
     .update({ ...dados, updated_at: new Date().toISOString() })
     .eq('id', id)
@@ -1575,14 +1795,15 @@ export async function completeVisitWithResult(
   const captura = capture ?? {};
   const stableResultId = requestId || novoIdempotencyKey();
   const { data: visitaBruta, error: erroVisita } = await sb.from('visits')
-    .select('id, case_id, status, actual_date, updated_at')
+    .select('id, case_id, status, actual_date, updated_at, interviewer_id')
     .eq('id', visitId)
     .eq('organization_id', org)
     .maybeSingle();
   if (erroVisita) throw erroVisita;
   if (!visitaBruta) throw new Error('Visita não encontrada ou inacessível nesta organização.');
   if (visitaBruta.status === 'cancelado') throw new Error('A visita já está cancelada e não pode receber resultado.');
-  const visitaAnterior = visitaBruta as Pick<Visit, 'id' | 'case_id' | 'status' | 'actual_date' | 'updated_at'>;
+  await exigirAcessoAVisita(org, visitaBruta.interviewer_id);
+  const visitaAnterior = visitaBruta as Pick<Visit, 'id' | 'case_id' | 'status' | 'actual_date' | 'updated_at' | 'interviewer_id'>;
 
   const { data: casoBruto, error: erroCaso } = await sb.from('service_cases')
     .select('id, visit_status, result, result_detail')
@@ -1739,17 +1960,23 @@ export async function listPending(): Promise<ServiceCase[]> {
   if (modoDemo) return demo.demoListPending();
   const organizationId = await orgId();
   const sb = exigirSupabase();
+  const escopoEntrevistador = await escopoEntrevistadorDaSessao(organizationId);
+  if (escopoEntrevistador.ehEntrevistador && !escopoEntrevistador.teamMemberId) return [];
   const casos: ServiceCase[] = [];
   const tamanhoPagina = 500;
   const statusAbertos: VisitStatus[] = ['agendado', 'pendente', 'reagendado', 'nao_realizado'];
 
   for (let inicio = 0; ; ) {
-    const { data, error, count } = await sb
+    let consulta = sb
       .from('service_cases')
       .select(JOIN_CASE, { count: 'exact' })
       .eq('organization_id', organizationId)
       .is('deleted_at', null)
-      .in('visit_status', statusAbertos)
+      .in('visit_status', statusAbertos);
+    if (escopoEntrevistador.ehEntrevistador && escopoEntrevistador.teamMemberId) {
+      consulta = consulta.eq('assigned_to', escopoEntrevistador.teamMemberId);
+    }
+    const { data, error, count } = await consulta
       .order('appointment_date', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: true })
       .range(inicio, inicio + tamanhoPagina - 1);

@@ -18,12 +18,15 @@ vi.mock('@/cad/demo/localDb', () => ({
 
 import { listVisits } from '@/cad/features/api';
 
-function criarClienteFake(linhas: unknown[] = [], total = 25) {
+function criarClienteFake(linhas: unknown[] = [], total = 25, papel: 'admin' | 'entrevistador' = 'admin') {
   const chamadas: QueryCall[] = [];
   const client = {
     rpc: vi.fn(async () => ({ data: 'org-1', error: null })),
+    auth: { getUser: vi.fn(async () => ({ data: { user: { id: 'user-1' } }, error: null })) },
     from: vi.fn((table: string) => {
       let head = false;
+      let inicio = 0;
+      let fim = 999;
       const query = {
         select: vi.fn((...args: unknown[]) => {
           chamadas.push({ table, method: 'select', args });
@@ -39,13 +42,22 @@ function criarClienteFake(linhas: unknown[] = [], total = 25) {
         gte: vi.fn((...args: unknown[]) => { chamadas.push({ table, method: 'gte', args }); return query; }),
         lte: vi.fn((...args: unknown[]) => { chamadas.push({ table, method: 'lte', args }); return query; }),
         order: vi.fn((...args: unknown[]) => { chamadas.push({ table, method: 'order', args }); return query; }),
-        range: vi.fn((...args: unknown[]) => { chamadas.push({ table, method: 'range', args }); return query; }),
+        range: vi.fn((...args: unknown[]) => {
+          chamadas.push({ table, method: 'range', args });
+          inicio = Number(args[0] ?? 0);
+          fim = Number(args[1] ?? 999);
+          return query;
+        }),
         limit: vi.fn((...args: unknown[]) => { chamadas.push({ table, method: 'limit', args }); return query; }),
+        maybeSingle: vi.fn(async () => ({
+          data: table === 'profiles' ? { user_roles: [{ role: papel }] } : table === 'team_members' ? { id: 'interviewer-1' } : null,
+          error: null,
+        })),
         then: (
           resolve: (value: FakeResponse) => unknown,
           reject?: (reason: unknown) => unknown,
         ) => Promise.resolve({
-          data: head ? null : table === 'visits' ? linhas : [],
+          data: head ? null : table === 'visits' ? linhas.slice(inicio, fim + 1) : [],
           error: null,
           count: total,
         }).then(resolve, reject),
@@ -83,6 +95,24 @@ describe('paginação de visitas no servidor', () => {
     mocks.client = null;
   });
 
+  it('força a listagem de visitas do entrevistador ao próprio vínculo', async () => {
+    const { chamadas } = criarClienteFake(visitasFake(10), 10, 'entrevistador');
+
+    const resultado = await listVisits({ interviewer_id: 'outro-entrevistador' });
+
+    expect(Array.isArray(resultado)).toBe(true);
+    expect(chamadas).toContainEqual({
+      table: 'visits',
+      method: 'eq',
+      args: ['interviewer_id', 'interviewer-1'],
+    });
+    expect(chamadas).not.toContainEqual({
+      table: 'visits',
+      method: 'eq',
+      args: ['interviewer_id', 'outro-entrevistador'],
+    });
+  });
+
   it('aplica range na primeira página e retorna o total exato', async () => {
     const { chamadas } = criarClienteFake(visitasFake(10), 25);
 
@@ -103,16 +133,20 @@ describe('paginação de visitas no servidor', () => {
     expect(chamadas).toContainEqual({ table: 'visits', method: 'eq', args: ['organization_id', 'org-1'] });
   });
 
-  it('mantém o array completo quando page não é informado', async () => {
-    const linhas = visitasFake(3);
-    const { chamadas } = criarClienteFake(linhas, 3);
+  it('mantém o array completo e percorre todas as páginas na exportação', async () => {
+    const linhas = visitasFake(1101);
+    const { chamadas } = criarClienteFake(linhas, linhas.length);
 
     const resultado = await listVisits({});
 
     expect(Array.isArray(resultado)).toBe(true);
     if (!Array.isArray(resultado)) throw new Error('A chamada sem página deve manter o retorno legado.');
-    expect(resultado).toHaveLength(3);
-    expect(chamadas.some((chamada) => chamada.method === 'range')).toBe(false);
+    expect(resultado).toHaveLength(1101);
+    expect(chamadas.filter((chamada) => chamada.method === 'range').map((chamada) => chamada.args)).toEqual([
+      [0, 499],
+      [500, 999],
+      [1000, 1499],
+    ]);
   });
 
   it('combina status, entrevistador, período e organização antes de paginar', async () => {

@@ -339,7 +339,7 @@ export function useCreateTeamMember() {
 export function useUpdateTeamMember() {
   const invalidar = useInvalidar();
   return useMutation({
-    mutationFn: async ({ id, dados }: { id: string; dados: Partial<{ full_name: string; role_title: string | null; active: boolean }> }) => {
+    mutationFn: async ({ id, dados }: { id: string; dados: Partial<{ full_name: string; role_title: string | null; active: boolean; profile_id: string | null }> }) => {
       let enfileirado = false;
       await executarOffline(
         'updateTeamMember',
@@ -724,8 +724,8 @@ export function useImportRows() {
 
 /* -------------------------------------------------------------- usuários --- */
 
-export function useUsers() {
-  return useQuery({ queryKey: ['users'], queryFn: api.listUsers });
+export function useUsers(enabled = true) {
+  return useQuery({ queryKey: ['users'], queryFn: api.listUsers, enabled });
 }
 
 export function useUpdateUser() {
