@@ -38,6 +38,7 @@ import { getCitizenAddressChange, normalizeCitizenAddress, shouldArchiveCitizenA
 import { uppercaseCitizenText } from '@/cad/lib/citizen-text';
 import { addCadUnicoMonths } from '@/cad/lib/cadunico-validity';
 import { distributeCadUnicoValidity, type CadUnicoStatusFilter } from '@/cad/features/goals/goals-utils';
+import { isSafeOrganizationLogoUrl } from '@/cad/lib/organization-logo';
 
 const JOIN_CASE =
   '*, citizen:citizens(id, full_name, cpf, nis, birth_date, phone, mobile, notes, active, cadunico_last_updated_at, created_at, updated_at), assigned_member:team_members!service_cases_assigned_to_fkey(id, full_name), reception_member:team_members!service_cases_reception_id_fkey(id, full_name), reference_year:reference_years(id, year)';
@@ -2006,8 +2007,8 @@ export async function getCadUnicoValidityCounts() {
 export async function updateOrganizationLogo(logoUrl: string | null): Promise<void> {
   if (modoDemo) throw new Error('A personalização do brasão está disponível na organização conectada.');
   const valor = logoUrl?.trim() || null;
-  if (valor && (!/^https:\/\//i.test(valor) || valor.length > 2048)) {
-    throw new Error('Informe uma URL HTTPS válida para o brasão (até 2.048 caracteres).');
+  if (valor && !isSafeOrganizationLogoUrl(valor)) {
+    throw new Error('Informe uma URL HTTPS válida ou uma imagem raster de até 150 KB para o brasão.');
   }
   const sb = exigirSupabase();
   const organizationId = await orgId();

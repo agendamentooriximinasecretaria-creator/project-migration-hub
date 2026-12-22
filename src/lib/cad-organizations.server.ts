@@ -44,14 +44,14 @@ export async function listAuthorizedCadOrganizations(caller:SupabaseClient<Datab
  const{supabaseAdmin}=await import('@/integrations/supabase/client.server');
  const db=supabaseAdmin as unknown as SupabaseClient<any>;
  const{data,error}=await db.from('organizations')
-  .select('id,slug,name,acronym,city,state,status,is_template,organization_type,plan_id,plan_name,monthly_fee,billing_cycle,due_day,max_users,contract_notes,prefeitura_cnpj,module_igd_pbf,module_field_gps,module_cecad_import,modules_configured_at,onboarding_notes,onboarding_completed_at,created_at')
+  .select('id,slug,name,acronym,city,state,status,is_template,organization_type,plan_id,plan_name,monthly_fee,billing_cycle,due_day,max_users,contract_notes,prefeitura_cnpj,logo_url,module_igd_pbf,module_field_gps,module_cecad_import,modules_configured_at,onboarding_notes,onboarding_completed_at,created_at')
   .order('created_at',{ascending:false});
  if(error)throw new Error('Não foi possível listar as organizações. Verifique se a etapa de schema SaaS foi aplicada.');
  type MasterOrganizationRecord = Pick<
   Database['public']['Tables']['organizations']['Row'],
   | 'id' | 'slug' | 'name' | 'acronym' | 'city' | 'state' | 'status' | 'is_template'
   | 'organization_type' | 'plan_id' | 'plan_name' | 'monthly_fee' | 'billing_cycle'
-  | 'due_day' | 'max_users' | 'contract_notes' | 'prefeitura_cnpj'
+  | 'due_day' | 'max_users' | 'contract_notes' | 'prefeitura_cnpj' | 'logo_url'
   | 'module_igd_pbf' | 'module_field_gps' | 'module_cecad_import'
   | 'modules_configured_at' | 'onboarding_notes' | 'onboarding_completed_at' | 'created_at'
  >;
@@ -149,6 +149,7 @@ export async function createAuthorizedCadOrganization(
     organization_type: data.organization_type, plan_id: data.plan_id, plan_name: data.plan_name,
     monthly_fee: data.monthly_fee, billing_cycle: data.billing_cycle, due_day: data.due_day,
     max_users: data.max_users, contract_notes: data.contract_notes ?? null, prefeitura_cnpj: data.prefeitura_cnpj ?? null,
+    logo_url: data.logo_url ?? null,
     seed_default_neighborhoods: data.seed_default_neighborhoods !== false,
     admin_full_name: data.admin_full_name, admin_email: data.admin_email.toLowerCase(), admin_password: data.admin_password,
   };
@@ -156,8 +157,13 @@ export async function createAuthorizedCadOrganization(
   const reservations = () => adminDb.from('master_organization_requests');
 
   const loadOrganization = async (organizationId: string, adminUserId: string) => {
+    if (data.logo_url !== undefined) {
+      const { error: logoError } = await adminDb.from('organizations')
+        .update({ logo_url: data.logo_url ?? null }).eq('id', organizationId);
+      if (logoError) throw new Error('A prefeitura foi criada, mas não foi possível salvar o brasão oficial.');
+    }
     const { data: organization, error } = await adminDb.from('organizations')
-      .select('id, name, slug, status').eq('id', organizationId).single();
+      .select('id, name, slug, status, logo_url').eq('id', organizationId).single();
     if (error || !organization) {
       throw new Error('A solicitação já foi concluída, mas não foi possível carregar a prefeitura. Não repita o cadastro; consulte o Master.');
     }
@@ -446,9 +452,14 @@ export async function updateAuthorizedCadOrganization(
   }
 
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  if (input.logo_url !== undefined) {
+    const { error: logoError } = await supabaseAdmin.from('organizations')
+      .update({ logo_url: input.logo_url ?? null }).eq('id', input.id);
+    if (logoError) throw new Error('Os dados foram atualizados, mas não foi possível salvar o brasão oficial.');
+  }
   const { data, error } = await supabaseAdmin
     .from('organizations')
-    .select('id, slug, name, acronym, city, state, status, is_template, organization_type, plan_id, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, created_at')
+    .select('id, slug, name, acronym, city, state, status, is_template, organization_type, plan_id, plan_name, monthly_fee, billing_cycle, due_day, max_users, contract_notes, logo_url, created_at')
     .eq('id', input.id)
     .single();
 

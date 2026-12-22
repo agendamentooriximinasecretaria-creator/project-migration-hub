@@ -670,8 +670,8 @@ export function useOrganizationLicenseSummary(enabled = true) {
   });
 }
 
-export function useOrganization() {
-  return useQuery({ queryKey: ['organization'], queryFn: api.getOrganization });
+export function useOrganization(enabled = true) {
+  return useQuery({ queryKey: ['organization'], queryFn: api.getOrganization, enabled });
 }
 
 export function useUpdateOrganization() {

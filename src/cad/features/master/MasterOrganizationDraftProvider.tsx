@@ -25,6 +25,7 @@ export type OrganizationForm = {
   due_day: number;
   max_users: number;
   contract_notes: string;
+  logo_url: string;
   admin_full_name: string;
   admin_email: string;
   admin_password: string;
@@ -46,6 +47,7 @@ function createInitialOrganizationForm(): OrganizationForm {
     due_day: 10,
     max_users: 10,
     contract_notes: '',
+    logo_url: '',
     admin_full_name: '',
     admin_email: '',
     admin_password: '',
