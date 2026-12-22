@@ -18,7 +18,7 @@ export function isSafeOrganizationLogoUrl(value: string | null | undefined): boo
   const dataMatch = DATA_IMAGE_PATTERN.exec(candidate);
   if (!dataMatch) return false;
   const encoded = dataMatch[1];
-  if (!encoded.length || encoded.length % 4 !== 0) return false;
+  if (typeof encoded !== 'string' || encoded.length === 0 || encoded.length % 4 !== 0) return false;
   const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
   const byteLength = encoded.length / 4 * 3 - padding;
   return byteLength > 0 && byteLength <= MAX_ORGANIZATION_LOGO_BYTES;
