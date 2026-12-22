@@ -15,16 +15,16 @@ const rotuloPapel: Record<PapelEquipeLegada, string> = {
 export function normalizarChaveEquipeLegada(nome: string): string {
   return nome
     .normalize('NFD')
-    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLocaleUpperCase('pt-BR')
     .replace(/[^A-Z0-9]+/g, ' ')
     .trim()
-    .replace(/\\s+/g, ' ');
+    .replace(/\s+/g, ' ');
 }
 
 function pareceObservacao(texto: string): boolean {
   return texto.length > 80 ||
-    /\\b(realizado|realizada|visita domiciliar|cadastro|atualiza[cç][aã]o|conforme|usu[aá]rio informou|usu[aá]ria informou|diante do exposto|parecer favor[aá]vel)\\b/i.test(texto);
+    /\b(realizado|realizada|visita domiciliar|cadastro|atualiza[cç][aã]o|conforme|usu[aá]rio informou|usu[aá]ria informou|diante do exposto|parecer favor[aá]vel)\b/i.test(texto);
 }
 
 /**
@@ -41,20 +41,20 @@ export function extrairPessoasEquipeLegada(
 
   let texto = original;
   let qualificacao: string | null = null;
-  if (/^ASS\\s*:/i.test(texto)) {
+  if (/^ASS\s*:/i.test(texto)) {
     qualificacao = 'Assistente Social';
-    texto = texto.replace(/^ASS\\s*:\\s*/i, '');
-  } else if (/^COOR\\s*:/i.test(texto)) {
+    texto = texto.replace(/^ASS\s*:\s*/i, '');
+  } else if (/^COOR\s*:/i.test(texto)) {
     qualificacao = 'Coordenação';
-    texto = texto.replace(/^COOR\\s*:\\s*/i, '');
-  } else if (/^TECNICA\\b/i.test(texto)) {
+    texto = texto.replace(/^COOR\s*:\s*/i, '');
+  } else if (/^TECNICA\b/i.test(texto)) {
     qualificacao = 'Técnica';
-    texto = texto.replace(/^TECNICA\\b\\s*/i, '');
+    texto = texto.replace(/^TECNICA\b\s*/i, '');
   }
 
   texto = texto
-    .replace(/\\s*-\\s*CRAS\\b.*$/i, '')
-    .replace(/\\s+CRAS\\b.*$/i, '')
+    .replace(/\s*-\s*CRAS\b.*$/i, '')
+    .replace(/\s+CRAS\b.*$/i, '')
     .trim();
 
   if (normalizarChaveEquipeLegada(texto) === 'NILDA ISADORA') {
@@ -62,7 +62,7 @@ export function extrairPessoasEquipeLegada(
   }
 
   const partes = texto
-    .split(/\\s*(?:\\bE\\b|\\/|\\+|;|,)\\s*/i)
+    .split(/\s*(?:\bE\b|\/|\+|;|,)\s*/i)
     .map((parte) => parte.trim().replace(/^[-:]+|[-:]+$/g, '').trim())
     .filter((parte) => parte.length >= 2 && parte.length <= 60);
 
@@ -72,7 +72,7 @@ export function extrairPessoasEquipeLegada(
     if (!chave || vistos.has(chave)) return [];
     vistos.add(chave);
     return [{
-      nome: nome.replace(/\\s+/g, ' ').toLocaleUpperCase('pt-BR'),
+      nome: nome.replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR'),
       chave,
       papel,
       qualificacao,
