@@ -462,9 +462,9 @@ export function useVisits(filters: {
   date_to?: string | undefined;
   neighborhood?: string | undefined;
   search?: string | undefined;
-}) {
+}, enabled = true) {
   // Contrato legado: metas, roteirização e equipe continuam recebendo o array completo.
-  return useQuery({ queryKey: ['visits', filters], queryFn: () => api.listVisits(filters) });
+  return useQuery({ queryKey: ['visits', filters], queryFn: () => api.listVisits(filters), enabled });
 }
 
 export function usePaginatedVisits(
@@ -479,11 +479,20 @@ export function usePaginatedVisits(
   });
 }
 
-export function useVisitsExport(filters: api.VisitListFilters) {
+export function useVisitsExport(filters: Omit<api.VisitListFilters, 'page' | 'pageSize'>) {
   return useQuery({
     queryKey: ['visits-export', filters],
     queryFn: () => api.listVisits(filters),
     enabled: false,
+  });
+}
+
+export function useVisitsByIds(ids: string[]) {
+  const idsOrdenados = [...ids].sort();
+  return useQuery({
+    queryKey: ['visits-selected', idsOrdenados],
+    queryFn: () => api.listVisitsByIds(idsOrdenados),
+    enabled: idsOrdenados.length > 0,
   });
 }
 
