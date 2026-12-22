@@ -1,5 +1,7 @@
 import { createCadUser } from '@/lib/cad-users.functions';
 import { exigirSupabase, modoDemo } from '@/cad/lib/supabase';
+import { caseFormSchema } from '@/cad/lib/schemas';
+import { executarEtapasComRollback, type EtapaAtualizacao } from '@/cad/features/case-update-transaction';
 import * as demo from '@/cad/demo/localDb';
 import type {
   Appointment,
@@ -197,7 +199,8 @@ export async function listCases(filters: CaseFilters = {}): Promise<Paginated<Se
 export async function getCase(id: string): Promise<ServiceCase> {
   if (modoDemo) return demo.demoGetCase(id);
   const sb = exigirSupabase();
-  const { data, error } = await sb.from('service_cases').select(JOIN_CASE).eq('id', id).single();
+  const organizationId = await orgId();
+  const { data, error } = await sb.from('service_cases').select(JOIN_CASE).eq('id', id).eq('organization_id', organizationId).single();
   if (error) throw new Error(error.message);
   const [caso] = await anexarEnderecos([data as unknown as ServiceCase]);
   if (!caso) throw new Error("Caso não encontrado.");
@@ -226,7 +229,7 @@ async function salvarCidadaoEpidEndereco(
   const cpfFinal = cpf.length === 11 ? cpf : null;
   let citizenId: string | null = existingId ?? ('citizen_id' in values ? values.citizen_id ?? null : null);
   if (cpfFinal && !citizenId) {
-    const { data } = await sb.from('citizens').select('id, deleted_at').eq('cpf', cpfFinal).maybeSingle();
+    const { data } = await sb.from('citizens').select('id, deleted_at').eq('organization_id', org).eq('cpf', cpfFinal).maybeSingle();
     if (data?.deleted_at) throw new Error('Já existe um cidadão com este CPF na lixeira. Restaure o cadastro antes de registrar um novo atendimento.');
     citizenId = (data?.id as string) ?? null;
   }
@@ -265,6 +268,7 @@ async function salvarCidadaoEpidEndereco(
         updated_at: new Date().toISOString(),
       })
       .eq('id', citizenId)
+      .eq('organization_id', org)
       .is('deleted_at', null)
       .select('id')
       .maybeSingle();
@@ -274,8 +278,8 @@ async function salvarCidadaoEpidEndereco(
 
   const nova = normalizeCitizenAddress(values);
   const { data: enderecosAtuais, error: erroEnderecosAtuais } = await sb
-    .from('citizen_addresses').select('id, neighborhood, street_type, street, number, complement')
-    .eq('citizen_id', citizenId).eq('is_current', true).is('deleted_at', null).order('created_at', { ascending: false });
+    .from('citizen_addresses').select('id, neighborhood, street_type, street, number, complement, tenant:citizens!inner(organization_id)')
+    .eq('citizen_id', citizenId).eq('tenant.organization_id', org).eq('is_current', true).is('deleted_at', null).order('created_at', { ascending: false });
   if (erroEnderecosAtuais) throw new Error(erroEnderecosAtuais.message);
   const atual = enderecosAtuais?.[0] ?? null;
   const alteracaoEndereco = getCitizenAddressChange(atual, nova);
@@ -348,75 +352,430 @@ export async function createCase(values: CaseFormValues, requestId = novoIdempot
   return getCase(caseId);
 }
 
-export async function updateCase(id: string, values: CaseFormValues): Promise<ServiceCase> {
+export interface CaseUpdateIds {
+  appointmentId?: string | undefined;
+  visitId?: string | undefined;
+  resultId?: string | undefined;
+}
+
+export async function updateCase(
+  id: string,
+  values: CaseFormValues,
+  ids: CaseUpdateIds = {},
+): Promise<ServiceCase> {
   if (modoDemo) return demo.demoUpdateCase(id, values);
+
+  // Valida o formulário antes de executar qualquer gravação.
+  const validacao = caseFormSchema.safeParse(values);
+  if (!validacao.success) {
+    throw new Error(validacao.error.issues[0]?.message ?? 'Revise os campos obrigatórios antes de salvar.');
+  }
+
   const sb = exigirSupabase();
-  const atual = await getCase(id);
   const org = await orgId();
-  const citizenId = await salvarCidadaoEpidEndereco(sb, org, values, atual.citizen_id);
+  const appointmentId = ids.appointmentId || novoIdempotencyKey();
+  const visitId = ids.visitId || novoIdempotencyKey();
+  const resultId = ids.resultId || novoIdempotencyKey();
+
+  const { data: casoBruto, error: erroCaso } = await sb
+    .from('service_cases')
+    .select('*')
+    .eq('id', id)
+    .eq('organization_id', org)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (erroCaso) throw new Error(`Não foi possível carregar o atendimento para edição: ${erroCaso.message}`);
+  if (!casoBruto) throw new Error('Atendimento não encontrado na organização ativa.');
+  const casoAnterior = casoBruto as ServiceCase;
+
+  const { data: cidadaoBruto, error: erroCidadao } = await sb
+    .from('citizens')
+    .select('*')
+    .eq('id', casoAnterior.citizen_id)
+    .eq('organization_id', org)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (erroCidadao) throw new Error(`Não foi possível carregar o cidadão vinculado: ${erroCidadao.message}`);
+  if (!cidadaoBruto) throw new Error('O cidadão vinculado não pertence à organização ativa ou foi excluído.');
+  const cidadaoAnterior = cidadaoBruto as Citizen;
+
+  // citizen_addresses não possui organization_id: o vínculo é restringido pelo cidadão
+  // previamente validado e pelo relacionamento tenant da consulta.
+  const { data: enderecosBrutos, error: erroEnderecos } = await sb
+    .from('citizen_addresses')
+    .select('*, tenant:citizens!inner(organization_id)')
+    .eq('citizen_id', cidadaoAnterior.id)
+    .eq('tenant.organization_id', org);
+  if (erroEnderecos) throw new Error(`Não foi possível preservar o endereço anterior: ${erroEnderecos.message}`);
+  const enderecosAnteriores = (enderecosBrutos ?? []) as unknown as CitizenAddress[];
+
+  const [{ data: agendamentosBrutos, error: erroAgendamentos }, { data: visitasBrutas, error: erroVisitas }] = await Promise.all([
+    sb.from('appointments').select('*').eq('organization_id', org).eq('case_id', id).order('created_at', { ascending: false }),
+    sb.from('visits').select('*').eq('organization_id', org).eq('case_id', id).order('created_at', { ascending: false }),
+  ]);
+  if (erroAgendamentos) throw new Error(`Não foi possível ler os agendamentos anteriores: ${erroAgendamentos.message}`);
+  if (erroVisitas) throw new Error(`Não foi possível ler as visitas anteriores: ${erroVisitas.message}`);
+  const agendamentosAnteriores = (agendamentosBrutos ?? []) as Appointment[];
+  const visitasAnteriores = (visitasBrutas ?? []) as Visit[];
+  const visitaAtual = visitasAnteriores[0] ?? null;
+
+  let resultadosAnteriores: VisitResult[] = [];
+  if (visitaAtual) {
+    // visit_results não possui organization_id; o join limita a leitura à visita do tenant validado.
+    const { data, error } = await sb
+      .from('visit_results')
+      .select('*, tenant:visits!inner(organization_id)')
+      .eq('visit_id', visitaAtual.id)
+      .eq('tenant.organization_id', org)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(`Não foi possível preservar o resultado anterior: ${error.message}`);
+    resultadosAnteriores = (data ?? []) as unknown as VisitResult[];
+  }
 
   const mudouAgenda =
-    atual.appointment_date !== (values.appointment_date || null) ||
-    (atual.appointment_time ?? null) !== (values.appointment_time || null) ||
-    (atual.assigned_to ?? null) !== (values.assigned_to || null);
+    casoAnterior.appointment_date !== (values.appointment_date || null) ||
+    (casoAnterior.appointment_time ?? null) !== (values.appointment_time || null) ||
+    (casoAnterior.assigned_to ?? null) !== (values.assigned_to || null);
 
-  const { error } = await sb
-    .from('service_cases')
-    .update({
-      case_type: values.case_type,
-      citizen_id: citizenId,
-      reference_year_id: values.reference_year_id || atual.reference_year_id,
-      appointment_date: values.appointment_date || null,
-      appointment_time: values.appointment_time || null,
-      situation: values.situation || null,
-      visit_status: values.visit_status,
-      observation: values.observation?.trim() || null,
-      result: values.result || null,
-      result_detail: values.result_detail?.trim() || null,
-      assigned_to: values.assigned_to || null,
-      reception_id: values.reception_id || null,
-    })
-    .eq('id', id);
-  if (error) throw new Error(error.message);
+  const alteracaoCaso = {
+    case_type: values.case_type,
+    citizen_id: casoAnterior.citizen_id,
+    reference_year_id: values.reference_year_id || casoAnterior.reference_year_id,
+    appointment_date: values.appointment_date || null,
+    appointment_time: values.appointment_time || null,
+    situation: values.situation || null,
+    visit_status: values.visit_status,
+    observation: values.observation?.trim() || null,
+    result: values.result || null,
+    result_detail: values.result_detail?.trim() || null,
+    assigned_to: values.assigned_to || null,
+    reception_id: values.reception_id || null,
+  };
+
+  const etapas: EtapaAtualizacao[] = [
+    {
+      nome: 'cidadão e endereço',
+      executar: async () => {
+        const citizenId = await salvarCidadaoEpidEndereco(sb, org, values, casoAnterior.citizen_id);
+        if (citizenId !== casoAnterior.citizen_id) {
+          throw new Error('O vínculo do cidadão foi alterado inesperadamente; a edição foi interrompida.');
+        }
+      },
+      reverter: async () => {
+        const { error: erroRestaurarCidadao } = await sb
+          .from('citizens')
+          .update({
+            full_name: cidadaoAnterior.full_name,
+            cpf: cidadaoAnterior.cpf,
+            nis: cidadaoAnterior.nis,
+            birth_date: cidadaoAnterior.birth_date,
+            phone: cidadaoAnterior.phone,
+            mobile: cidadaoAnterior.mobile,
+            notes: cidadaoAnterior.notes,
+            social_benefits: cidadaoAnterior.social_benefits ?? [],
+            cadunico_last_updated_at: cidadaoAnterior.cadunico_last_updated_at ?? null,
+            updated_at: cidadaoAnterior.updated_at,
+          })
+          .eq('id', cidadaoAnterior.id)
+          .eq('organization_id', org);
+        if (erroRestaurarCidadao) throw erroRestaurarCidadao;
+
+        const { data: enderecosDepois, error: erroLerDepois } = await sb
+          .from('citizen_addresses')
+          .select('id, tenant:citizens!inner(organization_id)')
+          .eq('citizen_id', cidadaoAnterior.id)
+          .eq('tenant.organization_id', org);
+        if (erroLerDepois) throw erroLerDepois;
+        const idsOriginais = new Set(enderecosAnteriores.map((item) => item.id));
+        const idsNovos = (enderecosDepois ?? [])
+          .map((item) => (item as { id: string }).id)
+          .filter((addressId) => !idsOriginais.has(addressId));
+        if (idsNovos.length > 0) {
+          const { error } = await sb.from('citizen_addresses')
+            .update({ is_current: false })
+            .eq('citizen_id', cidadaoAnterior.id)
+            .in('id', idsNovos);
+          if (error) throw error;
+        }
+        for (const endereco of enderecosAnteriores) {
+          const { error } = await sb.from('citizen_addresses')
+            .update({ is_current: endereco.is_current })
+            .eq('citizen_id', cidadaoAnterior.id)
+            .eq('id', endereco.id);
+          if (error) throw error;
+        }
+      },
+    },
+    {
+      nome: 'atendimento',
+      executar: async () => {
+        const { data, error } = await sb
+          .from('service_cases')
+          .update(alteracaoCaso)
+          .eq('id', id)
+          .eq('organization_id', org)
+          .select('id')
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('O atendimento não foi atualizado na organização ativa.');
+      },
+      reverter: async () => {
+        const { error } = await sb
+          .from('service_cases')
+          .update({
+            case_type: casoAnterior.case_type,
+            citizen_id: casoAnterior.citizen_id,
+            reference_year_id: casoAnterior.reference_year_id,
+            appointment_date: casoAnterior.appointment_date,
+            appointment_time: casoAnterior.appointment_time,
+            situation: casoAnterior.situation,
+            visit_status: casoAnterior.visit_status,
+            observation: casoAnterior.observation,
+            result: casoAnterior.result,
+            result_detail: casoAnterior.result_detail,
+            assigned_to: casoAnterior.assigned_to,
+            reception_id: casoAnterior.reception_id,
+            updated_at: casoAnterior.updated_at,
+            updated_by: casoAnterior.updated_by,
+            updated_by_name: casoAnterior.updated_by_name,
+          })
+          .eq('id', id)
+          .eq('organization_id', org);
+        if (error) throw error;
+      },
+    },
+  ];
 
   if (mudouAgenda) {
-    await sb.from('appointments').update({ status: 'reagendado', updated_at: new Date().toISOString() }).eq('case_id', id).eq('status', 'agendado');
-    const { data: appt } = await sb
-      .from('appointments')
-      .insert({
-        organization_id: org,
-        case_id: id,
-        scheduled_date: values.appointment_date || null,
-        scheduled_time: values.appointment_time || null,
-        assigned_to: values.assigned_to || null,
-        status: values.visit_status === 'realizado' ? 'realizado' : 'agendado',
-      })
-      .select('id')
-      .single();
-    await sb.from('visits').insert({
-      organization_id: org,
-      case_id: id,
-      appointment_id: appt?.id ?? null,
-      interviewer_id: values.assigned_to || null,
-      scheduled_date: values.appointment_date || null,
-      scheduled_time: values.appointment_time || null,
-      status: values.visit_status,
+    etapas.push(
+      {
+        nome: 'encerramento do agendamento anterior',
+        executar: async () => {
+          const { error } = await sb.from('appointments')
+            .update({ status: 'reagendado', updated_at: new Date().toISOString() })
+            .eq('organization_id', org)
+            .eq('case_id', id)
+            .eq('status', 'agendado')
+            .select('id');
+          if (error) throw error;
+        },
+        reverter: async () => {
+          for (const agendamento of agendamentosAnteriores) {
+            const { error } = await sb.from('appointments')
+              .update({ status: agendamento.status, updated_at: agendamento.updated_at })
+              .eq('id', agendamento.id)
+              .eq('organization_id', org)
+              .eq('case_id', id);
+            if (error) throw error;
+          }
+        },
+      },
+      {
+        nome: 'encerramento da visita anterior',
+        executar: async () => {
+          const { error } = await sb.from('visits')
+            .update({ status: 'reagendado', updated_at: new Date().toISOString() })
+            .eq('organization_id', org)
+            .eq('case_id', id)
+            .in('status', ['agendado', 'pendente', 'reagendado'])
+            .select('id');
+          if (error) throw error;
+        },
+        reverter: async () => {
+          for (const visita of visitasAnteriores) {
+            const { error } = await sb.from('visits')
+              .update({ status: visita.status, updated_at: visita.updated_at })
+              .eq('id', visita.id)
+              .eq('organization_id', org)
+              .eq('case_id', id);
+            if (error) throw error;
+          }
+        },
+      },
+      {
+        nome: 'novo agendamento',
+        executar: async () => {
+          const payload = {
+            case_id: id,
+            scheduled_date: values.appointment_date || null,
+            scheduled_time: values.appointment_time || null,
+            assigned_to: values.assigned_to || null,
+            status: values.visit_status === 'realizado' ? 'realizado' : 'agendado',
+          };
+          const { data: existente, error: erroBusca } = await sb.from('appointments')
+            .select('id, case_id')
+            .eq('id', appointmentId)
+            .eq('organization_id', org)
+            .maybeSingle();
+          if (erroBusca) throw erroBusca;
+          if (existente && existente.case_id !== id) throw new Error('O identificador de idempotência do agendamento pertence a outro atendimento.');
+          const { error } = existente
+            ? await sb.from('appointments').update({ ...payload, updated_at: new Date().toISOString() })
+                .eq('id', appointmentId).eq('organization_id', org).select('id').maybeSingle()
+            : await sb.from('appointments').insert({ id: appointmentId, organization_id: org, ...payload }).select('id').single();
+          if (error) throw error;
+        },
+        reverter: async () => {
+          const { error } = await sb.from('appointments')
+            .update({ status: 'cancelado', updated_at: new Date().toISOString() })
+            .eq('id', appointmentId)
+            .eq('organization_id', org)
+            .eq('case_id', id);
+          if (error) throw error;
+        },
+      },
+      {
+        nome: 'nova visita',
+        executar: async () => {
+          const payload = {
+            case_id: id,
+            appointment_id: appointmentId,
+            interviewer_id: values.assigned_to || null,
+            scheduled_date: values.appointment_date || null,
+            scheduled_time: values.appointment_time || null,
+            status: values.visit_status,
+          };
+          const { data: existente, error: erroBusca } = await sb.from('visits')
+            .select('id, case_id')
+            .eq('id', visitId)
+            .eq('organization_id', org)
+            .maybeSingle();
+          if (erroBusca) throw erroBusca;
+          if (existente && existente.case_id !== id) throw new Error('O identificador de idempotência da visita pertence a outro atendimento.');
+          const { error } = existente
+            ? await sb.from('visits').update({ ...payload, updated_at: new Date().toISOString() })
+                .eq('id', visitId).eq('organization_id', org).select('id').maybeSingle()
+            : await sb.from('visits').insert({ id: visitId, organization_id: org, ...payload }).select('id').single();
+          if (error) throw error;
+        },
+        reverter: async () => {
+          const { error } = await sb.from('visits')
+            .update({ status: 'cancelado', updated_at: new Date().toISOString() })
+            .eq('id', visitId)
+            .eq('organization_id', org)
+            .eq('case_id', id);
+          if (error) throw error;
+        },
+      },
+    );
+
+    if (values.result) {
+      etapas.push({
+        nome: 'resultado da nova visita',
+        executar: async () => {
+          const { data: existente, error: erroBusca } = await sb.from('visit_results')
+            .select('id, visit:visits!inner(organization_id)')
+            .eq('visit_id', visitId)
+            .eq('tenant.organization_id', org)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (erroBusca) throw erroBusca;
+          const { error } = existente
+            ? await sb.from('visit_results').update({
+                result: values.result,
+                notes: values.result_detail || null,
+              }).eq('id', existente.id).eq('visit_id', visitId)
+            : await sb.from('visit_results').insert({
+                id: resultId,
+                visit_id: visitId,
+                result: values.result,
+                notes: values.result_detail || null,
+              });
+          if (error) throw error;
+        },
+        reverter: async () => {
+          const { error } = await sb.from('visit_results')
+            .delete()
+            .eq('id', resultId)
+            .eq('visit_id', visitId);
+          if (error) throw error;
+        },
+      });
+    }
+  } else if (visitaAtual) {
+    etapas.push({
+      nome: 'atualização da visita',
+      executar: async () => {
+        const { data, error } = await sb.from('visits')
+          .update({
+            status: values.visit_status,
+            interviewer_id: values.assigned_to || null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', visitaAtual.id)
+          .eq('organization_id', org)
+          .select('id')
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('A visita não foi atualizada na organização ativa.');
+      },
+      reverter: async () => {
+        const { error } = await sb.from('visits')
+          .update({
+            status: visitaAtual.status,
+            interviewer_id: visitaAtual.interviewer_id,
+            updated_at: visitaAtual.updated_at,
+          })
+          .eq('id', visitaAtual.id)
+          .eq('organization_id', org);
+        if (error) throw error;
+      },
     });
-  } else {
-    const { data: visitas } = await sb.from('visits').select('id').eq('case_id', id).order('created_at', { ascending: false }).limit(1);
-    const visitaId = visitas?.[0]?.id as string | undefined;
-    if (visitaId) {
-      await sb.from('visits').update({ status: values.visit_status, interviewer_id: values.assigned_to || null, updated_at: new Date().toISOString() }).eq('id', visitaId);
-      if (values.result) {
-        const { data: existente } = await sb.from('visit_results').select('id').eq('visit_id', visitaId).limit(1).maybeSingle();
-        if (existente?.id) {
-          await sb.from('visit_results').update({ result: values.result, notes: values.result_detail || null }).eq('id', existente.id);
-        } else {
-          await sb.from('visit_results').insert({ visit_id: visitaId, result: values.result, notes: values.result_detail || null });
-        }
-      }
+
+    if (values.result) {
+      const resultadoAnterior = resultadosAnteriores[0] ?? null;
+      let resultadoIdSalvo: string | null = resultadoAnterior?.id ?? null;
+      etapas.push({
+        nome: 'resultado da visita',
+        executar: async () => {
+          if (resultadoAnterior) {
+            const { data, error } = await sb.from('visit_results')
+              .update({ result: values.result, notes: values.result_detail || null })
+              .eq('id', resultadoAnterior.id)
+              .eq('visit_id', visitaAtual.id)
+              .select('id')
+              .maybeSingle();
+            if (error) throw error;
+            if (!data) throw new Error('O resultado anterior deixou de estar disponível para edição.');
+            resultadoIdSalvo = resultadoAnterior.id;
+          } else {
+            const { data, error } = await sb.from('visit_results')
+              .insert({
+                id: resultId,
+                visit_id: visitaAtual.id,
+                result: values.result,
+                notes: values.result_detail || null,
+              })
+              .select('id')
+              .single();
+            if (error) throw error;
+            resultadoIdSalvo = data.id;
+          }
+        },
+        reverter: async () => {
+          if (resultadoAnterior) {
+            const { error } = await sb.from('visit_results')
+              .update({
+                result: resultadoAnterior.result,
+                notes: resultadoAnterior.notes,
+              })
+              .eq('id', resultadoAnterior.id)
+              .eq('visit_id', visitaAtual.id);
+            if (error) throw error;
+          } else if (resultadoIdSalvo) {
+            const { error } = await sb.from('visit_results')
+              .delete()
+              .eq('id', resultadoIdSalvo)
+              .eq('visit_id', visitaAtual.id);
+            if (error) throw error;
+          }
+        },
+      });
     }
   }
+
+  await executarEtapasComRollback(etapas);
   return getCase(id);
 }
 
