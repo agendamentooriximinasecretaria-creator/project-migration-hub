@@ -72,6 +72,25 @@ describe('persistência do armazenamento local do PWA', () => {
     expect(persist).toHaveBeenCalledOnce();
   });
 
+  it('compartilha uma única solicitação quando a inicialização e o registro do PWA ocorrem juntos', async () => {
+    let concluirPersistencia!: (value: boolean) => void;
+    const persistenciaPendente = new Promise<boolean>((resolve) => {
+      concluirPersistencia = resolve;
+    });
+    const persisted = vi.fn().mockResolvedValue(false);
+    const persist = vi.fn(() => persistenciaPendente);
+    vi.stubGlobal('navigator', { storage: { persisted, persist } });
+
+    const primeiraSolicitacao = solicitarPersistenciaStorage();
+    const segundaSolicitacao = solicitarPersistenciaStorage();
+
+    expect(persisted).toHaveBeenCalledOnce();
+    expect(persist).toHaveBeenCalledOnce();
+
+    concluirPersistencia(true);
+    await expect(Promise.all([primeiraSolicitacao, segundaSolicitacao])).resolves.toEqual([true, true]);
+  });
+
   it('solicita persistência automaticamente no fluxo de registerCadOffline()', async () => {
     const persisted = vi.fn().mockResolvedValue(false);
     const persist = vi.fn().mockResolvedValue(true);
