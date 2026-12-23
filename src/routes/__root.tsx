@@ -15,7 +15,7 @@ import { aplicarTema, obterTema } from '@/cad/lib/theme';
 import { AuthProvider } from '@/cad/features/auth/AuthProvider';
 import { Toaster } from 'sonner';
 import { useEffect as useCadEffect } from 'react';
-import { registerCadOffline } from '@/lib/cad-pwa';
+import { registerCadOffline, solicitarPersistenciaStorage } from '@/lib/cad-pwa';
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -127,7 +127,11 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  useCadEffect(() => { void registerCadOffline(); aplicarTema(obterTema()); }, []);
+  useCadEffect(() => {
+    if (typeof window !== 'undefined') void solicitarPersistenciaStorage();
+    void registerCadOffline();
+    aplicarTema(obterTema());
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
