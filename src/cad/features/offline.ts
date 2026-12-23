@@ -74,6 +74,9 @@ let contextoOffline: ContextoOffline | null = null;
 const CHAVE_FILA_LEGADA = 'cad-visita-fila-offline-v1';
 const CHAVE_CONTAGEM = 'cad-visita-fila-offline-count';
 const EVENTO_FILA = 'cad-fila-alterada';
+const LOCK_NAME = 'cadvisita_offline_sync_lock';
+const CANAL_SYNC_NAME = 'cadvisita_offline_sync_channel';
+let canalSync: BroadcastChannel | null = null;
 let sincronizando = false;
 let filaEmMemoria: Operacao[] = [];
 let contextoCarregado: string | null = null;
@@ -129,6 +132,56 @@ function lerContagem(contexto: ContextoOffline | null): number | null {
 
 function notificarFilaAlterada(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_FILA));
+}
+
+function publicarFilaAlteradaParaOutrasAbas(): void {
+  try {
+    canalSync?.postMessage({ tipo: 'fila_alterada' });
+  } catch {
+    // BroadcastChannel é apenas uma notificação; a IndexedDB permanece como fonte da verdade.
+  }
+}
+
+async function recarregarFilaAposNotificacaoRemota(): Promise<void> {
+  const contexto = contextoOffline;
+  if (!contexto) return;
+  const chave = chaveContexto(contexto);
+
+  try {
+    // Aguarda eventual carga inicial antes de invalidar o snapshot em memória.
+    if (cargaContexto) await cargaContexto;
+    if (!contextoOffline || chaveContexto(contextoOffline) !== chave) return;
+    contextoCarregado = null;
+    await garantirFilaCarregada();
+    notificarFilaAlterada();
+  } catch {
+    // A falha de atualização visual não pode apagar nem alterar pendências persistidas.
+  }
+}
+
+function garantirCanalSync(): void {
+  if (canalSync || typeof BroadcastChannel === 'undefined') return;
+  try {
+    canalSync = new BroadcastChannel(CANAL_SYNC_NAME);
+    canalSync.onmessage = (event: MessageEvent<unknown>) => {
+      const mensagem = event.data as { tipo?: unknown } | null;
+      if (mensagem?.tipo === 'fila_alterada') {
+        void recarregarFilaAposNotificacaoRemota();
+      }
+    };
+  } catch {
+    canalSync = null;
+  }
+}
+
+function fecharCanalSync(): void {
+  try {
+    canalSync?.close();
+  } catch {
+    // O suporte a BroadcastChannel pode ser parcial em ambientes embarcados.
+  } finally {
+    canalSync = null;
+  }
 }
 
 function uid(): string {
@@ -222,6 +275,8 @@ async function carregarFilaDoContexto(contexto: ContextoOffline): Promise<void> 
 
 export function definirContextoOffline(userId: string | null, organizationId: string | null): void {
   contextoOffline = userId && organizationId ? { userId, organizationId } : null;
+  if (contextoOffline) garantirCanalSync();
+  else fecharCanalSync();
   contextoCarregado = null;
   filaEmMemoria = [];
   cargaContexto = contextoOffline
@@ -582,10 +637,8 @@ async function executarOperacao(op: Operacao): Promise<void> {
   }
 }
 
-export async function sincronizarFila(): Promise<{ ok: number; erros: number }> {
-  if (modoDemo || !estaOnline() || sincronizando || !contextoOffline) {
-    return { ok: 0, erros: 0 };
-  }
+async function processarFilaInterna(): Promise<{ ok: number; erros: number }> {
+  if (sincronizando) return { ok: 0, erros: 0 };
 
   sincronizando = true;
   try {
@@ -614,6 +667,7 @@ export async function sincronizarFila(): Promise<{ ok: number; erros: number }> 
       filaEmMemoria = filaEmMemoria.filter((operation) => !concluidasSet.has(operation.id));
       salvarContagem(contexto, filaEmMemoria.length);
       notificarFilaAlterada();
+      publicarFilaAlteradaParaOutrasAbas();
     }
 
     if (resultado.quarentena > 0) {
@@ -628,6 +682,26 @@ export async function sincronizarFila(): Promise<{ ok: number; erros: number }> 
   } finally {
     sincronizando = false;
   }
+}
+
+export async function sincronizarFila(): Promise<{ ok: number; erros: number }> {
+  if (modoDemo || !estaOnline() || sincronizando || !contextoOffline) {
+    return { ok: 0, erros: 0 };
+  }
+
+  if (typeof navigator !== 'undefined' && 'locks' in navigator && navigator.locks?.request) {
+    return navigator.locks.request(
+      LOCK_NAME,
+      { ifAvailable: true },
+      async (lock) => {
+        if (!lock) return { ok: 0, erros: 0 };
+        return processarFilaInterna();
+      },
+    );
+  }
+
+  // Em navegadores sem Web Locks, a flag local preserva a proteção dentro da aba.
+  return processarFilaInterna();
 }
 
 /* ------------------------------------------------------------------ hook ---- */

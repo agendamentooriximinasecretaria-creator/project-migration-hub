@@ -1346,18 +1346,10 @@ export async function updateAppointment(id: string, dados: Partial<Pick<Appointm
   if (modoDemo) return demo.demoUpdateAppointment(id, dados);
   const sb = exigirSupabase();
   const organizationId = await orgId();
-  const { data: anterior, error: erroAnterior } = await sb.from('appointments')
-    .select('assigned_to')
-    .eq('id', id)
-    .eq('organization_id', organizationId)
-    .maybeSingle();
-  if (erroAnterior) throw erroAnterior;
-  if (!anterior) throw new Error('Agendamento não encontrado nesta organização.');
+
+  // Validação preliminar para feedback imediato; a RPC repete as regras sob trava de linha.
   const operador = await identificarOperadorAtual(organizationId);
   if (operador.tipo === 'entrevistador') {
-    if (anterior.assigned_to !== operador.teamMemberId) {
-      throw new Error('Este agendamento não está atribuído ao seu usuário.');
-    }
     if (Object.prototype.hasOwnProperty.call(dados, 'assigned_to')) {
       throw new Error('Entrevistadores não podem redistribuir visitas. Solicite à gestão.');
     }
@@ -1365,29 +1357,18 @@ export async function updateAppointment(id: string, dados: Partial<Pick<Appointm
     throw new Error('Seu perfil não pode alterar agendamentos.');
   }
 
-  const { data, error } = await sb.from('appointments').update({ ...dados, updated_at: new Date().toISOString() })
-    .eq('id', id).eq('organization_id', organizationId).select('*').single();
+  const possuiResponsavel = Object.prototype.hasOwnProperty.call(dados, 'assigned_to');
+  const { error } = await sb.rpc('fn_update_appointment_bundle', {
+    p_appointment_id: id,
+    p_scheduled_date: dados.scheduled_date ?? null,
+    p_scheduled_time: dados.scheduled_time ?? null,
+    p_assigned_to: possuiResponsavel ? (dados.assigned_to ?? null) : null,
+    p_clear_assigned_to: possuiResponsavel && dados.assigned_to === null,
+    p_status: dados.status ?? null,
+    p_notes: dados.notes !== undefined ? (dados.notes ?? '') : null,
+  });
+
   if (error) throw new Error(error.message);
-  const appt = data as Appointment;
-  const atualizacaoCaso: Record<string, unknown> = {};
-  if (dados.scheduled_date) atualizacaoCaso['appointment_date'] = dados.scheduled_date;
-  if (Object.prototype.hasOwnProperty.call(dados, 'assigned_to')) atualizacaoCaso['assigned_to'] = dados.assigned_to ?? null;
-  if (dados.status === 'realizado' || dados.status === 'cancelado' || dados.status === 'reagendado') {
-    atualizacaoCaso['visit_status'] = dados.status;
-  }
-  if (Object.keys(atualizacaoCaso).length > 0) {
-    const { error: erroCaso } = await sb.from('service_cases').update(atualizacaoCaso)
-      .eq('id', appt.case_id)
-      .eq('organization_id', organizationId);
-    if (erroCaso) throw new Error(erroCaso.message);
-  }
-  const { error: erroVisitas } = await sb.from('visits').update({
-    ...(dados.scheduled_date ? { scheduled_date: dados.scheduled_date } : {}),
-    ...(Object.prototype.hasOwnProperty.call(dados, 'assigned_to') ? { interviewer_id: dados.assigned_to ?? null } : {}),
-    ...(dados.status ? { status: dados.status } : {}),
-    updated_at: new Date().toISOString(),
-  }).eq('organization_id', organizationId).eq('appointment_id', id);
-  if (erroVisitas) throw new Error(erroVisitas.message);
 }
 
 /* --------------------------------------------------------------- visitas --- */
