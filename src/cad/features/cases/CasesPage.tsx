@@ -27,7 +27,7 @@ import type { CaseFilters, CaseType, ServiceCase, Situation, VisitStatus } from 
 const MESES = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: String(i + 1).padStart(2, '0') }));
 
 export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
-  const { canWrite, canManage } = useAuth();
+  const { canWrite, canManage, role } = useAuth();
   const navegar = useNavigate();
   const { data: equipe } = useTeam();
   const { data: anos } = useReferenceYears();
@@ -137,7 +137,7 @@ export function CasesPage({ tipo }: { tipo?: CaseType  | undefined}) {
             <Button variant="outline" size="sm" onClick={() => exportarExcel('casos.xlsx', linhasExport())} disabled={!data?.items.length}>
               <FileSpreadsheet className="h-4 w-4" /> Excel
             </Button>
-            {canWrite ? (
+            {canWrite && (canManage || role === 'recepcao') ? (
               <Button onClick={() => navegar(`/casos/novo?tipo=${tipo ?? 'inclusao'}`)}>
                 <Plus className="h-4 w-4" /> Novo caso
               </Button>
