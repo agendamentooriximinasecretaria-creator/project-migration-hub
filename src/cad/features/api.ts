@@ -1136,11 +1136,16 @@ export async function getTeamOperationalSummary(
   dateTo: string,
 ): Promise<TeamOperationalMetric[]> {
   if (modoDemo) {
-    const [team, cases, visits] = await Promise.all([
+    const [team, visits] = await Promise.all([
       demo.demoListTeam(),
-      demo.demoListCases({ page_size: 5000, visit_status: 'todos' }),
       demo.demoListVisits({ date_from: dateFrom, date_to: dateTo }),
     ]);
+    const cases: ServiceCase[] = [];
+    for (let page = 1; ; page += 1) {
+      const resultado = await demo.demoListCases({ page, page_size: 100, visit_status: 'todos' });
+      cases.push(...resultado.items);
+      if (cases.length >= resultado.total || resultado.items.length === 0) break;
+    }
     const successResults = new Set([
       'CADASTRO_FEITO_NA_VISITA',
       'CADASTRO_REALIZADO_NO_CAD',
@@ -1154,7 +1159,7 @@ export async function getTeamOperationalSummary(
       'VIAJANDO',
     ]);
     return team.map((member) => {
-      const assigned = cases.items.filter((item) =>
+      const assigned = cases.filter((item) =>
         item.assigned_to === member.id && !item.deleted_at && item.visit_status !== 'realizado'
       ).length;
       const completed = visits.filter((visit) =>
