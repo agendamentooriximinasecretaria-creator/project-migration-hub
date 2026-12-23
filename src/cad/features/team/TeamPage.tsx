@@ -29,7 +29,7 @@ export function TeamPage() {
   const { data: equipe, isLoading } = useTeam();
   const [paginaDistribuicao, setPaginaDistribuicao] = useState(1);
   const tamanhoPaginaDistribuicao = 100;
-  const { data: casos, isLoading: carregandoCasos } = useCases({
+  const { data: casos, isFetching: carregandoCasos } = useCases({
     page: paginaDistribuicao,
     page_size: tamanhoPaginaDistribuicao,
     include_deleted: false,
