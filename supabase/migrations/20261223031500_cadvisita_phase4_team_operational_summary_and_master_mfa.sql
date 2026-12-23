@@ -121,6 +121,13 @@ AS $function$
     COALESCE(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
     AND EXISTS (
       SELECT 1
+      FROM auth.mfa_factors factor
+      WHERE factor.user_id = (SELECT auth.uid())
+        AND factor.factor_type::text = 'totp'
+        AND factor.status::text = 'verified'
+    )
+    AND EXISTS (
+      SELECT 1
       FROM public.user_roles ur
       JOIN public.profiles p ON p.id = ur.user_id
       WHERE ur.user_id = (SELECT auth.uid())
