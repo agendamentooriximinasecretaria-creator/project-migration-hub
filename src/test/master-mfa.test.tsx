@@ -17,7 +17,18 @@ vi.mock('@/cad/lib/supabase', () => ({ supabase: { auth } }));
 
 import { MasterMfaGate } from '@/cad/features/auth/MasterMfaGate';
 
-describe('proteção TOTP opcional do Painel Master', () => {
+function verifiedFactors() {
+  return {
+    data: {
+      all: [{ id: 'factor-1', factor_type: 'totp', status: 'verified' }],
+      totp: [{ id: 'factor-1', status: 'verified' }],
+      phone: [],
+    },
+    error: null,
+  };
+}
+
+describe('TOTP obrigatório no Painel Master', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mfa.getAuthenticatorAssuranceLevel.mockResolvedValue({
@@ -34,24 +45,22 @@ describe('proteção TOTP opcional do Painel Master', () => {
     });
   });
 
-  it('permite entrar no Master sem cadastrar TOTP e oferece a opção de ativar', async () => {
+  it('bloqueia o painel quando não há TOTP verificado e não oferece opção de pular', async () => {
     render(<MasterMfaGate><div>Conteúdo protegido</div></MasterMfaGate>);
 
-    expect(await screen.findByText('Conteúdo protegido')).toBeTruthy();
-    expect(screen.getByText(/proteção adicional da conta master \(opcional\)/i)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: /agora não/i }));
-    expect(screen.getByText('Conteúdo protegido')).toBeTruthy();
-    expect(screen.queryByText(/proteção adicional da conta master/i)).toBeNull();
+    expect(await screen.findByRole('heading', { name: /configuração obrigatória do autenticador/i })).toBeTruthy();
+    expect(screen.queryByText('Conteúdo protegido')).toBeNull();
+    expect(screen.getByRole('button', { name: /configurar totp obrigatório/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /agora não/i })).toBeNull();
     expect(mfa.enroll).not.toHaveBeenCalled();
   });
 
-  it('permite ativar TOTP voluntariamente sem bloquear o painel durante a configuração', async () => {
+  it('mantém o painel bloqueado durante o cadastro e só libera depois de TOTP verificado em AAL2', async () => {
     render(<MasterMfaGate><div>Conteúdo protegido</div></MasterMfaGate>);
 
-    fireEvent.click(await screen.findByRole('button', { name: /^ativar totp$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /configurar totp obrigatório/i }));
     expect(await screen.findByAltText(/qr code/i)).toBeTruthy();
-    expect(screen.getByText('Conteúdo protegido')).toBeTruthy();
+    expect(screen.queryByText('Conteúdo protegido')).toBeNull();
 
     fireEvent.change(screen.getByLabelText(/código do autenticador/i), {
       target: { value: '123456' },
@@ -59,53 +68,45 @@ describe('proteção TOTP opcional do Painel Master', () => {
     mfa.getAuthenticatorAssuranceLevel.mockResolvedValue({
       data: { currentLevel: 'aal2', nextLevel: 'aal2' }, error: null,
     });
-    fireEvent.click(screen.getByRole('button', { name: /confirmar ativação/i }));
+    mfa.listFactors.mockResolvedValue(verifiedFactors());
+    fireEvent.click(screen.getByRole('button', { name: /confirmar e liberar painel master/i }));
 
-    await waitFor(() => expect(screen.getByText('Conteúdo protegido')).toBeTruthy());
-    expect(mfa.enroll).toHaveBeenCalledWith({
-      factorType: 'totp',
-      friendlyName: 'CADvisita Master',
-    });
-    expect(mfa.challengeAndVerify).toHaveBeenCalledWith({
-      factorId: 'factor-1',
-      code: '123456',
-    });
+    expect(await screen.findByText('Conteúdo protegido')).toBeTruthy();
+    expect(mfa.enroll).toHaveBeenCalledWith({ factorType: 'totp', friendlyName: 'CADvisita Master' });
+    expect(mfa.challengeAndVerify).toHaveBeenCalledWith({ factorId: 'factor-1', code: '123456' });
+    expect(mfa.getAuthenticatorAssuranceLevel).toHaveBeenLastCalledWith('token-aal2');
   });
 
-  it('solicita o código somente quando o usuário já ativou um TOTP', async () => {
-    mfa.listFactors.mockResolvedValue({
-      data: {
-        all: [{ id: 'factor-1', factor_type: 'totp', status: 'verified' }],
-        totp: [{ id: 'factor-1', status: 'verified' }],
-        phone: [],
-      },
-      error: null,
-    });
+  it('exige código em toda nova sessão AAL1 mesmo com TOTP já verificado', async () => {
+    mfa.listFactors.mockResolvedValue(verifiedFactors());
 
     render(<MasterMfaGate><div>Conteúdo protegido</div></MasterMfaGate>);
     expect(await screen.findByRole('button', { name: /verificar e continuar/i })).toBeTruthy();
     expect(screen.queryByText('Conteúdo protegido')).toBeNull();
-  });
 
-  it('libera diretamente quando o TOTP ativo já foi validado em AAL2', async () => {
+    fireEvent.change(screen.getByLabelText(/código do autenticador/i), {
+      target: { value: '654321' },
+    });
     mfa.getAuthenticatorAssuranceLevel.mockResolvedValue({
       data: { currentLevel: 'aal2', nextLevel: 'aal2' }, error: null,
     });
-    mfa.listFactors.mockResolvedValue({
-      data: {
-        all: [{ id: 'factor-1', factor_type: 'totp', status: 'verified' }],
-        totp: [{ id: 'factor-1', status: 'verified' }],
-        phone: [],
-      },
-      error: null,
+    fireEvent.click(screen.getByRole('button', { name: /verificar e continuar/i }));
+
+    expect(await screen.findByText('Conteúdo protegido')).toBeTruthy();
+    expect(mfa.challengeAndVerify).toHaveBeenCalledWith({ factorId: 'factor-1', code: '654321' });
+  });
+
+  it('libera diretamente quando TOTP já está verificado e a sessão atual está em AAL2', async () => {
+    mfa.getAuthenticatorAssuranceLevel.mockResolvedValue({
+      data: { currentLevel: 'aal2', nextLevel: 'aal2' }, error: null,
     });
+    mfa.listFactors.mockResolvedValue(verifiedFactors());
 
     render(<MasterMfaGate><div>Conteúdo protegido</div></MasterMfaGate>);
     expect(await screen.findByText('Conteúdo protegido')).toBeTruthy();
-    expect(screen.queryByText(/proteção adicional da conta master/i)).toBeNull();
   });
 
-  it('só descarta uma inscrição pendente quando o usuário decide reiniciar o cadastro', async () => {
+  it('só descarta fator pendente quando o usuário decide reiniciar o cadastro', async () => {
     mfa.listFactors.mockResolvedValue({
       data: {
         all: [{ id: 'pending-factor', factor_type: 'totp', status: 'unverified' }],
@@ -117,10 +118,21 @@ describe('proteção TOTP opcional do Painel Master', () => {
 
     render(<MasterMfaGate><div>Conteúdo protegido</div></MasterMfaGate>);
     expect(await screen.findByRole('button', { name: /reiniciar cadastro totp/i })).toBeTruthy();
+    expect(screen.queryByText('Conteúdo protegido')).toBeNull();
     expect(mfa.unenroll).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: /reiniciar cadastro totp/i }));
-    await waitFor(() => expect(mfa.enroll).toHaveBeenCalled());
+    expect(await screen.findByAltText(/qr code/i)).toBeTruthy();
     expect(mfa.unenroll).toHaveBeenCalledWith({ factorId: 'pending-factor' });
+  });
+
+  it('não aceita AAL2 sem um TOTP verificado', async () => {
+    mfa.getAuthenticatorAssuranceLevel.mockResolvedValue({
+      data: { currentLevel: 'aal2', nextLevel: 'aal2' }, error: null,
+    });
+
+    render(<MasterMfaGate><div>Conteúdo protegido</div></MasterMfaGate>);
+    expect(await screen.findByRole('heading', { name: /configuração obrigatória do autenticador/i })).toBeTruthy();
+    expect(screen.queryByText('Conteúdo protegido')).toBeNull();
   });
 });
