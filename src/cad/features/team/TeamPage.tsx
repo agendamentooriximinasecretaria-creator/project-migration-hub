@@ -237,6 +237,8 @@ export function TeamPage() {
           <p className="text-sm text-muted-foreground">Visitas concluídas no mês, efetividade e progresso em relação à meta individual.</p>
         </CardHeader>
         <CardContent className="space-y-3">
+          {carregandoResumo ? <p className="text-sm text-muted-foreground">Calculando produtividade e carga no banco…</p> : null}
+          {erroResumo ? <p role="alert" className="text-sm text-destructive">Não foi possível carregar as métricas operacionais da equipe.</p> : null}
           {produtividade.length > 0 ? (
             <div className="h-[280px] w-full" role="img" aria-label="Gráfico de barras horizontais com visitas concluídas por entrevistador">
               <ResponsiveContainer width="100%" height="100%">
