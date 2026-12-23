@@ -143,12 +143,12 @@ describe('Fase 3 — contratos RLS de menor privilégio', () => {
 
 
   it('remove a criação pela interface para entrevistadores sem retirar edição de itens atribuídos', () => {
-    expect(casesPage).toMatch(/canWrite && \\(canManage \\|\\| role === 'recepcao'\\) \\?/);
-    expect(citizensPage).toMatch(/canWrite && \\(canManage \\|\\| role === 'recepcao'\\) \\?/);
-    expect(citizensPage).toMatch(/canWrite \\? <Button variant="ghost" size="sm" onClick=\\{\\(\\) => setCidadaoParaEditar/);
-    expect(caseFormPage).toMatch(/podeCriarCaso = canManage \\|\\| role === 'recepcao'/);
-    expect(caseFormPage).toMatch(/if \\(!editando && !podeCriarCaso\\)/);
-    expect(caseFormPage).toMatch(/enabled: !editando && !modoDemo && podeCriarCaso/);
+    expect(casesPage).toContain("canWrite && (canManage || role === 'recepcao') ?");
+    expect(citizensPage).toContain("canWrite && (canManage || role === 'recepcao') ?");
+    expect(citizensPage).toContain('canWrite ? <Button variant="ghost" size="sm" onClick={() => setCidadaoParaEditar(c)}');
+    expect(caseFormPage).toContain("const podeCriarCaso = canManage || role === 'recepcao';");
+    expect(caseFormPage).toContain('if (!editando && !podeCriarCaso)');
+    expect(caseFormPage).toContain('enabled: !editando && !modoDemo && podeCriarCaso');
   });
 
   it('não adiciona tabelas, colunas ou índices nesta etapa', () => {
