@@ -27,6 +27,7 @@ import {
 } from '@/cad/components/ui';
 import { PageHeader } from '@/cad/components/PageHeader';
 import * as api from '@/cad/features/api';
+import { useAuth } from '@/cad/features/auth/AuthProvider';
 import { modoDemo } from '@/cad/lib/supabase';
 import {
   useCase,
@@ -140,6 +141,8 @@ function opcoesIguais(valorAtual: string | undefined, opcoes: { value: string; l
 
 export function CaseFormPage() {
   const { id } = useParams();
+  const { role, canManage, carregando: carregandoAuth } = useAuth();
+  const podeCriarCaso = canManage || role === 'recepcao';
   const editando = Boolean(id);
   const [params] = useSearchParams();
   const navegar = useNavigate();
@@ -249,7 +252,7 @@ export function CaseFormPage() {
     return { values, linkedCitizenId: payload.linkedCitizenId };
   }, [reset, valoresIniciais]);
   const rascunho = useCadFormDraft({
-    enabled: !editando && !modoDemo,
+    enabled: !editando && !modoDemo && podeCriarCaso,
     formType: 'case-create',
     draftKey: chaveRascunho,
     payload: payloadRascunho,
@@ -320,7 +323,7 @@ export function CaseFormPage() {
   }
 
   useEffect(() => {
-    if (!cidadaoIdQuery || editando || !rascunho.ready || rascunho.restored) return;
+    if (!cidadaoIdQuery || editando || !podeCriarCaso || !rascunho.ready || rascunho.restored) return;
     let ativo = true;
     api.getCitizen(cidadaoIdQuery)
       .then((cidadao) => {
@@ -332,7 +335,7 @@ export function CaseFormPage() {
     return () => {
       ativo = false;
     };
-  }, [cidadaoIdQuery, editando, rascunho.ready, rascunho.restored]);
+  }, [cidadaoIdQuery, editando, podeCriarCaso, rascunho.ready, rascunho.restored]);
 
   function iniciarNovoCidadao() {
     vinculacaoAtual.current += 1;
@@ -364,6 +367,10 @@ export function CaseFormPage() {
   }
 
   async function aoEnviar(input: CaseFormInput, continuarNaFila = false) {
+    if (!editando && !podeCriarCaso) {
+      toast.error('Somente gestão ou recepção pode criar novos atendimentos.');
+      return;
+    }
     const values = { ...paraValues(input), ...(cidadaoVinculado ? { citizen_id: cidadaoVinculado.id } : {}) };
     try {
       const salvo = editando && id
@@ -441,6 +448,28 @@ export function CaseFormPage() {
       // A mensagem de erro é exibida pela mutation.
       if (!editando) void rascunho.flush();
     }
+  }
+
+  if (!editando && carregandoAuth) {
+    return (
+      <>
+        <PageHeader titulo="Validando acesso…" voltarPara={tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes'} />
+        <Card><CardContent className="p-6 text-sm text-muted-foreground">Validando suas permissões…</CardContent></Card>
+      </>
+    );
+  }
+
+  if (!editando && !podeCriarCaso) {
+    return (
+      <>
+        <PageHeader titulo="Acesso restrito" voltarPara={tipoQuery === 'atualizacao' ? '/atualizacoes' : '/inclusoes'} />
+        <Card>
+          <CardContent className="p-6 text-sm text-muted-foreground">
+            A criação de novos atendimentos é exclusiva da gestão e da recepção. Você continua podendo consultar e atualizar os atendimentos atribuídos ao seu usuário.
+          </CardContent>
+        </Card>
+      </>
+    );
   }
 
   if (editando && carregando) {

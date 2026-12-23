@@ -23,7 +23,7 @@ import type { Citizen } from '@/cad/lib/types';
 import type { CadUnicoStatusFilter } from '@/cad/features/goals/goals-utils';
 
 export function CitizensPage({ initialCadunicoFilter = null }: { initialCadunicoFilter?: CadUnicoStatusFilter | null }) {
-  const { canWrite, canManage } = useAuth();
+  const { canWrite, canManage, role } = useAuth();
   const navegar = useNavigate();
   const createdCitizenIdRef = useRef<string | null>(null);
   const [busca, setBusca] = useState('');
@@ -69,7 +69,7 @@ export function CitizensPage({ initialCadunicoFilter = null }: { initialCadunico
         titulo="Cadastro de cidadãos"
         descricao="Cadastro único permanente. Cada cidadão concentra todos os atendimentos e endereços."
         acoes={
-          canWrite ? (
+          canWrite && (canManage || role === 'recepcao') ? (
             <Button onClick={() => { createdCitizenIdRef.current = null; setNovoAberto(true); }}>
               <Plus className="h-4 w-4" /> Novo cidadão
             </Button>
