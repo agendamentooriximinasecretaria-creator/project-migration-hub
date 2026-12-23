@@ -60,7 +60,6 @@ export function AgendaPage() {
   const { canManage, role, sessao } = useAuth();
   const { data: equipe } = useTeam();
   const { data: horarios } = useLookups('appointment_time');
-  const { data: casos } = useCases({ page_size: 5000, include_deleted: false, case_type: 'todos' });
   const { data: bairros = [] } = useNeighborhoods();
   const [data, setData] = useState<string>(hojeISO());
   const [entrevistador, setEntrevistador] = useState('todos');
@@ -131,6 +130,22 @@ export function AgendaPage() {
     assigned_to: '',
   });
 
+  const [buscaCasoAplicada, setBuscaCasoAplicada] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setBuscaCasoAplicada(form.buscaCaso), 250);
+    return () => window.clearTimeout(timer);
+  }, [form.buscaCaso]);
+
+  const { data: casos, isLoading: carregandoCasos } = useCases({
+    page: 1,
+    page_size: 40,
+    include_deleted: false,
+    case_type: form.case_type,
+    visit_statuses: ['agendado', 'pendente', 'reagendado', 'nao_realizado'],
+    appointment_date_before: form.scheduled_date || data,
+    search: buscaCasoAplicada,
+  }, novoAberto && modoModalAgenda === 'selecionar');
+
   const agrupado = useMemo(() => {
     const mapa = new Map<string, Appointment[]>();
     (agendamentos ?? []).forEach((a) => {
@@ -153,27 +168,12 @@ export function AgendaPage() {
     return Array.from(mapa.values()).sort((a, b) => b.total - a.total);
   }, [agendamentos]);
 
-  const casosDoTipo = useMemo(() => {
-    const tipo = form.case_type;
-    return (casos?.items ?? []).filter((c) => (tipo === 'todos' ? true : c.case_type === tipo));
-  }, [casos, form.case_type]);
-
-  const opcoesCasos = useMemo(() => {
-    const termo = form.buscaCaso.trim().toLowerCase();
-    return casosDoTipo
-      .filter((c) => {
-        if (c.deleted_at) return false;
-        if (c.visit_status === 'realizado' || c.visit_status === 'cancelado') return false;
-        if (!termo) return true;
-        const texto = `${c.protocol} ${c.citizen?.full_name ?? ''} ${c.citizen?.cpf ?? ''}`.toLowerCase();
-        return texto.includes(termo);
-      })
-      .slice(0, 40)
-      .map((c) => ({
-        value: c.id,
-        label: `${c.protocol} · ${c.citizen?.full_name ?? 'Cidadão'}${c.citizen?.cpf ? ` · ${formatarCpf(c.citizen.cpf)}` : ''}`,
-      }));
-  }, [casosDoTipo, form.buscaCaso]);
+  // A consulta já chega filtrada/paginada pelo PostgreSQL; não filtra milhares de casos no navegador.
+  const casosDoTipo = casos?.items ?? [];
+  const opcoesCasos = useMemo(() => casosDoTipo.map((c) => ({
+    value: c.id,
+    label: `${c.protocol} · ${c.citizen?.full_name ?? 'Cidadão'}${c.citizen?.cpf ? ` · ${formatarCpf(c.citizen.cpf)}` : ''}`,
+  })), [casosDoTipo]);
 
   const opcoesEntrevistadores = (equipe ?? []).filter((m) => m.active).map((m) => ({ value: m.id, label: `${m.full_name}${m.role_title ? ` · ${m.role_title}` : ''}` }));
   const opcoesHorario = (horarios?.length ? horarios : ['08:00', '09:00', '10:00', '14:00', '15:00'].map((h) => ({ value: h, label: h }))).map((h) => ({ value: h.value, label: h.label }));
@@ -642,6 +642,8 @@ export function AgendaPage() {
 
           <div className="space-y-1.5">
             <Label>Atendimento (caso) *</Label>
+            {carregandoCasos ? <p className="text-xs text-muted-foreground">Buscando atendimentos abertos no município…</p> : null}
+            {!carregandoCasos && casosDoTipo.length === 0 ? <p className="text-xs text-muted-foreground">Nenhum atendimento em aberto encontrado até a data selecionada. Tente outro tipo ou termo de busca.</p> : null}
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
