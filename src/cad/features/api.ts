@@ -25,6 +25,7 @@ import type {
   ReferenceYear,
   ServiceCase,
   TeamMember,
+  TeamOperationalMetric,
   UserWithRole,
   Visit,
   VisitResult,
@@ -245,7 +246,11 @@ export async function listCases(filters: CaseFilters = {}): Promise<Paginated<Se
   let consulta = sb.from('service_cases').select(JOIN_CASE, { count: 'exact' });
   if (!filters.include_deleted) consulta = consulta.is('deleted_at', null);
   if (filters.case_type && filters.case_type !== 'todos') consulta = consulta.eq('case_type', filters.case_type);
-  if (filters.visit_status && filters.visit_status !== 'todos') consulta = consulta.eq('visit_status', filters.visit_status);
+  if (filters.visit_statuses?.length) {
+    consulta = consulta.in('visit_status', filters.visit_statuses);
+  } else if (filters.visit_status && filters.visit_status !== 'todos') {
+    consulta = consulta.eq('visit_status', filters.visit_status);
+  }
   if (filters.situation && filters.situation !== 'todos') consulta = consulta.eq('situation', filters.situation);
   if (filters.result && filters.result !== 'todos') consulta = consulta.eq('result', filters.result);
   if (filters.interviewer_id && filters.interviewer_id !== 'todos') consulta = consulta.eq('assigned_to', filters.interviewer_id);
@@ -261,12 +266,25 @@ export async function listCases(filters: CaseFilters = {}): Promise<Paginated<Se
     const ids = await cidadaosPorBairro(filters.neighborhood);
     consulta = ids.length > 0 ? consulta.in('citizen_id', ids) : consulta.eq('citizen_id', '00000000-0000-0000-0000-000000000000');
   }
+  const gruposOr: string[] = [];
+  if (filters.appointment_date_before) {
+    // Mantém casos legados sem data e pendências vencidas; não oferece ao
+    // agendamento os casos com data futura em relação ao dia selecionado.
+    gruposOr.push(`or(appointment_date.lte.${filters.appointment_date_before},appointment_date.is.null)`);
+  }
   if (filters.search && filters.search.trim()) {
     const termo = filters.search.replace(/[%,()*]/g, ' ').trim();
     const ids = await cidadaosPorBusca(termo);
     const ors = [`protocol.ilike.%${termo}%`, `observation.ilike.%${termo}%`];
     if (ids.length > 0) ors.push(`citizen_id.in.(${ids.join(',')})`);
-    consulta = consulta.or(ors.join(','));
+    gruposOr.push(`or(${ors.join(',')})`);
+  }
+  if (gruposOr.length === 1) {
+    const grupo = gruposOr[0];
+    consulta = consulta.or(grupo.startsWith('or(') ? grupo.slice(3, -1) : grupo);
+  } else if (gruposOr.length > 1) {
+    // Uma única árvore lógica AND evita que a busca textual anule a faixa de data.
+    consulta = consulta.or(`and(${gruposOr.join(',')})`);
   }
 
   const ordered = consulta
@@ -1111,6 +1129,53 @@ export async function listTeam(): Promise<TeamMember[]> {
   if (profilesError) throw new Error(profilesError.message);
   const goals = new Map((profiles ?? []).map((profile) => [profile.id, profile.monthly_visit_goal]));
   return members.map((member) => ({ ...member, monthly_visit_goal: member.profile_id ? goals.get(member.profile_id) ?? 60 : null }));
+}
+
+export async function getTeamOperationalSummary(
+  dateFrom: string,
+  dateTo: string,
+): Promise<TeamOperationalMetric[]> {
+  if (modoDemo) {
+    const [team, cases, visits] = await Promise.all([
+      demo.demoListTeam(),
+      demo.demoListCases({ page_size: 5000, visit_status: 'todos' }),
+      demo.demoListVisits({ date_from: dateFrom, date_to: dateTo }),
+    ]);
+    const successResults = new Set([
+      'CADASTRO_FEITO_NA_VISITA',
+      'CADASTRO_REALIZADO_NO_CAD',
+      'ATUALIZACAO_FEITA_NA_VISITA',
+      'ATUALIZACAO_REALIZADA_NO_CAD',
+    ]);
+    const difficultyResults = new Set([
+      'CASA_FECHADA',
+      'ENDERECO_NAO_ENCONTRADO',
+      'MUDOU_DE_ENDERECO',
+      'VIAJANDO',
+    ]);
+    return team.map((member) => {
+      const assigned = cases.items.filter((item) =>
+        item.assigned_to === member.id && !item.deleted_at && item.visit_status !== 'realizado'
+      ).length;
+      const completed = visits.filter((visit) =>
+        visit.interviewer_id === member.id && visit.status === 'realizado'
+      );
+      return {
+        team_member_id: member.id,
+        pending_cases: assigned,
+        completed_visits: completed.length,
+        success_visits: completed.filter((visit) => successResults.has(visit.result_item?.result ?? '')).length,
+        difficulty_visits: completed.filter((visit) => difficultyResults.has(visit.result_item?.result ?? '')).length,
+      };
+    });
+  }
+
+  const { data, error } = await exigirSupabase().rpc('fn_team_operational_summary', {
+    p_date_from: dateFrom,
+    p_date_to: dateTo,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as TeamOperationalMetric[];
 }
 
 export async function updateMonthlyVisitGoal(profileId: string, goal: number): Promise<void> {
