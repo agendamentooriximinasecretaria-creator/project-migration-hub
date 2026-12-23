@@ -280,8 +280,10 @@ export async function listCases(filters: CaseFilters = {}): Promise<Paginated<Se
     gruposOr.push(`or(${ors.join(',')})`);
   }
   if (gruposOr.length === 1) {
-    const grupo = gruposOr[0];
-    consulta = consulta.or(grupo.startsWith('or(') ? grupo.slice(3, -1) : grupo);
+    const grupo = gruposOr.at(0);
+    if (grupo) {
+      consulta = consulta.or(grupo.startsWith('or(') ? grupo.slice(3, -1) : grupo);
+    }
   } else if (gruposOr.length > 1) {
     // Uma única árvore lógica AND evita que a busca textual anule a faixa de data.
     consulta = consulta.or(`and(${gruposOr.join(',')})`);
