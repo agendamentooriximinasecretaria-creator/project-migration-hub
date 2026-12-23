@@ -734,7 +734,9 @@ export function demoListCases(filters: CaseFilters = {}): Paginated<ServiceCase>
   let itens = banco.serviceCases.filter((c) => {
     if (!filters.include_deleted && c.deleted_at) return false;
     if (filters.case_type && filters.case_type !== 'todos' && c.case_type !== filters.case_type) return false;
-    if (filters.visit_status && filters.visit_status !== 'todos' && c.visit_status !== filters.visit_status) return false;
+    if (filters.visit_statuses?.length && !filters.visit_statuses.includes(c.visit_status)) return false;
+    if (!filters.visit_statuses?.length && filters.visit_status && filters.visit_status !== 'todos' && c.visit_status !== filters.visit_status) return false;
+    if (filters.appointment_date_before && c.appointment_date && c.appointment_date > filters.appointment_date_before) return false;
     if (filters.situation && filters.situation !== 'todos' && c.situation !== filters.situation) return false;
     if (filters.result && filters.result !== 'todos' && c.result !== filters.result) return false;
     if (filters.interviewer_id && filters.interviewer_id !== 'todos' && c.assigned_to !== filters.interviewer_id) return false;
