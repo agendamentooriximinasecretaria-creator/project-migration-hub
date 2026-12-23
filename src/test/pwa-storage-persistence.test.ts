@@ -82,14 +82,15 @@ describe('persistência do armazenamento local do PWA', () => {
     vi.stubGlobal('navigator', { storage: { persisted, persist } });
 
     const primeiraSolicitacao = solicitarPersistenciaStorage();
-    const segundaSolicitacao = solicitarPersistenciaStorage();
+    const registroPwa = registerCadOffline();
 
+    await registroPwa;
     expect(persisted).toHaveBeenCalledOnce();
     await Promise.resolve();
     expect(persist).toHaveBeenCalledOnce();
 
     concluirPersistencia(true);
-    await expect(Promise.all([primeiraSolicitacao, segundaSolicitacao])).resolves.toEqual([true, true]);
+    await expect(primeiraSolicitacao).resolves.toBe(true);
   });
 
   it('solicita persistência automaticamente no fluxo de registerCadOffline()', async () => {
