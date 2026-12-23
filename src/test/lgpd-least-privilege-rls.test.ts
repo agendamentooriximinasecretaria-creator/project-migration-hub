@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+const casesPage = readFileSync(new URL('../cad/features/cases/CasesPage.tsx', import.meta.url), 'utf8');
+const caseFormPage = readFileSync(new URL('../cad/features/cases/CaseFormPage.tsx', import.meta.url), 'utf8');
+const citizensPage = readFileSync(new URL('../cad/features/citizens/CitizensPage.tsx', import.meta.url), 'utf8');
+
 const migrationSql = readFileSync(
   new URL('../../supabase/migrations/20261223030000_cadvisita_phase3_lgpd_least_privilege.sql', import.meta.url),
   'utf8',
@@ -135,6 +139,16 @@ describe('Fase 3 — contratos RLS de menor privilégio', () => {
       .toBeLessThan(rpc.indexOf('INSERT INTO public.service_cases'));
     expect(migrationSql).toMatch(/REVOKE ALL ON FUNCTION public\.fn_create_service_case_bundle[\s\S]*FROM PUBLIC, anon/i);
     expect(migrationSql).toMatch(/GRANT EXECUTE ON FUNCTION public\.fn_create_service_case_bundle[\s\S]*TO authenticated/i);
+  });
+
+
+  it('remove a criação pela interface para entrevistadores sem retirar edição de itens atribuídos', () => {
+    expect(casesPage).toMatch(/canWrite && \\(canManage \\|\\| role === 'recepcao'\\) \\?/);
+    expect(citizensPage).toMatch(/canWrite && \\(canManage \\|\\| role === 'recepcao'\\) \\?/);
+    expect(citizensPage).toMatch(/canWrite \\? <Button variant="ghost" size="sm" onClick=\\{\\(\\) => setCidadaoParaEditar/);
+    expect(caseFormPage).toMatch(/podeCriarCaso = canManage \\|\\| role === 'recepcao'/);
+    expect(caseFormPage).toMatch(/if \\(!editando && !podeCriarCaso\\)/);
+    expect(caseFormPage).toMatch(/enabled: !editando && !modoDemo && podeCriarCaso/);
   });
 
   it('não adiciona tabelas, colunas ou índices nesta etapa', () => {
