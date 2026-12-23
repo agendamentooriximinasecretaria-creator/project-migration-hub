@@ -7,7 +7,7 @@ const caseFormPage = readFileSync(resolve(process.cwd(), 'src/cad/features/cases
 const citizensPage = readFileSync(resolve(process.cwd(), 'src/cad/features/citizens/CitizensPage.tsx'), 'utf8');
 
 const migrationSql = readFileSync(
-  resolve(process.cwd(), 'supabase/migrations/20261223030000_cadvisita_phase3_lgpd_least_privilege.sql'),
+  resolve(process.cwd(), 'supabase/migrations/20261223030405_cadvisita_phase3_lgpd_least_privilege.sql'),
   'utf8',
 );
 
