@@ -136,7 +136,7 @@ export function AgendaPage() {
     return () => window.clearTimeout(timer);
   }, [form.buscaCaso]);
 
-  const { data: casos, isLoading: carregandoCasos } = useCases({
+  const { data: casos, isFetching: carregandoCasos } = useCases({
     page: 1,
     page_size: 40,
     include_deleted: false,
@@ -169,7 +169,7 @@ export function AgendaPage() {
   }, [agendamentos]);
 
   // A consulta já chega filtrada/paginada pelo PostgreSQL; não filtra milhares de casos no navegador.
-  const casosDoTipo = casos?.items ?? [];
+  const casosDoTipo = carregandoCasos ? [] : casos?.items ?? [];
   const opcoesCasos = useMemo(() => casosDoTipo.map((c) => ({
     value: c.id,
     label: `${c.protocol} · ${c.citizen?.full_name ?? 'Cidadão'}${c.citizen?.cpf ? ` · ${formatarCpf(c.citizen.cpf)}` : ''}`,
