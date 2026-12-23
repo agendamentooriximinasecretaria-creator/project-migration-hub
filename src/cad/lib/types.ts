@@ -107,6 +107,14 @@ export interface UserWithRole extends Profile {
   organization?: Organization | null;
 }
 
+export interface TeamOperationalMetric {
+  team_member_id: string;
+  pending_cases: number;
+  completed_visits: number;
+  success_visits: number;
+  difficulty_visits: number;
+}
+
 export interface TeamMember {
   id: string;
   organization_id: string;
@@ -338,6 +346,8 @@ export interface CaseFilters {
   search?: string | undefined;
   case_type?: CaseType | 'todos' | undefined;
   visit_status?: VisitStatus | 'todos' | undefined;
+  visit_statuses?: VisitStatus[] | undefined;
+  appointment_date_before?: string | undefined;
   situation?: Situation | 'todos' | undefined;
   result?: string | 'todos' | undefined;
   interviewer_id?: string | 'todos' | undefined;
