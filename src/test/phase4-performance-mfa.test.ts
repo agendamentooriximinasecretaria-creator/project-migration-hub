@@ -10,7 +10,7 @@ const agenda = source('src/cad/features/agenda/AgendaPage.tsx');
 const team = source('src/cad/features/team/TeamPage.tsx');
 const api = source('src/cad/features/api.ts');
 const mfaGate = source('src/cad/features/auth/MasterMfaGate.tsx');
-const migration = source('supabase/migrations/20261223031500_cadvisita_phase4_team_operational_summary_and_master_mfa.sql');
+const migration = source('supabase/migrations/20261223032330_cadvisita_phase4_team_operational_summary_and_master_mfa.sql');
 const phase3Migration = source('supabase/migrations/20261223030405_cadvisita_phase3_lgpd_least_privilege.sql');
 
 function functionBody(file: string, signature: string): string {
