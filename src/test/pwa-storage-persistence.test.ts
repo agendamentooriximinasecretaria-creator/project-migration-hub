@@ -85,6 +85,7 @@ describe('persistência do armazenamento local do PWA', () => {
     const segundaSolicitacao = solicitarPersistenciaStorage();
 
     expect(persisted).toHaveBeenCalledOnce();
+    await Promise.resolve();
     expect(persist).toHaveBeenCalledOnce();
 
     concluirPersistencia(true);
