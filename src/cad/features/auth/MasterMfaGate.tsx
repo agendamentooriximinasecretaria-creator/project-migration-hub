@@ -3,7 +3,7 @@ import { Loader2, ShieldCheck } from 'lucide-react';
 import { Button, Card, Input, Label } from '@/cad/components/ui';
 import { supabase } from '@/cad/lib/supabase';
 
-type EtapaMfa = 'carregando' | 'opcional' | 'confirmar-configuracao' | 'verificar' | 'liberado' | 'erro';
+type EtapaMfa = 'carregando' | 'configurar' | 'confirmar-configuracao' | 'verificar' | 'liberado' | 'erro';
 
 interface Enrollment {
   factorId: string;
@@ -19,7 +19,6 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
   const [codigo, setCodigo] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [mostrarOpcao, setMostrarOpcao] = useState(true);
 
   const carregarFatores = useCallback(async () => {
     if (!supabase) throw new Error('Serviço de autenticação indisponível.');
@@ -40,21 +39,22 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
 
     setFatoresPendentes(pendentes);
 
-    if (verificado && nivel.currentLevel !== 'aal2') {
+    if (verificado && nivel.currentLevel === 'aal2') {
+      setFactorId(verificado.id);
+      setEnrollment(null);
+      setEtapa('liberado');
+      return;
+    }
+
+    if (verificado) {
       setFactorId(verificado.id);
       setEtapa('verificar');
       return;
     }
 
-    if (verificado && nivel.currentLevel === 'aal2') {
-      setEtapa('liberado');
-      return;
-    }
-
-    // Sem TOTP verificado, o cadastro é opt-in: o painel continua disponível
-    // e o usuário decide se quer ativar a proteção adicional.
+    // O painel não é renderizado até existir TOTP verificado e sessão AAL2.
     setFactorId(null);
-    setEtapa('opcional');
+    setEtapa('configurar');
   }, []);
 
   useEffect(() => {
@@ -72,8 +72,8 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
     setErro(null);
     setOcupado(true);
     try {
-      // Uma inscrição anterior não concluída pode ser descartada pelo próprio
-      // titular, somente quando ele escolhe iniciar novamente.
+      // Reinscrições incompletas pertencem à própria conta e são removidas
+      // somente quando o usuário decide reiniciar o cadastro obrigatório.
       for (const id of fatoresPendentes) {
         const { error: removeError } = await supabase.auth.mfa.unenroll({ factorId: id });
         if (removeError) throw removeError;
@@ -96,26 +96,7 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
       setEtapa('confirmar-configuracao');
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : 'Não foi possível iniciar a configuração.');
-    } finally {
-      setOcupado(false);
-    }
-  };
-
-  const cancelarConfiguracao = async () => {
-    if (!supabase) return;
-    setErro(null);
-    setOcupado(true);
-    try {
-      if (factorId) {
-        const { error: unenrollError } = await supabase.auth.mfa.unenroll({ factorId });
-        if (unenrollError) throw unenrollError;
-      }
-      setFactorId(null);
-      setEnrollment(null);
-      setCodigo('');
-      setEtapa('opcional');
-    } catch (falha) {
-      setErro(falha instanceof Error ? falha.message : 'Não foi possível cancelar o cadastro.');
+      setEtapa('configurar');
     } finally {
       setOcupado(false);
     }
@@ -142,11 +123,21 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
       if (sessaoError || !sessao.session?.access_token) {
         throw sessaoError ?? new Error('A sessão não foi atualizada após a verificação.');
       }
-      const { data: nivel, error: nivelError } =
-        await supabase.auth.mfa.getAuthenticatorAssuranceLevel(sessao.session.access_token);
+      const [
+        { data: nivel, error: nivelError },
+        { data: fatores, error: fatoresError },
+      ] = await Promise.all([
+        supabase.auth.mfa.getAuthenticatorAssuranceLevel(sessao.session.access_token),
+        supabase.auth.mfa.listFactors(),
+      ]);
       if (nivelError) throw nivelError;
-      if (nivel.currentLevel !== 'aal2') {
-        throw new Error('O Supabase ainda não confirmou o segundo fator. Tente novamente.');
+      if (fatoresError) throw fatoresError;
+
+      const totpVerificado = fatores.totp.some((fator) =>
+        fator.id === factorId && fator.status === 'verified'
+      );
+      if (nivel.currentLevel !== 'aal2' || !totpVerificado) {
+        throw new Error('O Supabase ainda não confirmou TOTP verificado e sessão AAL2. Tente novamente.');
       }
 
       setEnrollment(null);
@@ -194,6 +185,39 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
     );
   }
 
+  if (etapa === 'configurar' || (etapa === 'confirmar-configuracao' && !enrollment)) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-8">
+        <Card className="w-full max-w-xl space-y-5 p-6 sm:p-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-white">
+              <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold">Configuração obrigatória do autenticador</h1>
+              <p className="text-sm text-muted-foreground">O Painel Master exige TOTP e autenticação AAL2.</p>
+            </div>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Cadastre um aplicativo autenticador para proteger as operações globais de organizações,
+            contratos, usuários e dados administrativos. O painel permanece bloqueado até a confirmação
+            de um código válido.
+          </p>
+          {fatoresPendentes.length > 0 ? (
+            <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              Foi encontrada uma configuração anterior não concluída. Ao reiniciar, ela será descartada.
+            </p>
+          ) : null}
+          {erro ? <p role="alert" className="text-sm text-destructive">{erro}</p> : null}
+          <Button className="w-full" disabled={ocupado} onClick={() => void iniciarConfiguracao()}>
+            {ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {fatoresPendentes.length > 0 ? 'Reiniciar cadastro TOTP' : 'Configurar TOTP obrigatório'}
+          </Button>
+        </Card>
+      </main>
+    );
+  }
+
   if (etapa === 'verificar') {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-8">
@@ -227,51 +251,23 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (etapa === 'liberado') return <>{children}</>;
-
-  return (
-    <>
-      {mostrarOpcao && etapa === 'opcional' ? (
-        <Card className="mb-5 border-brand-200 bg-brand-50/50 p-4 dark:border-brand-900 dark:bg-brand-950/20">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand-700 dark:text-brand-300" />
-              <div>
-                <p className="font-semibold">Proteção adicional da conta Master (opcional)</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Você pode cadastrar um autenticador TOTP para proteger o acesso ao painel. Essa etapa
-                  não é obrigatória e pode ser feita agora ou em outro momento.
-                </p>
-                {fatoresPendentes.length > 0 ? (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Existe uma configuração anterior não concluída. Ao reiniciar, ela será descartada.
-                  </p>
-                ) : null}
-              </div>
+  if (etapa === 'confirmar-configuracao' && enrollment) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-8">
+        <Card className="w-full max-w-xl space-y-5 p-6 sm:p-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-white">
+              <ShieldCheck className="h-6 w-6" aria-hidden="true" />
             </div>
-            <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-              <Button size="sm" variant="outline" onClick={() => setMostrarOpcao(false)}>
-                Agora não
-              </Button>
-              <Button size="sm" disabled={ocupado} onClick={() => void iniciarConfiguracao()}>
-                {ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                {fatoresPendentes.length > 0 ? 'Reiniciar cadastro TOTP' : 'Ativar TOTP'}
-              </Button>
+            <div>
+              <h1 className="text-lg font-semibold">Confirmar cadastro TOTP</h1>
+              <p className="text-sm text-muted-foreground">O Painel Master será liberado após a confirmação.</p>
             </div>
           </div>
-          {erro ? <p role="alert" className="mt-3 text-sm text-destructive">{erro}</p> : null}
-        </Card>
-      ) : null}
-
-      {etapa === 'confirmar-configuracao' && enrollment ? (
-        <Card className="mb-5 max-w-xl space-y-4 p-5">
-          <div>
-            <p className="font-semibold">Ativar autenticador TOTP</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Leia o QR Code no aplicativo autenticador. O cadastro só será ativado depois que você
-              confirmar um código válido.
-            </p>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Leia o QR Code no aplicativo autenticador ou digite a chave manual. Depois informe o código
+            de seis dígitos para concluir a ativação.
+          </p>
           <div className="flex justify-center rounded-xl border border-border bg-white p-4">
             <img src={qrSrc} alt="QR Code para cadastrar o autenticador TOTP" className="h-48 w-48" />
           </div>
@@ -288,21 +284,16 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
               placeholder="000000" />
           </div>
           {erro ? <p role="alert" className="text-sm text-destructive">{erro}</p> : null}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" disabled={ocupado}
-              onClick={() => void cancelarConfiguracao()}>
-              Cancelar
-            </Button>
-            <Button type="button" disabled={ocupado || codigo.length !== 6}
-              onClick={() => void verificarCodigo()}>
-              {ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Confirmar ativação
-            </Button>
-          </div>
+          <Button className="w-full" disabled={ocupado || codigo.length !== 6}
+            onClick={() => void verificarCodigo()}>
+            {ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            Confirmar e liberar Painel Master
+          </Button>
         </Card>
-      ) : null}
+      </main>
+    );
+  }
 
-      {children}
-    </>
-  );
+  if (etapa === 'liberado') return <>{children}</>;
+  return null;
 }

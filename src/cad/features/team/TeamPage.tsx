@@ -19,16 +19,22 @@ import {
 import { PageHeader } from '@/cad/components/PageHeader';
 import { VisitStatusBadge } from '@/cad/components/StatusBadges';
 import { useAuth } from '@/cad/features/auth/AuthProvider';
-import { useAssignCase, useCases, useCreateTeamMember, useTeam, useUpdateTeamMember, useVisits, useUpdateMonthlyVisitGoal, useUsers } from '@/cad/features/hooks';
+import { useAssignCase, useCases, useCreateTeamMember, useTeam, useTeamOperationalSummary, useUpdateTeamMember, useUpdateMonthlyVisitGoal, useUsers } from '@/cad/features/hooks';
 import { CASE_TYPE_LABEL } from '@/cad/lib/constants';
 import { formatarData } from '@/cad/lib/utils';
-import { calculateInterviewerProductivity } from '@/cad/lib/team-productivity';
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
 
 export function TeamPage() {
   const { canManage } = useAuth();
   const { data: equipe, isLoading } = useTeam();
-  const { data: casos } = useCases({ page_size: 5000, visit_status: 'todos' });
+  const [paginaDistribuicao, setPaginaDistribuicao] = useState(1);
+  const tamanhoPaginaDistribuicao = 100;
+  const { data: casos, isFetching: carregandoCasos } = useCases({
+    page: paginaDistribuicao,
+    page_size: tamanhoPaginaDistribuicao,
+    include_deleted: false,
+    visit_statuses: ['agendado', 'pendente', 'reagendado', 'nao_realizado'],
+  });
   const { data: usuarios = [] } = useUsers(canManage);
   const criar = useCreateTeamMember();
   const atualizar = useUpdateTeamMember();
@@ -37,31 +43,42 @@ export function TeamPage() {
   const hoje = new Date();
   const inicioMes = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-01`;
   const fimMes = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate()).padStart(2, '0')}`;
-  const { data: visitasMes = [] } = useVisits({ date_from: inicioMes, date_to: fimMes });
+  const { data: resumoEquipe = [], isLoading: carregandoResumo, isError: erroResumo } = useTeamOperationalSummary(inicioMes, fimMes);
   const [novoAberto, setNovoAberto] = useState(false);
   const [nome, setNome] = useState('');
   const [cargo, setCargo] = useState('Entrevistador(a)');
-  const [limiteDistribuicao, setLimiteDistribuicao] = useState(100);
 
-  const pendentes = useMemo(
-    () => (casos?.items ?? []).filter((c) => !c.deleted_at && ['agendado', 'pendente', 'reagendado', 'nao_realizado'].includes(c.visit_status)),
-    [casos],
+  const pendentes = casos?.items ?? [];
+  const totalPendentes = casos?.total ?? 0;
+  const totalPaginasDistribuicao = Math.max(1, Math.ceil(totalPendentes / tamanhoPaginaDistribuicao));
+
+  const resumoPorMembro = useMemo(
+    () => new Map(resumoEquipe.map((item) => [item.team_member_id, item] as const)),
+    [resumoEquipe],
   );
+  const produtividade = useMemo(() => (equipe ?? []).map((membro) => {
+    const resumo = resumoPorMembro.get(membro.id);
+    const total = Number(resumo?.completed_visits ?? 0);
+    const success = Number(resumo?.success_visits ?? 0);
+    const difficulties = Number(resumo?.difficulty_visits ?? 0);
+    const goal = Number.isInteger(membro.monthly_visit_goal) && (membro.monthly_visit_goal ?? 0) >= 0
+      ? membro.monthly_visit_goal ?? 0
+      : 60;
+    return {
+      membro,
+      total,
+      success,
+      difficulties,
+      goal,
+      progressPercent: goal > 0 ? Math.round((total / goal) * 100) : 0,
+      effectivenessPercent: total > 0 ? Math.round((success / total) * 100) : 0,
+    };
+  }).sort((a, b) => b.total - a.total || a.membro.full_name.localeCompare(b.membro.full_name, 'pt-BR')), [equipe, resumoPorMembro]);
 
-  const produtividade = useMemo(() => (equipe ?? []).map((membro) => ({
-    membro,
-    ...calculateInterviewerProductivity(visitasMes, membro.id, membro.monthly_visit_goal ?? 60),
-  })).sort((a, b) => b.total - a.total || a.membro.full_name.localeCompare(b.membro.full_name, 'pt-BR')), [equipe, visitasMes]);
-
-  const carga = useMemo(() => {
-    const mapa = new Map<string, number>();
-    (casos?.items ?? []).forEach((c) => {
-      if (c.assigned_to && !c.deleted_at && c.visit_status !== 'realizado') {
-        mapa.set(c.assigned_to, (mapa.get(c.assigned_to) ?? 0) + 1);
-      }
-    });
-    return mapa;
-  }, [casos]);
+  const carga = useMemo(
+    () => new Map(resumoEquipe.map((item) => [item.team_member_id, Number(item.pending_cases)] as const)),
+    [resumoEquipe],
+  );
 
   return (
     <>
@@ -148,12 +165,14 @@ export function TeamPage() {
             <CardTitle>Distribuição de visitas</CardTitle>
           </CardHeader>
           <CardContent>
-            {pendentes.length === 0 ? (
+            {carregandoCasos ? (
+              <ListaSkeleton linhas={5} />
+            ) : totalPendentes === 0 ? (
               <EmptyState titulo="Nenhuma visita pendente para distribuir" />
             ) : (
               <>
                 <div className="mb-2 text-xs text-muted-foreground">
-                  {pendentes.length} visita(s) pendente(s) encontradas · exibindo {Math.min(limiteDistribuicao, pendentes.length)}
+                  {totalPendentes} visita(s) pendente(s) · página {paginaDistribuicao} de {totalPaginasDistribuicao} · exibindo {Math.min((paginaDistribuicao - 1) * tamanhoPaginaDistribuicao + 1, totalPendentes)}–{Math.min(paginaDistribuicao * tamanhoPaginaDistribuicao, totalPendentes)}
                 </div>
                 <div className="scroll-thin max-h-[620px] overflow-y-auto">
                 <table className="w-full min-w-[680px]">
@@ -166,7 +185,7 @@ export function TeamPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {pendentes.slice(0, limiteDistribuicao).map((c) => (
+                    {pendentes.map((c) => (
                       <tr key={c.id}>
                         <td className="table-cell">
                           <Link to={`/casos/${c.id}`} className="font-semibold hover:underline">
@@ -195,10 +214,14 @@ export function TeamPage() {
                   </tbody>
                 </table>
               </div>
-                {pendentes.length > limiteDistribuicao ? (
-                  <div className="mt-3 flex justify-center">
-                    <Button variant="outline" onClick={() => setLimiteDistribuicao((atual) => Math.min(atual + 100, pendentes.length))}>
-                      Mostrar mais {Math.min(100, pendentes.length - limiteDistribuicao)} ({Math.min(limiteDistribuicao, pendentes.length)} de {pendentes.length})
+                {totalPaginasDistribuicao > 1 ? (
+                  <div className="mt-3 flex items-center justify-center gap-3">
+                    <Button variant="outline" disabled={paginaDistribuicao <= 1} onClick={() => setPaginaDistribuicao((pagina) => Math.max(1, pagina - 1))}>
+                      Anterior
+                    </Button>
+                    <span className="text-xs text-muted-foreground">Página {paginaDistribuicao} de {totalPaginasDistribuicao}</span>
+                    <Button variant="outline" disabled={paginaDistribuicao >= totalPaginasDistribuicao} onClick={() => setPaginaDistribuicao((pagina) => Math.min(totalPaginasDistribuicao, pagina + 1))}>
+                      Próxima
                     </Button>
                   </div>
                 ) : null}
@@ -214,6 +237,8 @@ export function TeamPage() {
           <p className="text-sm text-muted-foreground">Visitas concluídas no mês, efetividade e progresso em relação à meta individual.</p>
         </CardHeader>
         <CardContent className="space-y-3">
+          {carregandoResumo ? <p className="text-sm text-muted-foreground">Calculando produtividade e carga no banco…</p> : null}
+          {erroResumo ? <p role="alert" className="text-sm text-destructive">Não foi possível carregar as métricas operacionais da equipe.</p> : null}
           {produtividade.length > 0 ? (
             <div className="h-[280px] w-full" role="img" aria-label="Gráfico de barras horizontais com visitas concluídas por entrevistador">
               <ResponsiveContainer width="100%" height="100%">

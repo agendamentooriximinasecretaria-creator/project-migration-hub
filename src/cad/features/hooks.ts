@@ -35,7 +35,7 @@ function useInvalidar() {
     const chaves = [
       'dashboard', 'cases', 'case', 'case-events', 'citizens', 'citizen', 'citizen-current-address', 'team',
       'appointments', 'visits', 'pending', 'history', 'audit', 'search',
-      'lookups', 'years', 'organization', 'organization-license', 'cadunico-validity', 'import-batches', 'users', 'notifications', 'relatorio', 'neighborhoods',
+      'lookups', 'years', 'organization', 'organization-license', 'cadunico-validity', 'team-operational-summary', 'import-batches', 'users', 'notifications', 'relatorio', 'neighborhoods',
       ...extra,
     ];
     chaves.forEach((chave) => void cliente.invalidateQueries({ queryKey: [chave] }));
@@ -60,11 +60,12 @@ export function useDashboard(filters: DashboardFilters) {
 
 /* ----------------------------------------------------------------- casos --- */
 
-export function useCases(filters: CaseFilters) {
+export function useCases(filters: CaseFilters, enabled = true) {
   return useQuery({
     queryKey: ['cases', filters],
     queryFn: () => api.listCases(filters),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 
@@ -320,6 +321,15 @@ export function useUpdateCitizen() {
 
 export function useTeam() {
   return useQuery({ queryKey: ['team'], queryFn: api.listTeam, staleTime: 60_000 });
+}
+
+export function useTeamOperationalSummary(dateFrom: string, dateTo: string) {
+  return useQuery({
+    queryKey: ['team-operational-summary', dateFrom, dateTo],
+    queryFn: () => api.getTeamOperationalSummary(dateFrom, dateTo),
+    enabled: Boolean(dateFrom && dateTo),
+    staleTime: 30_000,
+  });
 }
 
 export function useCreateTeamMember() {
