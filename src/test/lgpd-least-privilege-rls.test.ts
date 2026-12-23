@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const casesPage = readFileSync(new URL('../cad/features/cases/CasesPage.tsx', import.meta.url), 'utf8');
-const caseFormPage = readFileSync(new URL('../cad/features/cases/CaseFormPage.tsx', import.meta.url), 'utf8');
-const citizensPage = readFileSync(new URL('../cad/features/citizens/CitizensPage.tsx', import.meta.url), 'utf8');
+const casesPage = readFileSync(resolve(process.cwd(), 'src/cad/features/cases/CasesPage.tsx'), 'utf8');
+const caseFormPage = readFileSync(resolve(process.cwd(), 'src/cad/features/cases/CaseFormPage.tsx'), 'utf8');
+const citizensPage = readFileSync(resolve(process.cwd(), 'src/cad/features/citizens/CitizensPage.tsx'), 'utf8');
 
 const migrationSql = readFileSync(
-  new URL('../../supabase/migrations/20261223030000_cadvisita_phase3_lgpd_least_privilege.sql', import.meta.url),
+  resolve(process.cwd(), 'supabase/migrations/20261223030000_cadvisita_phase3_lgpd_least_privilege.sql'),
   'utf8',
 );
 
